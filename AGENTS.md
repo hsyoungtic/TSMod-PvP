@@ -20,3 +20,11 @@
 - issue 的创建、评论和关闭按上述流程执行；git 提交与推送需用户明确授权，未授权时只更新本地并在 issue 说明待同步。
 - 一 issue 一分支，PR 描述写 `Closes #<n>`。接手他人未完成的 issue 时先读 issue 评论里的构建目录和未决问题，不重复已否定的路线。
 - 提交信息使用 `<type>: <中文描述>`。type 取 `feat`、`fix`、`docs`、`test`、`refactor`、`chore`、`build`、`perf`。示例：`feat: 接入吉邦娜寒地冰锥`、`fix: 修正交接时光标残留`、`docs: 收敛 CURRENT_STATUS 与测试记录`。一次提交只做一件事；协议与生成目录的同步改动放在同一提交。
+
+## 分支与同步
+
+只维护 `main` 一个长期分支，默认直接在 `main` 开发和推送。实验性或高风险改动可用短分支，完成后快进合并并删除。
+
+- 开工前和推送前先 `git fetch origin --prune`。远端 `main` 有新提交时先 `git pull --rebase origin main`，在对应 issue 汇报合并范围与冲突处理，再继续。
+- 完成后运行相关回归并 `git push origin main`。禁止 force push，不要直接覆盖对方提交。
+- 自动同步只做快进或 rebase；冲突无法安全解决时停在 issue 说明并等用户决定，不自行改写共享历史。
