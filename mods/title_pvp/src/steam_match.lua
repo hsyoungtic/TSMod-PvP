@@ -20,7 +20,143 @@ if setup and setup.steam and TSModTitlePvPActive then
   local restoreSelectionCamera = true
   local guestOrder
   local directions = {"north", "east", "south", "west"}
-  local statusKinds = {"P", "B", "S"}
+  local legacyStatusKinds = {"P", "B", "S"}
+  local legacyStatusSlots = {P = true, B = true, S = true}
+  local statusKinds = {"P", "B", "S", "R", "I", "V", "F", "A", "E", "Y", "J", "L", "H", "N", "U", "O"}
+  local countedStatusKinds = {H = true, N = true, U = true, O = true}
+  local statusSlotSelectors = {P = "B", B = "D", S = "C", R = "^", I = "H", V = "G", F = "V", A = "A", E = "E", Y = "N", J = "I", L = "b", H = "K", N = "M", U = "p", O = "]"}
+  local statusRows = {P = {"POISON", "POISON_P019"}, B = {"BLIND"}, S = {"SLEEP"},
+                      R = {"REGENE"}, I = {"IMMOVABLE"}, V = {"STEALTH"}, F = {"ABSORB_FIRE"},
+                      A = {"PARALYSIS", "PARALYSIS_1T"}, E = {"SILENCE"}, Y = {"AMBUSH_BY_BOW"}, J = {"COUNTER_FIRE"},
+                      L = {"DELAY_DAMAGE_1T"}, H = {"INVINCIBLE_COUNT"}, N = {"REFLECT_ICE"},
+                      U = {"INVINCIBLE_COUNT_REFLECT_ICE"}, O = {"AUTO_REVIVE"}}
+  local statusRowCodes = {POISON = "P", BLIND = "B", SLEEP = "S", POISON_P019 = "M", REGENE = "R",
+                          IMMOVABLE = "I", STEALTH = "V", ABSORB_FIRE = "F", PARALYSIS = "A", SILENCE = "E", AMBUSH_BY_BOW = "Y",
+                          COUNTER_FIRE = "J", DELAY_DAMAGE_1T = "L", INVINCIBLE_COUNT = "H",
+                          REFLECT_ICE = "N", INVINCIBLE_COUNT_REFLECT_ICE = "U", AUTO_REVIVE = "O", PARALYSIS_1T = "W"}
+  local statusSlotByRow = {P = "P", B = "B", S = "S", M = "P", R = "R", I = "I", V = "V", F = "F", A = "A", E = "E", Y = "Y", J = "J", L = "L", H = "H", N = "N", U = "U", O = "O", W = "A"}
+  local knownStatusRows = {}
+  local statusAttacks = {
+    P = {P = "POISON_THROW", G = "POISON_DANCE", M = "AUTO_POSION"},
+    B = {B = "BLIND_ARROW", D = "DARKNESS_ARROW"},
+    S = {S = "SLEEPY_DAGGER", T = "TRANQUILIZER", K = "BREAK_SKULL"},
+    R = {R = "REGEN"},
+    I = {}, V = {}, F = {}, A = {X = "SPARK", Z = "LIGHTNING"}, E = {}, Y = {}, J = {}, L = {}, H = {}, N = {}, U = {}, O = {},
+  }
+  local function validStatusAttack(kind, attack)
+    return attack == "0" or statusAttacks[kind][attack] ~= nil
+  end
+  local knownStatusAttacks = {}
+  local observedStatusSlots = {}
+  local inventoryOpen = false
+
+  local function inventoryCount(team, item, desired)
+    local query = desired and string.format("@IW%d%02d:%s", team, desired, item)
+      or string.format("@IR%d:%s", team, item)
+    return GetStatusEffectCount(query)
+  end
+
+  local function syncInventory(state)
+    if not state.inventory then return true end
+    if not inventoryOpen then
+      if type(GetStatusEffectCount) ~= "function" or GetStatusEffectCount("@I+") ~= -1 then return false end
+      inventoryOpen = true
+      TSModTitlePvPInventoryOpen = true
+    end
+    local aligned = true
+    for seat, items in pairs(state.inventory) do
+      local team = seat == setup.seat and 0 or 1
+      for item, count in pairs(items) do
+        local actual = inventoryCount(team, item)
+        if actual ~= count and (setup.seat == 2 or state.active == "0-0") then
+          actual = inventoryCount(team, item, count)
+        end
+        if actual ~= count or inventoryCount(team, item) ~= count then
+          aligned = false
+        elseif not observed or not observed.inventory or observed.inventory[seat][item] ~= count then
+          log("Steam PvP inventory readback seat=" .. seat .. " team=" .. team .. " " .. item .. "=" .. count)
+        end
+      end
+    end
+    return aligned
+  end
+
+  local function statusRowName(name, kind, prefix)
+    local index = GetStatusEffectCount(prefix .. "1:" .. name)
+    local number = GetStatusEffectCount(prefix .. "2:" .. name)
+    if type(index) == "number" and index > 0 and type(number) == "number" and number >= 0 then
+      for _, row in ipairs(statusRows[kind]) do
+        local identity = knownStatusRows[row]
+        if not identity then
+          local stockName = ":BATTLE_STATUSEFFECT_" .. row
+          local rowIndex = GetStatusEffectCount("@F1" .. stockName)
+          local rowNumber = GetStatusEffectCount("@F2" .. stockName)
+          if type(rowIndex) == "number" and rowIndex > 0 and type(rowNumber) == "number" and rowNumber >= 0 then
+            identity = {rowIndex, rowNumber}
+            knownStatusRows[row] = identity
+          end
+        end
+        if identity and identity[1] == index and identity[2] == number then return row end
+      end
+    end
+    return "unmapped(" .. tostring(index) .. "/" .. tostring(number) .. ")"
+  end
+
+  local function statusSource(name, selector)
+    for key, actor in pairs(steamActors) do
+      local match = GetStatusEffectCount("@Q" .. selector .. ":" .. name .. ":" .. actor.name)
+      if match == 1 then return key end
+      if match == 2 then return "expired" end
+      if match ~= 0 then return "unavailable" end
+    end
+    return "unmapped"
+  end
+
+  local function statusAttack(name, kind, selector)
+    local index = GetStatusEffectCount("@A" .. selector .. "1:" .. name)
+    local number = GetStatusEffectCount("@A" .. selector .. "2:" .. name)
+    if index == 0 and number == 0 then return "0" end
+    for code, attack in pairs(statusAttacks[kind]) do
+      local identity = knownStatusAttacks[code]
+      if not identity then
+        local stockName = ":BATTLE_ABILITY_" .. attack
+        local attackIndex = GetStatusEffectCount("@N1" .. stockName)
+        local attackNumber = GetStatusEffectCount("@N2" .. stockName)
+        if type(attackIndex) == "number" and attackIndex > 0 and type(attackNumber) == "number" and attackNumber >= 0 then
+          identity = {attackIndex, attackNumber}
+          knownStatusAttacks[code] = identity
+        end
+      end
+      if identity and identity[1] == index and identity[2] == number then return code end
+    end
+    return "unmapped(" .. tostring(index) .. "/" .. tostring(number) .. ")"
+  end
+
+  local function readStatusDuration(name, kind)
+    local selector = statusSlotSelectors[kind]
+    local prefix = "@L" .. selector
+    local actor = ":" .. name
+    local actual = GetStatusEffectCount(prefix .. "0" .. actor)
+    local turns = actual
+    if legacyStatusSlots[kind] then turns = GetStatusEffectCount("@" .. kind .. ":" .. name) end
+    local row, source, attack = "-", "-", "-"
+    if type(actual) == "number" and actual > 0 then
+      row = statusRowName(name, kind, prefix)
+      source = statusSource(name, selector)
+      if GetStatusEffectCount("@Q:") == -1 then attack = statusAttack(name, kind, selector) end
+    end
+    local sample = "turns=" .. tostring(actual) .. " legacy=" .. tostring(turns) .. " row=" .. row .. " source=" .. source
+    if attack ~= "-" then sample = sample .. " attack=" .. attack end
+    local key = name .. ":" .. kind
+    local previous = observedStatusSlots[key]
+    if previous ~= sample then
+      observedStatusSlots[key] = sample
+      if previous or actual ~= 0 or turns ~= 0 then
+        log("Steam PvP native status slot " .. key .. " " .. sample)
+      end
+    end
+    return turns, row, source, actual, attack
+  end
 
   local function hideVanillaTurnBar()
     if not nativeTurnBar and BATTLE_STATUS_AT_BAR and IsOpen(BATTLE_STATUS_AT_BAR) then
@@ -106,9 +242,11 @@ if setup and setup.steam and TSModTitlePvPActive then
     local header, ready, reachable, units, turns, completed, frozen, bulwark, remote, visual =
       raw:match("^([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^\r\n]+)")
     if not header then return nil end
-    local statusText
+    local statusText, inventoryText
     visual, statusText = visual:match("^([^|]+)|?(.*)$")
     if not visual then return nil end
+    statusText, inventoryText = statusText:match("^([^|]*)|?(.*)$")
+    if statusText == "_" then statusText = "" end
     local session, revision, ack, failed, winner, active, seconds, moved, undoMove, actionsLeft, freeUsed,
       schedule, iceTest, hostActions, engineOrder, heartbeat, optionalTargets, terrainBridge, overhealBridge = header:match(
         "^(%x+) (%d+) (%d+) ([01]) ([0123]) ([012]%-[0-3]) (%d+) ([01]) ([01]) (%d+) ([01]) ([%-0-3]+) ([01]) ([01]) ([01]) (%d+)( ?[01]?)( ?[01]?)( ?1?)$")
@@ -129,6 +267,17 @@ if setup and setup.steam and TSModTitlePvPActive then
       hostActions = hostActions == "1", engineOrder = engineOrder == "1", optionalTargets = optionalTargets == " 1",
       remote = remote ~= "-" and remote or nil,
       ready = ready, reach = {}, units = {}, turns = {}, completed = {}, bulwark = {}, visual = visual}
+    if inventoryText ~= "" then
+      result.inventory = {{}, {}}
+      for entry in inventoryText:gmatch("[^;]+") do
+        if entry ~= "-" then
+          local owner, item, count = entry:match("^([12]):(ITEM_[A-Z0-9_]+):(%d%d?)$")
+          owner = tonumber(owner)
+          if not owner or #item > 64 or result.inventory[owner][item] then return nil end
+          result.inventory[owner][item] = tonumber(count)
+        end
+      end
+    end
     result.buffRead = bulwark:sub(1, 1) == "V"
     result.buffDurations = {}
     if result.buffRead then
@@ -149,10 +298,19 @@ if setup and setup.steam and TSModTitlePvPActive then
         if (unit.hp > 0) ~= (result.buffDurations[key] ~= nil) then return nil end
       end
     end
-    for key, kind, turns, source, origin in statusText:gmatch("([12]%-[1-3]):([PBS]):([1-9]):([12]%-[1-3]):([PBSTKG])") do
-      if not result.units[key] or not steamActors[source] then return nil end
-      result.statuses[key] = result.statuses[key] or {}
-      result.statuses[key][kind] = {turns = tonumber(turns), source = source, origin = origin}
+    if statusText ~= "-" then
+      for status in statusText:gmatch("[^;]+") do
+        local key, kind, turns, source, origin, row = status:match(
+          "^([12]%-[1-3]):([PBSRIVFAEYJLHNUO]):([1-9]):([0-9%-]+):([0PBSTKGMDRXZ]):?([PBSMRIVFAEYJLHNUOW]?)$")
+        if not key or not result.units[key] or result.units[key].hp == 0 or source ~= "-" and not steamActors[source]
+            or not validStatusAttack(kind, origin) or row ~= "" and statusSlotByRow[row] ~= kind
+            or countedStatusKinds[kind] and turns ~= "1"
+            or row == "W" and (turns ~= "1" or origin ~= "0")
+            or row == "" and (not legacyStatusSlots[kind] or source == "-" or origin == "0" or origin == "D" or origin == "M") then return nil end
+        result.statuses[key] = result.statuses[key] or {}
+        if result.statuses[key][kind] then return nil end
+        result.statuses[key][kind] = {turns = tonumber(turns), source = source, origin = origin, row = row ~= "" and row or nil}
+      end
     end
     for key in turns:gmatch("[12]%-[1-3]") do
       if not result.units[key] or result.units[key].hp <= 0 then return nil end
@@ -397,13 +555,13 @@ if setup and setup.steam and TSModTitlePvPActive then
 
   local function render(state)
     hideVanillaTurnBar()
-    if nativeTurnBar and state.active ~= "0-0" and state.schedule == nil
+    if setup.seat == 1 and nativeTurnBar and state.active ~= "0-0" and state.schedule == nil
         and (not observed or observed.revision ~= state.revision) then
       if BATTLE_STATUS_AT_BAR and not IsOpen(BATTLE_STATUS_AT_BAR) then OpenMenu(BATTLE_STATUS_AT_BAR, "") end
       ResetAtBar()
     end
     replayVisuals(state)
-    local aligned = true
+    local aligned = syncInventory(state)
     if state.iceTest and not (state.hostActions and setup.seat == 1) then
       for x, y in (state.expiredFire or ""):gmatch("(%d+):(%d+)") do
         x, y = tonumber(x), tonumber(y)
@@ -482,17 +640,38 @@ if setup and setup.steam and TSModTitlePvPActive then
         if not syncPlacement(actor, unit, state.revision) then aligned = false end
         if state.statusBridge and setup.seat == 2 then
           local effects = state.statuses[key] or {}
-          for _, kind in ipairs(statusKinds) do
+          local exactStatus = GetStatusEffectCount("@Q:") == -1
+          for _, kind in ipairs(exactStatus and statusKinds or legacyStatusKinds) do
             local effect = effects[kind]
             local turns = effect and effect.turns or 0
-            local query = "@" .. kind .. ":" .. actor.name
-            if GetStatusEffectCount(query) ~= turns then
-              local source = effect and steamActors[effect.source].name or ""
-              AddBuffDebuffToUnit(actor.name, "@" .. (effect and effect.origin or kind) .. turns .. ":" .. source)
-              local readback = GetStatusEffectCount(query)
+            local function matches()
+              local actual, row, source, exactTurns, attack = readStatusDuration(actor.name, kind)
+              if effect and effect.row then
+                local expectedSource = effect.source == "-" and "expired" or effect.source
+                return exactTurns == turns and statusRowCodes[row] == effect.row and source == expectedSource
+                  and attack == effect.origin, exactTurns
+              end
+              if not effect and exactStatus then
+                return exactTurns == 0 and actual == 0, exactTurns
+              end
+              return actual == turns, actual
+            end
+            if not matches() then
+              local sourceActor = effect and steamActors[effect.source]
+              local source = sourceActor and sourceActor.name or ""
+              local origin = effect and effect.origin or kind
+              if effect and (origin == "0" or not effect.row) then
+                source = "!" .. source
+                if origin == "0" then origin = effect.row == "W" and "W" or kind end
+              end
+              if effect and effect.row and kind == "P" then
+                source = (effect.row == "M" and "+" or "-") .. source
+              end
+              AddBuffDebuffToUnit(actor.name, "@" .. origin .. turns .. ":" .. source)
+              local confirmed, readback = matches()
               log("Steam PvP status mirror " .. key .. " " .. kind .. " expected=" .. turns
                 .. " applied=" .. tostring(readback))
-              if readback ~= turns then aligned = false end
+              if not confirmed then aligned = false end
             end
           end
         end
@@ -740,10 +919,12 @@ if setup and setup.steam and TSModTitlePvPActive then
   end
 
   local function chooseFacing(state, name, deadline)
+    local started = os.clock()
     SetBattleCursorMoveLock(true)
     OnActionEndRemainingMoveAction()
     ClearCellInfo()
     _retry(SYS_WaitRefreshDangerArea)
+    local dangerRefresh = os.clock()
     resumeSelectionCamera()
     AttachBattleCursorToActiveUnit()
     sys_info[SysInfo.MESSAGE_COMMAND] = ""
@@ -754,12 +935,16 @@ if setup and setup.steam and TSModTitlePvPActive then
     SetCommonButtonGuideId("COMMON_BTNGUIDE_BATTLE_DIRECTION")
     OnStartControlBattleCursor()
     openBattleMenus()
+    log(string.format("Steam PvP facing ready rev=%s danger_ms=%.0f setup_ms=%.0f",
+      tostring(state.revision), (dangerRefresh - started) * 1000, (os.clock() - started) * 1000))
     local event = awaitInput(state, deadline)
-    SetBattleCursorMoveLock(false)
     if event == "UNIT_WORK_END" then
       SetSelectedDirection(name)
+      SetBattleCursorMoveLock(true)
+      SetBattleCursorVisibility(false)
       return directionName(name)
     end
+    SetBattleCursorMoveLock(false)
     return nil, event
   end
 
@@ -780,19 +965,28 @@ if setup and setup.steam and TSModTitlePvPActive then
     if IsBattleUnitDead(name) then return 0, 0 end
   end
 
-  local function statusTurns(name)
-    local turns, count = {}, 0
-    for index, kind in ipairs(statusKinds) do
-      local remaining = GetStatusEffectCount("@" .. kind .. ":" .. name)
+  local function statusTurns(name, exact)
+    local turns, records, count = {}, {}, 0
+    for index, kind in ipairs(exact and statusKinds or legacyStatusKinds) do
+      local remaining, row, source, actual, attack = readStatusDuration(name, kind)
+      if exact and (type(remaining) ~= "number" or actual ~= remaining or remaining < 0 or remaining > 9) then return nil end
       turns[index] = remaining
-      if remaining > 0 then count = count + 1 end
+      if remaining > 0 then
+        count = count + 1
+        if exact then
+          local code = statusRowCodes[row]
+          if not code or not validStatusAttack(kind, attack) or (source ~= "expired" and not steamActors[source]) then return nil end
+          records[#records + 1] = kind .. remaining .. code .. attack .. (source == "expired" and "00" or source:gsub("-", ""))
+        end
+      end
     end
+    if exact then return #records > 0 and table.concat(records, "-") or "-", count end
     return table.concat(turns, ":"), count
   end
 
-  local function statusReceipt(entries)
+  local function statusReceipt(entries, exact)
     table.sort(entries)
-    return "@S:" .. (#entries > 0 and table.concat(entries, ";") or "-")
+    return "@S:" .. (exact and "X;" or "") .. (#entries > 0 and table.concat(entries, ";") or "-")
   end
 
   local function fireExpiryReceipt(state)
@@ -847,7 +1041,7 @@ if setup and setup.steam and TSModTitlePvPActive then
   -- Both native_result and engine_next use the same optional receipt suffixes.
   local function nativeReceiptSuffix(state, units, statuses, footprint, snowMelt, clearedSnow)
     local suffix = fireExpiryReceipt(state) .. reactionReceipt(state, footprint, snowMelt, clearedSnow)
-    if state.statusBridge then suffix = suffix .. statusReceipt(statuses) end
+    if state.statusBridge then suffix = suffix .. statusReceipt(statuses, GetStatusEffectCount("@Q:") == -1) end
     if not state.buffRead then return suffix end
     local buffs = buffReceipt(units)
     if buffs then return suffix .. buffs end
@@ -872,7 +1066,12 @@ if setup and setup.steam and TSModTitlePvPActive then
         if hp > 0 then livingSides[key:sub(1, 1)] = true end
         liveUnits[key] = {hp = hp}
         if state.statusBridge and hp > 0 then
-          statuses[#statuses + 1] = key .. ":" .. statusTurns(name)
+          local status = statusTurns(name, GetStatusEffectCount("@Q:") == -1)
+          if not status then
+            log("Steam PvP engine handoff could not read statuses for " .. key)
+            return
+          end
+          statuses[#statuses + 1] = key .. ":" .. status
         end
         entries[#entries + 1] = string.format("%s:%d:%d:%s:%s", key, hp, tp,
           cell or unit.cell, facing or "none")
@@ -974,6 +1173,17 @@ if setup and setup.steam and TSModTitlePvPActive then
         message("PvP: " .. reason)
       end
     end
+    local item = type(support) == "table" and support.item
+    local itemBefore, itemTeam
+    if item and item ~= "" then
+      local owner = tonumber(state.active:sub(1, 1))
+      itemTeam = owner == setup.seat and 0 or 1
+      itemBefore = state.inventory and state.inventory[owner][item]
+      if not inventoryOpen or not itemBefore or itemBefore < support.itemCount
+          or inventoryCount(itemTeam, item) ~= itemBefore then
+        return reject("battle inventory is out of sync")
+      end
+    end
     local extraSeries = type(support) == "table" and support.extraSeries
     local terrain = type(support) == "table" and support.terrain
     local ice = terrain == "ice" or terrain == "ice_area" or terrain == "ice_line"
@@ -1010,6 +1220,8 @@ if setup and setup.steam and TSModTitlePvPActive then
       return reject("this skill needs the terrain test mode and native terrain functions")
     end
 
+    local trackCharge = state.statusBridge and type(IsStatusEffectTriggered) == "function"
+      and EStatusEffectCHARGE_TIME ~= nil
     local before, seriesTarget, bulwarkTarget, exchangeTarget = {}, nil, nil, nil
     for id, unit in pairs(state.units) do
       if unit.hp > 0 then
@@ -1027,8 +1239,12 @@ if setup and setup.steam and TSModTitlePvPActive then
         end
         before[id] = {hp = hp, tp = tp, statusCount = statusCount}
         if state.statusBridge then
-          local _, mirroredCount = statusTurns(actor)
+          local _, mirroredCount = statusTurns(actor, GetStatusEffectCount("@Q:") == -1)
+          if not mirroredCount then return reject("unit status is out of sync") end
           before[id].mirroredCount = mirroredCount
+          if trackCharge then
+            before[id].charging = IsStatusEffectTriggered(actor, EStatusEffectCHARGE_TIME) == true
+          end
         end
         if swap and unit.cell == target and id ~= state.active then exchangeTarget = actor end
         if unit.cell == target and id ~= state.active and id:sub(1, 1) == state.active:sub(1, 1) then
@@ -1189,10 +1405,21 @@ if setup and setup.steam and TSModTitlePvPActive then
       local knownChange = (id == seriesTarget or delayed and id == state.active)
         and count and count == previous.statusCount + 1
       if state.statusBridge and hp and hp > 0 then
-        local turns, mirroredCount = statusTurns(actor)
+        local turns, mirroredCount = statusTurns(actor, GetStatusEffectCount("@Q:") == -1)
+        if not turns then
+          log("Steam PvP could not read statuses after action for " .. id)
+          send(lease, "native_abort")
+          return
+        end
         statuses[#statuses + 1] = id .. ":" .. turns
         local delta = mirroredCount - previous.mirroredCount
-        knownChange = count and (knownChange and delta == 0 or count == previous.statusCount + delta)
+        if trackCharge then
+          local charging = IsStatusEffectTriggered(actor, EStatusEffectCHARGE_TIME) == true
+          delta = delta + (charging and 1 or 0) - (previous.charging and 1 or 0)
+        end
+        knownChange = count and (count == previous.statusCount + delta
+          or (id == seriesTarget or delayed and not trackCharge and id == state.active)
+            and count == previous.statusCount + delta + 1)
       end
       if not hp or (hp > 0 and (not cell or direction == "none"
           or previous.statusCount and count ~= previous.statusCount and not knownChange)) then
@@ -1251,6 +1478,15 @@ if setup and setup.steam and TSModTitlePvPActive then
       return
     end
     report = report .. suffix
+    if itemBefore then
+      local itemAfter = inventoryCount(itemTeam, item)
+      if itemAfter ~= itemBefore - support.itemCount then
+        log("Steam PvP inventory consume mismatch " .. item .. " before=" .. itemBefore .. " after=" .. tostring(itemAfter))
+        send(lease, "native_abort")
+        return
+      end
+      report = report .. "@I:" .. item .. ":" .. itemBefore .. ":" .. itemAfter
+    end
     log("Steam PvP native result " .. report)
     if bulwarkTarget and after[bulwarkTarget].hp > 0 then
       nativeBulwarkReceipts[bulwarkTarget] = lease.revision + 1
@@ -1297,13 +1533,12 @@ if setup and setup.steam and TSModTitlePvPActive then
     end
     SetActionInputMode(INPUT_MODE_ON_STAGE)
     SetBattleCursorMoveLock(false)
-    local actionStarted = support.buffSync
-    if actionStarted then OnStartUnitAction() end
+    OnStartUnitAction()
     AttachBattleCursorToActiveUnit()
     SetCurrentAttackCommand(name, "UNIT_ATTACK", category, commandId, "")
     ChangeBattleUnitAttackMode(category, commandId)
     MoveBattleCursor(tonumber(x), tonumber(y))
-    Wait(actionStarted and 0.4 or 0.1)
+    Wait(0.4)
     local target = x .. ":" .. y
     local cursor = cellKey()
     if cursor ~= target then return abort("primary cursor=" .. tostring(cursor)) end
@@ -1346,11 +1581,19 @@ if setup and setup.steam and TSModTitlePvPActive then
     OnStartLastAction()
     log("Steam PvP host remote confirmed " .. state.remote .. " rev=" .. state.revision)
     local continues = not state.moved or state.actionsLeft > 1 or support.continues
-    executeNativeAttack(state, name, selected, key, target, continues, support, state, nil, actionStarted)
+    executeNativeAttack(state, name, selected, key, target, continues, support, state, nil, true)
   end
 
   local function selectNativeCommand(state, name)
     BattleActionPanelReset(name)
+    if state.inventory then
+      local _, tp = nativeStats(name)
+      for item, expected in pairs(state.inventory[setup.seat]) do
+        log("Steam PvP item command menu actor=" .. state.active .. " rev=" .. state.revision
+          .. " tp=" .. tostring(tp) .. " " .. item .. "=" .. tostring(inventoryCount(0, item))
+          .. " expected=" .. expected)
+      end
+    end
     if state.iceTest and type(IsAcquiredAbility) == "function" then
       local skill = name == "UNIT_MASTER_CH_P018" and "BATTLE_ABILITY_FIRE_MAGIC_P018"
         or name == "UNIT_MASTER_CH_P004" and "BATTLE_ABILITY_FIRE_MAGIC"
@@ -1361,10 +1604,11 @@ if setup and setup.steam and TSModTitlePvPActive then
       end
     end
     local result = OpenBattleCommandMenu(false)
+    local endsTurn = result == "UNIT_STANDBY" or result == "UNIT_END"
     if result ~= "UNIT_ATTACK" then
       EndBattleSimulation()
       ResetCurrentAttackCommand(name)
-      ClearCellInfo()
+      if not endsTurn then ClearCellInfo() end
     end
     if state.iceTest then
       local _, tp = nativeStats(name)
@@ -1376,12 +1620,17 @@ if setup and setup.steam and TSModTitlePvPActive then
       log("Steam PvP undo move " .. state.active)
       return "undo_move"
     end
-    if result == "UNIT_STANDBY" or result == "UNIT_END" then return standby(state, name) end
+    if endsTurn then return standby(state, name) end
     if result ~= "UNIT_ATTACK" then return nil end
     local command = TSModPvpSelectedAttack()
     if not command or command.Category == ATK_CAT_ITEM then return nil end
     local isSkill = command.Category == ATK_CAT_ABILITY
     local key = isSkill and command.InfoGopId or "basic"
+    local statuses = state.statuses and state.statuses[state.active]
+    if isSkill and statuses and statuses.E then
+      message("PvP: abilities are unavailable while silenced")
+      return
+    end
     local support = (steamActors[state.active].nativeSkills or {})[key]
     if state.iceTest then
       log("Steam PvP command selected " .. tostring(key) .. " attack=" .. tostring(command.AttackParam))
@@ -1391,6 +1640,13 @@ if setup and setup.steam and TSModTitlePvPActive then
         .. " reasons=" .. (support or "not_in_catalog"))
       message("PvP: this skill needs battle state that is not synchronized yet")
       return
+    end
+    if type(support) == "table" and support.item and support.item ~= "" then
+      local count = state.inventory and state.inventory[setup.seat][support.item]
+      if not count or count < support.itemCount then
+        message("PvP: this skill needs sufficient synchronized battle inventory")
+        return
+      end
     end
     if state.hostActions and setup.seat == 2 and (type(support) ~= "table" or not support.remote) then
       message("PvP: this command is not available for host execution yet")
@@ -1644,7 +1900,43 @@ if setup and setup.steam and TSModTitlePvPActive then
     end
   end
 
+  local function probeBattleInventory()
+    if GetStatusEffectCount("@I:") ~= -1 then
+      log("Steam PvP inventory probe unavailable")
+      return false
+    end
+    local item = "ITEM_BATTLE_HEAL_HP_REGULAR"
+    local function read(team)
+      return GetStatusEffectCount("@IR" .. team .. ":" .. item)
+    end
+    local function write(team, count)
+      return GetStatusEffectCount(string.format("@IW%d%02d:%s", team, count, item))
+    end
+    local first, second = read(0), read(1)
+    if type(first) ~= "number" or first < 0 or first > 99
+        or type(second) ~= "number" or second < 0 or second > 99 then
+      log("Steam PvP inventory probe invalid baseline " .. tostring(first) .. "/" .. tostring(second))
+      return false
+    end
+    local teamA = first == 1 and 2 or 1
+    local teamB = second == 10 and 11 or 10
+    local appliedA, appliedB = write(0, teamA), write(1, teamB)
+    local repeated = write(0, teamA)
+    local readA, readB = read(0), read(1)
+    local resetA, resetB = write(0, first), write(1, second)
+    local restoredA, restoredB = read(0), read(1)
+    local passed = appliedA == teamA and appliedB == teamB and repeated == teamA
+      and readA == teamA and readB == teamB and resetA == first and resetB == second
+      and restoredA == first and restoredB == second
+    log("Steam PvP inventory probe seat=" .. setup.seat .. " baseline=" .. first .. "/" .. second
+      .. " writes=" .. tostring(appliedA) .. "/" .. tostring(appliedB) .. " repeat=" .. tostring(repeated)
+      .. " read=" .. tostring(readA) .. "/" .. tostring(readB) .. " reset=" .. tostring(resetA) .. "/" .. tostring(resetB)
+      .. " restored=" .. tostring(restoredA) .. "/" .. tostring(restoredB) .. " passed=" .. tostring(passed))
+    return passed
+  end
+
   local loggedBurnableTerrain = false
+  local checkedInventory = false
   function OnActiveUnitPlayer()
     local nativeActor = sys_info[SysInfo.BATTLE_ACTIVE_UNIT]
     clearPlayerTurn(nativeActor)
@@ -1656,11 +1948,19 @@ if setup and setup.steam and TSModTitlePvPActive then
     SetSysGlobal(SysGlobal.BATTLE_UI_CAN_OPEN_UI_TURN_COUNT, 1)
     openBattleMenus()
     local started = os.time()
+    local inventoryDeadline = started + 8
     local prepared, skipped = false, false
     local lobbyReadySent = false
     while g_GameEnd == 0 do
       local state = snapshot()
       if state then
+        if inventoryProbe and not checkedInventory then
+          checkedInventory = true
+          if not probeBattleInventory() then
+            TSModTitlePvPFinish("Steam PvP: isolated battle inventory probe failed")
+            break
+          end
+        end
         if state.iceTest and not loggedBurnableTerrain and type(IsBurnable) == "function" then
           loggedBurnableTerrain = true
           if Flag and Flag.IN_BATTLE_PREPARATION ~= nil then
@@ -1685,7 +1985,7 @@ if setup and setup.steam and TSModTitlePvPActive then
           end
         end
         started = os.time()
-        nativeTurnBar = state.engineOrder and setup.seat == 1
+        if setup.seat == 1 then nativeTurnBar = state.engineOrder end
         local ownSeat = tonumber(state.active:sub(1, 1)) == setup.seat
         local hostBusy = setup.seat == 1 and (state.schedule ~= nil or state.remote ~= nil)
         local pending = waitingForGuestOrder(state)
@@ -1699,6 +1999,10 @@ if setup and setup.steam and TSModTitlePvPActive then
         local takingHandoff = state.hostActions and setup.seat == 1 and state.schedule ~= nil
           and (state.schedule == -1 or engineAdvancedRevision == state.revision)
         local aligned = takingHandoff or render(state)
+        if state.inventory and state.active == "0-0" and not aligned and os.time() >= inventoryDeadline then
+          TSModTitlePvPFinish("Steam PvP: battle inventory initialization failed")
+          break
+        end
         if setup.seat == 2 and ownSeat and aligned and spectator and not waiting and state.winner == 0 then
           -- Cancelling the spectator's native selection can restore its reserved position.
           setSpectator(false)
@@ -1717,7 +2021,7 @@ if setup and setup.steam and TSModTitlePvPActive then
           TSModTitlePvPFinish("Steam PvP: command acknowledgement timed out")
           break
         end
-        if state.active == "0-0" and not ready and not pending then
+        if state.active == "0-0" and not ready and not pending and aligned then
           if lobbyReadySent then
             if not lastAnnouncement then
               lastAnnouncement = true
@@ -1729,8 +2033,6 @@ if setup and setup.steam and TSModTitlePvPActive then
               TSModTitlePvPFinish("Steam PvP: Left the lobby")
               break
             end
-            -- Only prompt once: the room may take a tick to publish the ready
-            -- flag, and reopening the modal each frame blocks all input.
             lobbyReadySent = submitOrder(state, "ready")
           end
         elseif spectator then

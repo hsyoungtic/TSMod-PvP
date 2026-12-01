@@ -26,13 +26,14 @@ def load_evidence():
 def inventory(deployment, historic_names, ledger):
     for roster_id, unit in deployment["units"].items():
         combat = unit["combat"]
-        keys = sorted(combat["native_moves"].keys() | combat["native_blocked"].keys())
+        item_moves = combat.get("item_moves", {})
+        keys = sorted(combat["native_moves"].keys() | combat["native_blocked"].keys() | item_moves.keys())
         for skill in keys:
             identity = roster_id, skill
             key = f"{roster_id}/{skill}"
             annotation = ledger["catalog"].get(key, {})
             name = annotation.get("name", historic_names.get(identity, skill))
-            move = combat["native_moves"].get(skill)
+            move = combat["native_moves"].get(skill) or item_moves.get(skill)
             if move is None:
                 status = "尚未实现"
                 route = "关闭"
@@ -61,8 +62,12 @@ def inventory(deployment, historic_names, ledger):
                     route += " --host-actions --effects-test"
                 if move.get("overheal"):
                     route += " --host-actions --overheal-bridge"
+                if move.get("item_cost") or move.get("status"):
+                    route += " --host-actions"
+                if move.get("item_cost"):
+                    route += " --inventory-bridge"
                 if move.get("status"):
-                    route += " --host-actions --status-bridge"
+                    route += " --status-bridge"
                 route = annotation.get("route", route)
                 entry = ledger["skills"].get(key)
                 if entry:

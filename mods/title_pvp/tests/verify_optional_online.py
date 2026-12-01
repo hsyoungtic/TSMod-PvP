@@ -250,7 +250,10 @@ local steamActors = {["2-1"] = {nativeSkills = {
   [key] = {remote = true, commandId = key, parameter = command.AttackParam, secondary = "move"},
 }}}
 local cursor, primary, mode, event, fail
-function SetActionInputMode() end
+INPUT_MODE_ON_STAGE = 1
+local inputMode
+function SetActionInputMode(value) inputMode = value end
+function OnStartUnitAction() assert(inputMode == INPUT_MODE_ON_STAGE) end
 function SetBattleCursorMoveLock(value) assert(value == false) end
 function AttachBattleCursorToActiveUnit() end
 function SetCurrentAttackCommand(_, _, category, info)

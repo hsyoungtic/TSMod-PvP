@@ -1,6 +1,8 @@
 # PvP 技术文档
 
 - [当前状态及接手顺序](../CURRENT_STATUS.md)
+- [更新日志](CHANGELOG.md)
+- [待办](TODO.md)
 - [架构、数据流和协议](architecture.md)
 - [原生接口、RVA、推断和失败路线](native-research.md)
 - [机制覆盖与证据标准](coverage.md)

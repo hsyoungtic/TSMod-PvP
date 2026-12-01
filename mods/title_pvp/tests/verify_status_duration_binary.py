@@ -19,8 +19,8 @@ import terrain_lab as terrain
 def verify(stock):
     source = stock.read_bytes()
     terrain.verify_stock(source)
-    binding, stub = status.patches()
-    for rva, expected, _ in (binding, stub):
+    binding, stub, live_slot, row_name, source_query, attack_query = status.patches()
+    for rva, expected, _ in status.patches():
         offset = host.file_offset(source, rva)
         assert source[offset:offset + len(expected)] == expected
     entry, _, callback = binding
@@ -31,12 +31,54 @@ def verify(stock):
     assert [int(i.op_str, 16) for i in instructions if i.mnemonic == "call"] == [
         status.FIND_ACTOR, status.REMAINING_TURNS,
     ]
-    assert sum(i.mnemonic in ("je", "jne") and int(i.op_str, 16) == status.STOCK_COUNT
-               for i in instructions) == 4
+    assert sum(i.mnemonic in ("je", "jne", "ja", "jae") and int(i.op_str, 16) == status.STOCK_COUNT
+               for i in instructions) == 7
     assert all(any(i.mnemonic == "mov" and i.op_str == f"edx, {enum}" for i in instructions)
                for enum in (2, 3, 4))
     assert any(i.mnemonic == "lea" and i.op_str == "r8, [rsp + 0x24]" for i in instructions)
     assert any(i.mnemonic == "mov" and i.op_str == "eax, dword ptr [rsp + 0x24]" for i in instructions)
+    assert any(i.mnemonic == "jmp" and int(i.op_str, 16) == status.LIVE_SLOT_STUB for i in instructions)
+    assert any(i.mnemonic == "movabs" and i.op_str == f"r10, {sum(1 << n for n in status.NONSTACKING_ENUMS):#x}"
+               for i in instructions)
+    start, _, code = live_slot
+    instructions = list(Cs(CS_ARCH_X86, CS_MODE_64).disasm(code, start))
+    assert sum(i.size for i in instructions) == len(code)
+    assert [int(i.op_str, 16) for i in instructions if i.mnemonic == "call"] == [status.FIND_ACTOR]
+    assert all(any(i.mnemonic == mnemonic and i.op_str == operands for i in instructions)
+               for mnemonic, operands in (
+                   ("cmp", "edx, r8d"),
+                   ("dec", "r9d"),
+                   ("mov", "edx, dword ptr [rcx + 0x38]"),
+                   ("mov", "rcx, qword ptr [rcx + 0x18]"),
+                   ("mov", "eax, dword ptr [rcx + 0x40]"),
+                   ("mov", "rcx, qword ptr [rcx + 0x30]"),
+                   ("mov", "eax, dword ptr [rcx + rdx*4 + 4]"),
+               ))
+    start, _, code = row_name
+    instructions = list(Cs(CS_ARCH_X86, CS_MODE_64).disasm(code, start))
+    assert sum(i.size for i in instructions) == len(code)
+    assert [int(i.op_str, 16) for i in instructions if i.mnemonic == "call"] == [
+        status.TO_FNAME, status.FIND_EFFECT_ROW,
+    ]
+    assert any(i.mnemonic == "xor" and i.op_str == "r8d, r8d" for i in instructions)
+    assert any(i.mnemonic == "mov" and i.op_str == "eax, dword ptr [rax + rcx*4 + 8]" for i in instructions)
+    start, _, code = source_query
+    instructions = list(Cs(CS_ARCH_X86, CS_MODE_64).disasm(code, start))
+    assert sum(i.size for i in instructions) == len(code)
+    assert [i.op_str for i in instructions if i.mnemonic == "call"] == [
+        hex(status.FIND_ACTOR), hex(status.FIND_ACTOR), hex(status.PIN_SOURCE),
+        "qword ptr [rax]", "qword ptr [r8 + 8]",
+    ]
+    assert [(i.mnemonic, i.op_str) for i in instructions if i.mnemonic == "sub"] == [
+        ("sub", "eax, 0x40"), ("sub", "rsp, 0x88"), ("sub", "dword ptr [rcx + 8], 1"),
+        ("sub", "dword ptr [rcx + 0xc], 1"),
+    ]
+    start, _, code = attack_query
+    instructions = list(Cs(CS_ARCH_X86, CS_MODE_64).disasm(code, start))
+    assert sum(i.size for i in instructions) == len(code)
+    assert [int(i.op_str, 16) for i in instructions if i.mnemonic == "call"] == [
+        status.FIND_ACTOR, status.GET_STATUS_ATTACK, status.TO_FNAME,
+    ]
     for rva, enum in ((0x3E1B420, 2), (0x3E1B430, 3), (0x3E1B440, 4)):
         assert struct.unpack_from("<Q", source, host.file_offset(source, rva) + 8)[0] == enum
 

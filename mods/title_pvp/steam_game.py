@@ -2,13 +2,27 @@
 import re
 import time
 
-from match_rules import game_profile
+from match_rules import MAX_NATIVE_REPORT_LENGTH, game_profile
 
 EXE = "TRIANGLE_STRATEGY-Win64-Shipping.exe"
 PROFILE = "TSMod_TitlePvP.online"
 STATE = "TSMod_TitlePvP.steam-state"
 COMMAND = "TSMod_TitlePvP.steam-command"
-ORDER = re.compile(r"([0-9a-f]{12}) ([1-9][0-9]{0,7}) ([0-9]{1,8}) (ready|move|undo_move|move_wait|cast|native_begin|native_result|native_abort|native_reject|engine_next|wait|withdraw) ([A-Za-z0-9_@:;-]{1,512})\n")
+REPORT_ACTIONS = {"native_result", "engine_next"}
+MAX_COMMAND_TARGET_LENGTH = 512
+ORDER = re.compile(
+    r"([0-9a-f]{12}) ([1-9][0-9]{0,7}) ([0-9]{1,8}) "
+    r"(ready|move|undo_move|move_wait|cast|native_begin|native_result|native_abort|native_reject|engine_next|wait|withdraw) "
+    rf"([A-Za-z0-9_@:;-]{{1,{MAX_NATIVE_REPORT_LENGTH}}})\n"
+)
+
+
+def read_order(file):
+    # Allow room for the command header and reject trailing data.
+    order = ORDER.fullmatch(file.read(MAX_NATIVE_REPORT_LENGTH + 64))
+    if order and (order[4] in REPORT_ACTIONS or len(order[5]) <= MAX_COMMAND_TARGET_LENGTH):
+        return order
+    return None
 
 
 def atomic(path, value):
@@ -73,11 +87,16 @@ def state_line(session, state, ack, failed):
     if order and order.get("destination"):
         remote += "@" + order["destination"]
     completed = ",".join(state["completed_turns"]) or "-"
-    if state.get("status_bridge"):
-        effects = ";".join(f"{unit}:{kind}:{turns}:{source}:{origin}"
+    if state.get("status_bridge") or state.get("inventory") is not None:
+        effects = ";".join(":".join((unit, kind, *map(str, record)))
                            for unit, records in sorted(state["statuses"].items())
-                           for kind, (turns, source, origin) in sorted(records.items()))
-        visual += "|" + (effects or "-")
+                           for kind, record in sorted(records.items()))
+        visual += "|" + ((effects or "-") if state.get("status_bridge") else "_")
+    if state.get("inventory") is not None:
+        items = ";".join(f"{owner}:{item}:{count}"
+                         for owner, inventory in sorted(state["inventory"].items())
+                         for item, count in sorted(inventory.items()))
+        visual += "|" + (items or "-")
     return f"{header}|{ready}|{reach}|{units}|{turn_preview}|{completed}|{frozen}|{bulwark}|{remote}|{visual}\n"
 
 
@@ -99,7 +118,7 @@ class GameBridge:
     def pump(self):
         try:
             with (self.path / COMMAND).open(encoding="ascii") as file:
-                order = ORDER.fullmatch(file.read(576))
+                order = read_order(file)
         except (OSError, UnicodeError):
             order = None
         if order and order[1] == self.session and int(order[2]) > self.ack:
@@ -145,6 +164,9 @@ def main():
     parser.add_argument("--status-bridge", action="store_true", help="verify isolated status read and write functions")
     parser.add_argument("--buff-read", action="store_true", help="verify both isolated buff readers")
     parser.add_argument("--move-read", action="store_true", help="verify both isolated movement observers")
+    inventory = parser.add_mutually_exclusive_group()
+    inventory.add_argument("--inventory-probe", action="store_true", help="verify both isolated inventory probes")
+    inventory.add_argument("--inventory-bridge", action="store_true", help="enable isolated host-owned item skills")
     parser.add_argument("--lab-timers", action="store_true",
                         help="allow extra time for manual testing across two local windows")
     parser.add_argument("--effects-test", "--ice-test", dest="ice_test", action="store_true")
@@ -159,28 +181,42 @@ def main():
         parser.error("--terrain-bridge requires --host-actions and --effects-test")
     if args.overheal_bridge and not args.host_actions:
         parser.error("--overheal-bridge requires --host-actions")
-    if args.status_bridge and (not args.host_actions or args.terrain_bridge or args.overheal_bridge):
-        parser.error("--status-bridge currently requires a dedicated host-actions lab")
+    if args.status_bridge and (not args.host_actions or args.overheal_bridge):
+        parser.error("--status-bridge requires host actions and excludes the overheal lab")
     if args.buff_read and (not args.host_actions or not args.ice_test
-                          or args.status_bridge or args.terrain_bridge or args.overheal_bridge):
-        parser.error("--buff-read requires a dedicated host-actions effects lab")
+                          or args.terrain_bridge or args.overheal_bridge):
+        parser.error("--buff-read requires host actions and effects mode, without terrain or overheal patches")
     if args.move_read and (not args.host_actions or args.status_bridge
                            or args.terrain_bridge or args.overheal_bridge):
         parser.error("--move-read requires a dedicated host-actions lab")
+    inventory_enabled = args.inventory_probe or args.inventory_bridge
+    if inventory_enabled and (not args.host_actions or args.terrain_bridge
+                              or args.overheal_bridge or args.buff_read or args.move_read):
+        parser.error("Inventory options require host actions without terrain, overheal, buff or move patches")
     try:
-        if args.move_read:
+        if inventory_enabled:
+            from inventory_lab import verify_inventory_bridge
+            verify_inventory_bridge(args.host / EXE, optional_host=args.optional_targets,
+                                    status_bridge=args.status_bridge)
+            verify_inventory_bridge(args.guest / EXE, status_bridge=args.status_bridge)
+        elif args.move_read:
             from move_read_lab import verify_move_read_bridge
             verify_move_read_bridge(args.host / EXE, optional_host=args.optional_targets, buff_read=args.buff_read)
             verify_move_read_bridge(args.guest / EXE, buff_read=args.buff_read)
-        elif args.buff_read:
+        elif args.buff_read and not args.status_bridge:
             from buff_read_lab import verify_buff_read_bridge
             verify_buff_read_bridge(args.host / EXE, optional_host=args.optional_targets)
             verify_buff_read_bridge(args.guest / EXE, write=True)
         elif args.status_bridge:
             from status_duration_lab import verify_status_duration_bridge
             from status_write_lab import verify_status_write_bridge
-            verify_status_duration_bridge(args.host / EXE, optional_host=args.optional_targets)
-            verify_status_write_bridge(args.guest / EXE)
+            if args.buff_read:
+                from buff_read_lab import verify_buff_read_bridge
+                verify_buff_read_bridge(args.host / EXE, optional_host=args.optional_targets, status_bridge=True)
+            else:
+                verify_status_duration_bridge(args.host / EXE, optional_host=args.optional_targets,
+                                              terrain_bridge=args.terrain_bridge)
+            verify_status_write_bridge(args.guest / EXE, terrain_bridge=args.terrain_bridge, buff_read=args.buff_read)
         elif args.terrain_bridge:
             from terrain_lab import verify_terrain_bridge
             verify_terrain_bridge(args.host / EXE, optional_host=args.optional_targets)
@@ -200,7 +236,8 @@ def main():
                   engine_order=args.engine_order, ice_test=args.ice_test, host_actions=args.host_actions,
                   optional_targets=args.optional_targets, handoff_seconds=120 if args.lab_timers else 20,
                   native_seconds=120 if args.lab_timers else 45, terrain_bridge=args.terrain_bridge,
-                  overheal_bridge=args.overheal_bridge, status_bridge=args.status_bridge, buff_read=args.buff_read)
+                  overheal_bridge=args.overheal_bridge, status_bridge=args.status_bridge, buff_read=args.buff_read,
+                  inventory_bridge=args.inventory_bridge)
     lobby = secrets.randbits(48)
     bridges = [GameBridge(path, rules, setup, lobby, seat, match, native=args.native_attack)
                for seat, path in enumerate((args.host, args.guest), 1)]

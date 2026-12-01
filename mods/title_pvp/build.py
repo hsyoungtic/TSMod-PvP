@@ -80,7 +80,8 @@ def prepare_rules(rules):
             data_table(pak, "GOP_Battle_Job"), weapons,
             data_table(pak, "GOP_Battle_UnitGrowth"), data_table(pak, "GOP_Battle_Ability"),
             data_table(pak, "GOP_Battle_AttackParam"), params, data_table(pak, "GOP_Battle_CorrectParam"),
-        ), (data_table(pak, "GOP_Battle_BuffEffectAtk"), data_table(pak, "GOP_Battle_BuffEffect")))
+        ), (data_table(pak, "GOP_Battle_BuffEffectAtk"), data_table(pak, "GOP_Battle_BuffEffect")),
+            item_rows=data_table(pak, "GOP_Item_Battle"))
         rules["maps"] = {}
         rules["battlefield"] = {}
         for name, arena in rules["arenas"].items():
@@ -121,6 +122,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="new build directory")
     parser.add_argument("--effects-probe", action="store_true")
+    parser.add_argument("--inventory-probe", action="store_true",
+                        help="check isolated native inventory readback at battle entry")
     parser.add_argument("--grass-arena", action="store_true")
     parser.add_argument("--keep-stage", action="store_true", help="keep the verified packing inputs")
     options = parser.parse_args()
@@ -142,7 +145,7 @@ def main():
     for name in ("planner.py", "match_rules.py", "room.py", "battle_link.py", "sync_match.py", "sync_match.html",
                  "steam_native.py", "steam_pvp.py", "steam_game.py", "optional_host.py", "terrain_lab.py",
                  "overheal_lab.py", "status_duration_lab.py", "status_write_lab.py", "buff_read_lab.py",
-                 "buff_schema.py", "move_read_lab.py"):
+                 "buff_schema.py", "move_read_lab.py", "inventory_lab.py"):
         (out / name).write_bytes((MOD / name).read_bytes())
     (out / "demo-teleport.json").write_bytes((MOD / "tests/teleport-match.json").read_bytes())
     valid = {name: [dict.fromkeys(cells, True) for cells in zones] for name, zones in rules["maps"].items()}
@@ -152,6 +155,8 @@ def main():
                    "level": unit["level"], "weaponRank": unit["weapon_rank"]}
         if unit["kind"] == "hero":
             fighter.update(weaponAbilities=unit["weapon_abilities"], weaponSkill=unit["weapon_skill"])
+        combat = unit["combat"]
+        native_commands = combat["native_moves"] | combat.get("item_moves", {})
         fighter["nativeSkills"] = {
             name: {"continues": move.get("continues", False), "extraSeries": move["impact"] == "EXTRA_SERIES",
                   "terrain": move.get("terrain", ""), "bulwark": move["impact"] == "BULWARK",
@@ -165,13 +170,16 @@ def main():
                   "delaysTurn": move["delays_turn"],
                   "overheal": move.get("overheal", False),
                   "status": move.get("status", ""),
+                  "item": move.get("item_cost", {}).get("item", ""),
+                  "itemCount": move.get("item_cost", {}).get("count", 0),
                   "secondary": move.get("secondary", ""),
                   "commandId": move.get("command_id", name),
                   "parameter": move["parameter"]}
-            for name, move in unit["combat"]["native_moves"].items()
+            for name, move in native_commands.items()
         }
         fighter["nativeSkills"].update({key: ",".join(reasons)
-                                        for key, reasons in unit["combat"]["native_blocked"].items()})
+                                        for key, reasons in combat["native_blocked"].items()
+                                        if key not in native_commands})
         fighters[key] = fighter
     maps = {key: {field: arena[field] for field in ("level", "directions", "positions")}
             for key, arena in rules["arenas"].items()}
@@ -195,6 +203,7 @@ def main():
         code = config + "\n" + (MOD / f"src/{hook}.lua").read_text(encoding="utf-8")
         if hook == "arena":
             code += "\n" + (MOD / "src/match.lua").read_text(encoding="utf-8")
+            code += f"\nlocal inventoryProbe = {str(options.inventory_probe).lower()}\n"
             code += "\n" + (MOD / "src/steam_match.lua").read_text(encoding="utf-8")
             if effects_probe:
                 boards = {name: sorted(board) for name, board in rules["battlefield"].items()}

@@ -318,18 +318,117 @@ print("Guest requires explicit snow readback, including tiles that are already c
 state.statusBridge = true
 state.statuses = {["2-1"]={S={turns=1, origin="S", source="1-1"}}}
 local statusTurns = {["@P:Serenoa"]=3, ["@B:Serenoa"]=2, ["@S:Roland"]=1}
+local liveSlots = {
+  ["@LB1:Serenoa"]=125, ["@LB2:Serenoa"]=1,
+  ["@F1:BATTLE_STATUSEFFECT_POISON"]=125, ["@F2:BATTLE_STATUSEFFECT_POISON"]=0,
+  ["@F1:BATTLE_STATUSEFFECT_POISON_P019"]=125, ["@F2:BATTLE_STATUSEFFECT_POISON_P019"]=1,
+  ["@QB:Serenoa:Roland"]=1,
+}
+local poisonReadbacks = {}
 local clears = {}
-function GetStatusEffectCount(query) return statusTurns[query] or 0 end
+function GetStatusEffectCount(query)
+  if query == "@LB0:Serenoa" then return statusTurns["@P:Serenoa"] end
+  return statusTurns[query] or liveSlots[query] or 0
+end
+function log(line)
+  if line:find("native status slot Serenoa:P ", 1, true) then
+    poisonReadbacks[#poisonReadbacks+1] = line
+  end
+end
 function AddBuffDebuffToUnit(name, command)
   assert(name=="Serenoa" and (command=="@P0:" or command=="@B0:"))
   clears[#clears+1] = command
   if command=="@B0:" then statusTurns["@B:Serenoa"]=0 end
 end
 assert(not render(state) and table.concat(clears,",")=="@P0:,@B0:")
+assert(poisonReadbacks[1]:match("turns=3 legacy=3 row=POISON_P019 source=2%-1$"))
+liveSlots["@LB2:Serenoa"] = 0
+liveSlots["@QB:Serenoa:Roland"] = 2
+liveSlots["@QB:Serenoa:Serenoa"] = 2
+assert(not render(state) and poisonReadbacks[2]:match("turns=3 legacy=3 row=POISON source=expired$"))
 statusTurns["@P:Serenoa"] = 0
-assert(render(state) and #clears==2 and statusTurns["@S:Roland"]==1)
+assert(render(state) and #clears==3 and statusTurns["@S:Roland"]==1)
+assert(poisonReadbacks[3]:match("turns=0 legacy=0 row=%- source=%-$"))
+state.statuses = {["1-1"]={P={turns=3, origin="0", source="-", row="M"}}}
+statusTurns["@S:Roland"] = 0
+statusTurns["@P:Serenoa"] = 3
+liveSlots["@Q:"] = -1
+liveSlots["@A" .. "B1:Serenoa"] = 420
+liveSlots["@N1:BATTLE_ABILITY_POISON_THROW"] = 420
+local exactWrites = 0
+function AddBuffDebuffToUnit(name, command)
+  assert(name=="Serenoa" and command=="@P3:+!")
+  exactWrites = exactWrites + 1
+  liveSlots["@LB2:Serenoa"] = 1
+  if exactWrites == 2 then liveSlots["@AB1:Serenoa"] = 0 end
+end
+assert(not render(state) and exactWrites==1)
+assert(render(state) and exactWrites==2)
+assert(render(state) and exactWrites==2)
+print("Guest keeps input gated until row, empty attack name, and expired source agree.")
+state.statuses["2-1"] = {R={turns=3, origin="0", source="1-1", row="R"}}
+local regenerationWrites = 0
+function AddBuffDebuffToUnit(name, command)
+  assert(name=="Roland" and (command=="@R3:!Serenoa" or command=="@R0:"))
+  regenerationWrites = regenerationWrites + 1
+  if command=="@R3:!Serenoa" and regenerationWrites==2 then
+    liveSlots["@L^0:Roland"], liveSlots["@L^1:Roland"] = 3, 511
+    liveSlots["@F1:BATTLE_STATUSEFFECT_REGENE"] = 511
+    liveSlots["@Q^:Roland:Serenoa"] = 1
+  end
+  if command=="@R0:" then liveSlots["@L^0:Roland"] = 0 end
+end
+assert(not render(state) and regenerationWrites==1)
+assert(render(state) and regenerationWrites==2)
+state.statuses["2-1"] = nil
+assert(render(state) and regenerationWrites==3)
+print("Guest applies and clears the original regeneration row through the exact status bridge.")
+state.statuses["2-1"] = {I={turns=2, origin="0", source="1-1", row="I"}}
+local immovableWrites = 0
+function AddBuffDebuffToUnit(name, command)
+  assert(name=="Roland" and (command=="@I2:!Serenoa" or command=="@I0:"))
+  immovableWrites = immovableWrites + 1
+  if command=="@I2:!Serenoa" and immovableWrites==2 then
+    liveSlots["@LH0:Roland"], liveSlots["@LH1:Roland"] = 2, 602
+    liveSlots["@F1:BATTLE_STATUSEFFECT_IMMOVABLE"] = 602
+    liveSlots["@QH:Roland:Serenoa"] = 1
+  end
+  if command=="@I0:" then liveSlots["@LH0:Roland"] = 0 end
+end
+assert(not render(state) and immovableWrites==1)
+assert(render(state) and immovableWrites==2)
+state.statuses["2-1"] = nil
+assert(render(state) and immovableWrites==3)
+print("Guest waits for the native Immovable slot and clears it on expiry.")
+for _, slot in ipairs({{"V", "G", "STEALTH", 2, 701}, {"F", "V", "ABSORB_FIRE", 3, 702},
+                         {"Y", "N", "AMBUSH_BY_BOW", 1, 703}, {"H", "K", "INVINCIBLE_COUNT", 1, 704},
+                         {"N", "M", "REFLECT_ICE", 1, 705}, {"U", "p", "INVINCIBLE_COUNT_REFLECT_ICE", 1, 706},
+                         {"O", "]", "AUTO_REVIVE", 1, 707}, {"A", "A", "PARALYSIS_1T", 1, 708, "W"}}) do
+  local kind, selector, row, turns, index = unpack(slot)
+  local rowCode = slot[6] or kind
+  local prefix = "@L" .. selector
+  state.statuses["2-1"] = {[kind]={turns=turns, origin="0", source="1-1", row=rowCode}}
+  local writes = 0
+  function AddBuffDebuffToUnit(name, command)
+    assert(name=="Roland")
+    writes = writes + 1
+    if command=="@" .. rowCode .. turns .. ":!Serenoa" then
+      liveSlots[prefix .. "0:Roland"], liveSlots[prefix .. "1:Roland"] = turns, index
+      liveSlots["@F1:BATTLE_STATUSEFFECT_" .. row] = index
+      liveSlots["@Q" .. selector .. ":Roland:Serenoa"] = 1
+    else
+      assert(command=="@" .. kind .. "0:")
+      liveSlots[prefix .. "0:Roland"] = 0
+    end
+  end
+  assert(render(state) and writes==1)
+  assert(render(state) and writes==1)
+  state.statuses["2-1"] = nil
+  assert(render(state) and writes==2)
+end
+print("Guest aligns the protective rows by exact identity and clears them on host expiry.")
 state.statusBridge = false
-print("Guest reads back all removed ailments before accepting the cure snapshot.")
+print("Guest observes same-duration poison variants and reads back cleared ailments before accepting the cure snapshot.")
 
 local function buffRecord(prefix) return prefix .. string.rep("0", #nativeBuffIds - #prefix) end
 state.buffRead, state.buffDurations = true, {["1-1"]=buffRecord("00220033402255000")}
@@ -443,6 +542,21 @@ function GetActorDirectionOnMap() return CHAR_DIR_NORTH end
 upvalue(facing, "awaitInput", function() return "UNIT_WORK_END" end)
 attackContext = "Serenoa"
 assert(facing({}, "Serenoa") == "north")
+assert(locked and not cursor)
+local selectCommand = upvalue(order, "selectNativeCommand")
+local clearCell = ClearCellInfo
+local resetAttack = ResetCurrentAttackCommand
+local cellClears = 0
+function ClearCellInfo() cellClears = cellClears + 1; clearCell() end
+function BattleActionPanelReset() end
+function OpenBattleCommandMenu() return "UNIT_STANDBY" end
+function ResetCurrentAttackCommand(name) assert(name == "Serenoa" and not simulationOpen) end
+attackContext, simulationOpen = "Serenoa", true
+local nextOrder, nextFacing = selectCommand({revision=8}, "Serenoa")
+assert(nextOrder == "wait" and nextFacing == "north" and cellClears == 1)
+assert(locked and not cursor and not simulationOpen and not attackContext)
+ClearCellInfo = clearCell
+ResetCurrentAttackCommand = resetAttack
 print("Standby and handoff clear an old attack preview even outside attack selection.")
 
 local finishHostTurn = upvalue(OnActiveUnitPlayer, "finishHostTurn")
@@ -476,6 +590,95 @@ finishHostTurn({schedule=3}, "Serenoa")
 assert(table.concat(phases,",")=="series,interrupt,battle-end,turn-end,advance")
 assert(GetCurrentActionBehaviour==originalBehaviour)
 print("Host standby and completed attacks follow the turn-end callbacks without restarting the attack.")
+
+local probeInventory = upvalue(OnActiveUnitPlayer, "probeBattleInventory")
+local inventory = {[0]=0, [1]=10}
+local writes = {}
+function GetStatusEffectCount(query)
+  if query == "@I:" then return -1 end
+  local readTeam = query:match("^@IR([01]):ITEM_BATTLE_HEAL_HP_REGULAR$")
+  if readTeam then return inventory[tonumber(readTeam)] end
+  local writeTeam, count = query:match("^@IW([01])(%d%d):ITEM_BATTLE_HEAL_HP_REGULAR$")
+  assert(writeTeam and count)
+  local team, desired = tonumber(writeTeam), tonumber(count)
+  inventory[team] = desired
+  writes[#writes + 1] = writeTeam .. ":" .. desired
+  return desired
+end
+assert(probeInventory())
+assert(inventory[0] == 0 and inventory[1] == 10)
+assert(table.concat(writes, ",") == "0:1,1:11,0:1,0:0,1:10")
+local originalInventoryQuery = GetStatusEffectCount
+function GetStatusEffectCount(query)
+  local result = originalInventoryQuery(query)
+  if query == "@IW111:ITEM_BATTLE_HEAL_HP_REGULAR" then return -2 end
+  return result
+end
+assert(not probeInventory())
+assert(inventory[0] == 0 and inventory[1] == 10)
+print("The inventory probe restores both baselines after a successful write or a failed readback.")
+
+local syncInventory = upvalue(render, "syncInventory")
+local nativeQuery = GetStatusEffectCount
+local openedInventory, staleRead = 0, false
+function GetStatusEffectCount(query)
+  if query == "@I+" then openedInventory = openedInventory + 1; return -1 end
+  if staleRead and query == "@IR0:ITEM_BATTLE_HEAL_HP_REGULAR" then return 10 end
+  return nativeQuery(query)
+end
+local item = "ITEM_BATTLE_HEAL_HP_REGULAR"
+local inventoryState = {active="2-1", inventory={{[item]=4}, {[item]=10}}}
+setup.seat = 2
+assert(syncInventory(inventoryState) and openedInventory == 1)
+assert(inventory[0] == 10 and inventory[1] == 4)
+inventoryState.inventory[2][item] = 0
+staleRead = true
+assert(not syncInventory(inventoryState))
+staleRead = false
+assert(syncInventory(inventoryState) and inventory[0] == 0 and openedInventory == 1)
+setup.seat = 1
+assert(not syncInventory(inventoryState) and inventory[0] == 0 and inventory[1] == 4)
+print("The guest requires native inventory readback and the active host never rewrites a count.")
+
+-- Keep publishing stale lobby snapshots after submission, as the file bridge may do.
+local frame, dialogs, submissions
+local lobbyFinished = {}
+upvalue(OnActiveUnitPlayer, "clearPlayerTurn", function() end)
+upvalue(OnActiveUnitPlayer, "openBattleMenus", function() end)
+upvalue(OnActiveUnitPlayer, "setSpectator", function() end)
+upvalue(OnActiveUnitPlayer, "waitingForGuestOrder", function() return false end)
+upvalue(OnActiveUnitPlayer, "render", function() return frame > 1 end)
+upvalue(OnActiveUnitPlayer, "snapshot", function()
+  frame = frame + 1
+  assert(frame <= 7)
+  return {active="0-0", ready=frame >= 6 and tostring(setup.seat) or "",
+    winner=frame == 7 and setup.seat or 0}
+end)
+upvalue(OnActiveUnitPlayer, "submitOrder", function(_, action)
+  assert(action == "ready" and (frame == 2 or frame == 3))
+  submissions = submissions + 1
+  return frame == 3
+end)
+function TSModPvpInitializePlayerCommand() end
+function RefreshBattleStatusTargetInfo() end
+function DoMessageDialogChoice(_, accept, decline)
+  assert(accept == "Ready" and decline == "Exit" and (frame == 2 or frame == 3))
+  dialogs = dialogs + 1
+  return 0
+end
+function TSModTitlePvPFinish(message)
+  assert(frame == 7 and message == "Steam PvP: Victory")
+  error(lobbyFinished)
+end
+function Wait() end
+for seat = 1, 2 do
+  setup.seat = seat
+  frame, dialogs, submissions = 0, 0, 0
+  local ok, result = pcall(OnActiveUnitPlayer)
+  assert(not ok and result == lobbyFinished, tostring(result))
+  assert(dialogs == 2 and submissions == 2)
+end
+print("Both seats wait for lobby alignment, retry a failed write, and suppress prompts after Ready is sent.")
 """
 
 if __name__ == "__main__":

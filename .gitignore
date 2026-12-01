@@ -21,6 +21,8 @@
 !/docs/
 /docs/*
 !/docs/README.md
+!/docs/CHANGELOG.md
+!/docs/TODO.md
 !/docs/architecture.md
 !/docs/native-research.md
 !/docs/coverage.md

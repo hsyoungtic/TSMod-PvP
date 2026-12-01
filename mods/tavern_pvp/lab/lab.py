@@ -225,7 +225,8 @@ def peer_can_launch():
 
 
 def launch(mode, test_pak, fixture, auto, peer=False, optional_host=False, terrain_bridge=False,
-           overheal_bridge=False, status_duration=False, status_write=False, buff_read=False, move_read=False):
+           overheal_bridge=False, status_duration=False, status_write=False, buff_read=False, move_read=False,
+           inventory_probe=False):
     if running_game() and (not peer or not peer_can_launch()):
         raise SystemExit("Close Triangle Strategy before starting the lab")
     if mode == "native-turn" and fixture is None:
@@ -259,7 +260,7 @@ def launch(mode, test_pak, fixture, auto, peer=False, optional_host=False, terra
         shutil.copy2(fixture, slots / f"{PROJECT}-SaveData_0.sav")
     (directory / "live_saves_before.json").write_text(json.dumps(save_hashes(), indent=2), encoding="utf-8")
     exe = runtime / SHIPPING
-    if optional_host or terrain_bridge or overheal_bridge or status_duration or buff_read:
+    if optional_host or terrain_bridge or overheal_bridge or status_duration or buff_read or move_read or inventory_probe:
         sys.path.insert(0, str(ROOT / "mods" / "title_pvp"))
     if optional_host:
         from optional_host import patch_lab_copy
@@ -274,16 +275,18 @@ def launch(mode, test_pak, fixture, auto, peer=False, optional_host=False, terra
         from status_duration_lab import patch_lab_copy
         patch_lab_copy(exe, optional_host=optional_host, terrain_bridge=terrain_bridge,
                        overheal_bridge=overheal_bridge)
-    if status_write:
-        from status_write_lab import patch_lab_copy
-        patch_lab_copy(exe, terrain_bridge=terrain_bridge, overheal_bridge=overheal_bridge)
     if buff_read:
         from buff_read_lab import patch_lab_copy
-        patch_lab_copy(exe, optional_host=optional_host, write=peer)
+        patch_lab_copy(exe, optional_host=optional_host, write=peer, status_bridge=status_duration)
+    if status_write:
+        from status_write_lab import patch_lab_copy
+        patch_lab_copy(exe, terrain_bridge=terrain_bridge, overheal_bridge=overheal_bridge, buff_read=buff_read)
     if move_read:
-        sys.path.insert(0, str(ROOT / "mods" / "title_pvp"))
         from move_read_lab import patch_lab_copy
         patch_lab_copy(exe, optional_host=optional_host, buff_read=buff_read)
+    if inventory_probe:
+        from inventory_lab import patch_lab_copy
+        patch_lab_copy(exe, optional_host=optional_host, status_bridge=status_duration)
     environment = dict(os.environ, SteamAppId=APP_ID, SteamGameId=APP_ID)
     # The first two switches select an isolated user directory and a separate
     # Saved suffix for the native save-path builder in the Steam executable.
@@ -291,13 +294,11 @@ def launch(mode, test_pak, fixture, auto, peer=False, optional_host=False, terra
     arguments = [str(exe), f"-UserDir={user_dir}", "-SaveToUserDir", f"-saveddirsuffix={suffix}",
                  "-windowed", "-ResX=1280", "-ResY=720"]
     if mode == "title-pvp":
+        # Pass the Engine overrides together, including both viewport sections.
         arguments.append("-ini:Engine:[SystemSettings]:t.IdleWhenNotForeground=0,"
-                         "[SystemSettings]:Slate.bAllowThrottling=0")
-        # The game ships a NeweraGameViewportClient; keep the match running when
-        # one of the two lab windows loses focus. Both sections are overridden
-        # because the subclass inherits the pause flag.
-        arguments.append("-ini:Engine:[/Script/Newera.NeweraGameViewportClient]:bPauseOnLossOfFocus=False")
-        arguments.append("-ini:Engine:[/Script/Engine.GameViewportClient]:bPauseOnLossOfFocus=False")
+                         "[SystemSettings]:Slate.bAllowThrottling=0,"
+                         "[/Script/Newera.NeweraGameViewportClient]:bPauseOnLossOfFocus=False,"
+                         "[/Script/Engine.GameViewportClient]:bPauseOnLossOfFocus=False")
     process = subprocess.Popen(
         arguments, cwd=exe.parent, env=environment, creationflags=subprocess.DETACHED_PROCESS,
     )
@@ -337,6 +338,7 @@ def main():
     parser.add_argument("--status-write", action="store_true", help="mirror native statuses in the PvP guest lab")
     parser.add_argument("--buff-read", action="store_true", help="sample original buff durations in title PvP")
     parser.add_argument("--move-read", action="store_true", help="observe native movement flags in an isolated title PvP runtime")
+    parser.add_argument("--inventory-probe", action="store_true", help="enable isolated battle inventory readback")
     args = parser.parse_args()
     if args.peer and (args.mode != "title-pvp" or args.action not in ("launch", "status") or args.fixture):
         parser.error("--peer is available for title-pvp launch/status without a fixture")
@@ -351,18 +353,25 @@ def main():
     if args.status_write and (not args.peer or not args.status_duration):
         parser.error("--status-write requires a peer launch with --status-duration")
     if args.buff_read and (args.mode != "title-pvp" or args.action != "launch"
-                          or args.terrain_bridge or args.overheal_bridge or args.status_duration):
-        parser.error("--buff-read requires a dedicated title-pvp launch")
+                          or args.terrain_bridge or args.overheal_bridge):
+        parser.error("--buff-read requires a title-pvp launch without terrain or overheal patches")
     if args.move_read and (args.mode != "title-pvp" or args.action != "launch"
                           or args.terrain_bridge or args.overheal_bridge or args.status_duration):
         parser.error("--move-read requires a dedicated title-pvp launch")
+    if args.inventory_probe and (args.mode != "title-pvp" or args.action != "launch"
+                                or args.terrain_bridge or args.overheal_bridge
+                                or args.buff_read or args.move_read):
+        parser.error("--inventory-probe requires a title-pvp launch without terrain, overheal, buff or move patches")
+    if args.inventory_probe and args.peer and args.status_duration and not args.status_write:
+        parser.error("Combined guest inventory and status bridges require --status-write")
     if args.action == "inspect":
         inspect()
     elif args.action == "build":
         print(build_probe(args.mode, args.auto, args.fixture is not None))
     elif args.action == "launch":
         launch(args.mode, args.test_pak, args.fixture, args.auto, args.peer, args.optional_host, args.terrain_bridge,
-               args.overheal_bridge, args.status_duration, args.status_write, args.buff_read, args.move_read)
+               args.overheal_bridge, args.status_duration, args.status_write, args.buff_read, args.move_read,
+               args.inventory_probe)
     else:
         status("title-pvp-peer" if args.peer else args.mode)
 

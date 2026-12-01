@@ -1,10 +1,13 @@
 """Verify remote input and host-only native result ownership."""
+from io import StringIO
 import json
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from steam_game import state_line
+from buff_schema import BUFF_IDS
+from match_rules import MAX_NATIVE_REPORT_LENGTH
+from steam_game import read_order, state_line
 from sync_match import Match
 
 
@@ -45,12 +48,15 @@ def verify(folder):
     order(2, "native_begin", command)
     lease = room.revision
     assert f"|{command}|" in state_line("0123456789ab", room.view(1), 0, 0)
-    report = "west@1-1:496:445:2:2:9:11:west;2-1:448:448:3:2:10:11:east"
+    defender_hp = room.units["1-1"]["hp"]
+    attacker_hp = room.units["2-1"]["hp"]
+    report = (f"west@1-1:{defender_hp}:{defender_hp - 51}:2:2:9:11:west;"
+              f"2-1:{attacker_hp}:{attacker_hp}:3:2:10:11:east")
     reject(2, "native_result", report)
     reject(2, "native_abort")
     reject(2, "native_begin", command)
     order(1, "native_result", report)
-    assert room.units["1-1"]["hp"] == 445
+    assert room.units["1-1"]["hp"] == defender_hp - 51
     assert room.remote_order is None
     assert "1-1:-51:0:0" in state_line("0123456789ab", room.view(2), 0, 0)
     assert "1-1:-51:0:0" not in state_line("0123456789ab", room.view(1), 0, 0)
@@ -61,8 +67,13 @@ def verify(folder):
     reject(1, "engine_next", "1-1")
     reject(1, "engine_next", handoff("1-1").rsplit(";", 1)[0])
     reject(2, "engine_next", handoff("1-1", {"1-1": 440}))
-    order(1, "engine_next", handoff("1-1", {"1-1": 440}))
+    full_hp = room.units["2-1"]["max_hp"]
+    assert room.units["2-1"]["hp"] == full_hp
+    reject(1, "engine_next", handoff("1-1", {"1-1": defender_hp + 1}))
+    reject(1, "engine_next", handoff("1-1", {"2-1": 10000}))
+    order(1, "engine_next", handoff("1-1", {"1-1": 440, "2-1": full_hp + 20}))
     assert room.active == "1-1" and room.units["1-1"]["hp"] == 440
+    assert room.units["2-1"]["hp"] == room.units["2-1"]["max_hp"] == full_hp + 20
     assert room.view(1)["completed_turns"] == room.view(2)["completed_turns"] == ["2-1"]
     assert "|1-1|2-1|" in state_line("0123456789ab", room.view(2), 0, 0)
     print("Host-only settlement, remote targeting, duplicate rejection, and native CT handoff verified.")
@@ -77,7 +88,7 @@ def verify(folder):
     order(2, "native_begin", "basic@9:11")
     reject(2, "native_result", report)
     order(1, "native_result", report)
-    assert room.units["1-1"]["hp"] == 445
+    assert room.units["1-1"]["hp"] == defender_hp - 51
 
     setup = json.loads((folder / "demo-turn-priority.json").read_bytes())
     room = Match(rules, setup, 60, original=True, native=True, host_actions=True)
@@ -119,7 +130,7 @@ def verify_added_heroes(folder):
         ("p013", "CURA", None, True, 0),
         ("p021", "THREE_STAGE_THRUST", None, False, 0),
         ("p022", "LONG_DISTANCE", None, False, 0),
-        ("p026", "HADOUKEN", "FOOT_SWEEP", False, 0),
+        ("p026", "HADOUKEN", None, False, 0),
         ("p027", "THROWING_STONE_P027", None, False, 0),
         ("p013", "SELF_SAC", None, True, 25),
         ("p016", "LOD_SLASH_P", None, False, 25),
@@ -352,6 +363,194 @@ def verify_status_receipts(folder):
     print("Host status receipts validate the recipient and round-trip duration, source and removal.")
 
 
+def verify_exact_status_receipts(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    setup = json.loads((folder / "demo-status.json").read_bytes())
+    room = Match(rules, setup, 60, original=True, native=True, host_actions=True, status_bridge=True)
+    room.begin_turn("1-1")
+    room.units["1-1"].update(cell="9:10", tp=3)
+    room.units["2-1"]["cell"] = "9:11"
+    room.statuses = {"2-1": {"P": (3, "1-1", "P", "P")}}
+    room.begin_native(1, "BATTLE_ABILITY_POISON_THROW@9:11")
+    rows = ";".join(
+        f"{key}:{unit['hp']}:{unit['hp']}:{int(unit['tp'])}:"
+        f"{int(unit['tp']) - (key == '1-1')}:{unit['cell']}:{unit['facing']}"
+        for key, unit in room.units.items()
+    )
+    prefix = f"north@{rows}@S:X;1-1:-;1-2:-;2-1:"
+    for bad_slot in ("P3MP10", "P3MB11", "P3MP11-P2PP11", "P3PM00-"):
+        try:
+            room.finish_native(1, prefix + bad_slot + ";2-2:-")
+        except ValueError:
+            assert room.statuses["2-1"] == {"P": (3, "1-1", "P", "P")}
+        else:
+            raise AssertionError(f"Invalid exact status slot accepted: {bad_slot}")
+    room.finish_native(1, prefix + "P3MP11-B2BD21;2-2:P2P000")
+    assert room.statuses["2-1"] == {"P": (3, "1-1", "P", "M"), "B": (2, "2-1", "D", "B")}
+    assert room.statuses["2-2"] == {"P": (2, "-", "0", "P")}
+    assert state_line("0123456789ab", room.view(2), 0, 0).endswith(
+        "|2-1:B:2:2-1:D:B;2-1:P:3:1-1:P:M;2-2:P:2:-:0:P\n")
+    legacy = "1-1:0:0:0;1-2:0:0:0;2-1:3:2:0;2-2:2:0:0"
+    for statuses, effect in ((room.statuses, None), ({}, "M")):
+        room.statuses = statuses
+        try:
+            room.read_status_receipt(legacy, room.units, effect=effect)
+        except ValueError as error:
+            assert "精确回报" in str(error)
+        else:
+            raise AssertionError("Legacy receipt cannot identify the Medina poison variant")
+    keys = [f"{seat}-{slot}" for seat in (1, 2) for slot in (1, 2, 3)]
+    max_units = ";".join(f"{key}:99999:99999:999:999:9999:9999:north" for key in keys)
+    max_statuses = ";".join(f"{key}:P9MM00-B9BD23-S9SK23" for key in keys)
+    assert len(f"north@{max_units}@S:X;{max_statuses}@O:hit") <= MAX_NATIVE_REPORT_LENGTH
+    slots = "P9MM00-B9BD23-S9SK23-I9I011-R9R011-A9A011-E9E011-V9V011-F9F011-Y9Y011"
+    expanded = ";".join(f"{key}:{slots}" for key in keys)
+    buffs = ";".join(f"{key}:" + "9" * len(BUFF_IDS) for key in keys)
+    report = f"north@{max_units}@S:X;{expanded}@V:{buffs}@O:hit"
+    assert 768 < len(report) <= MAX_NATIVE_REPORT_LENGTH
+    header = "0123456789ab 99999999 99999999"
+    for verb in ("native_result", "engine_next"):
+        line = f"{header} {verb} {report}\n"
+        assert read_order(StringIO(line))[5] == report
+        assert read_order(StringIO(line + "unexpected")) is None
+        assert read_order(StringIO(f"{header} {verb} " + "Z" * (MAX_NATIVE_REPORT_LENGTH + 1) + "\n")) is None
+    assert read_order(StringIO(f"{header} native_begin {report}\n")) is None
+    print("Exact status receipts preserve independent row, source and attack at equal duration.")
+
+
+def verify_regeneration(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    setup = json.loads((folder / "demo-status.json").read_bytes())
+    setup["teams"][1][0]["unit"] = "p013"
+    room = Match(rules, setup, 60, original=True, native=True, host_actions=True, status_bridge=True)
+    room.begin_turn("2-1")
+    room.units["2-1"]["tp"] = 3
+    wounded = room.units["2-2"]
+    wounded["hp"] -= 90
+    skill = "BATTLE_ABILITY_REGEN"
+    move = room.stats["2-1"]["native_moves"][skill]
+    assert move["status"] == "R" and not move["heals_hp"] and move["tp"] == 1
+    room.begin_native(2, f"{skill}@{wounded['cell']}")
+    assert room.remote_order == {"skill": skill, "cell": wounded["cell"]}
+    rows = ";".join(
+        f"{key}:{unit['hp']}:{unit['hp']}:{int(unit['tp'])}:"
+        f"{int(unit['tp']) - (key == '2-1')}:{unit['cell']}:{unit['facing']}"
+        for key, unit in room.units.items()
+    )
+    room.finish_native(1, f"south@{rows}@S:X;1-1:-;1-2:-;2-1:-;2-2:R3R021")
+    assert room.units["2-1"]["tp"] == 2 and room.units["2-2"]["hp"] == wounded["hp"]
+    assert state_line("0123456789ab", room.view(2), 0, 0).endswith("|2-2:R:3:2-1:0:R\n")
+    room.await_engine(0)
+    handoff = ";".join(
+        f"{key}:{unit['hp'] + (30 if key == '2-2' else 0)}:{int(unit['tp'])}:{unit['cell']}:{unit['facing']}"
+        for key, unit in room.units.items()
+    )
+    room.accept_engine_turn(f"2-2@{handoff}@S:X;1-1:-;1-2:-;2-1:-;2-2:R2R021")
+    assert room.units["2-2"]["hp"] == wounded["hp"] + 30
+    assert room.statuses["2-2"]["R"] == (2, "2-1", "0", "R")
+    print("Regeneration mirrors native duration and host-reported periodic HP recovery.")
+
+
+def verify_item_cost_gate(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    costs = {
+        "BATTLE_ABILITY_AUTO_POSION": {"item": "ITEM_BATTLE_HEAL_POISON", "count": 1},
+        "BATTLE_ABILITY_DOPING": {"item": "ITEM_BATTLE_BUFF_SPEED", "count": 1},
+        "BATTLE_ABILITY_HEAL_MIST": {"item": "ITEM_BATTLE_HEAL_HP_REGULAR", "count": 10},
+    }
+    expected = {
+        "BATTLE_ABILITY_AUTO_POSION": ("STATUS_EFFECT", "FOR_ENEMY", "POINT", 1, "M", True),
+        "BATTLE_ABILITY_DOPING": ("TURN_ORDER", "FOR_FRIEND", "POINT", 2, "", True),
+        "BATTLE_ABILITY_HEAL_MIST": ("HEAL", "FOR_FRIEND", "EXISTS_UNIT", 4, "", False),
+    }
+    for seat in (1, 2):
+        setup = json.loads((folder / "demo-status.json").read_bytes())
+        setup["teams"][seat - 1][0]["unit"] = "p019"
+        actor = f"{seat}-1"
+        room = Match(rules, setup, 60, original=True, native=True, host_actions=True, status_bridge=True)
+        room.begin_turn(actor)
+        stats = room.stats[actor]
+        assert stats["item_costs"] == costs
+        assert stats["item_moves"].keys() == costs.keys()
+        for skill in costs:
+            assert stats["native_blocked"][skill] == ["item_cost"]
+            assert skill not in stats["native_moves"] and skill not in stats["moves"]
+            move = stats["item_moves"][skill]
+            assert move["item_cost"] == costs[skill]
+            assert tuple(move[k] for k in ("impact", "target", "shape", "tp", "status", "native_range")) == expected[skill]
+            with_item = f"{skill}@{room.units[actor]['cell']}"
+            before = (room.revision, room.native_pending, room.remote_order)
+            try:
+                room.begin_native(seat, with_item)
+            except ValueError as error:
+                assert "尚不支持" in str(error)
+                assert before == (room.revision, room.native_pending, room.remote_order)
+            else:
+                raise AssertionError(f"Inventory-gated skill entered native execution: {skill}")
+    print("Medina's original item command metadata is available and both seats remain inventory-gated.")
+
+
+def verify_inventory_receipts(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    skill = "BATTLE_ABILITY_HEAL_MIST"
+    item = "ITEM_BATTLE_HEAL_HP_REGULAR"
+    for owner in (1, 2):
+        setup = json.loads((folder / "demo-status.json").read_bytes())
+        setup["teams"][owner - 1][0]["unit"] = "p019"
+        room = Match(rules, setup, 60, original=True, native=True, host_actions=True, inventory_bridge=True)
+        actor, target = f"{owner}-1", f"{owner}-2"
+        room.begin_turn(actor)
+        room.units[actor]["tp"] = 5
+        room.units[target]["hp"] -= 200
+        command = f"{skill}@{room.units[target]['cell']}"
+        assert room.inventory[owner][item] == 10 and room.inventory[3 - owner] == {}
+        room.begin_native(owner, command)
+        move = room.native_pending[3]
+        assert move["item_cost"] == {"item": item, "count": 10}
+        rows = ";".join(
+            f"{key}:{unit['hp']}:{unit['hp'] + (150 if key == target else 0)}:{int(unit['tp'])}:"
+            f"{int(unit['tp']) - (4 if key == actor else 0)}:{unit['cell']}:{unit['facing']}"
+            for key, unit in room.units.items()
+        )
+        result = "north@" + rows
+        revision = room.revision
+        before_hp = room.units[target]["hp"]
+        for bad in ("", f"@I:{item}:11:1", f"@I:{item}:10:1", "@I:ITEM_WRONG:10:0"):
+            try:
+                room.finish_native(1, result + bad)
+            except ValueError:
+                assert room.inventory[owner][item] == 10 and room.units[target]["hp"] == before_hp
+                assert room.native_pending and room.revision == revision
+            else:
+                raise AssertionError(f"Invalid item receipt accepted: {bad}")
+        result += f"@I:{item}:10:0"
+        if owner == 2:
+            try:
+                room.finish_native(2, result)
+            except ValueError:
+                assert room.inventory[2][item] == 10
+            else:
+                raise AssertionError("Guest settled its own item cost")
+        room.command(1, {"action": "native_result", "target": result, "revision": revision})
+        assert room.units[target]["hp"] == before_hp + 150 and room.inventory[owner][item] == 0
+        snapshot = state_line("0123456789ab", room.view(2), 0, 0)
+        assert snapshot.rstrip().endswith(f"|_|{owner}:ITEM_BATTLE_BUFF_SPEED:1;{owner}:{item}:0")
+        try:
+            room.command(1, {"action": "native_result", "target": result, "revision": revision})
+        except ValueError:
+            assert room.inventory[owner][item] == 0 and room.units[target]["hp"] == before_hp + 150
+        else:
+            raise AssertionError("Duplicate item settlement accepted")
+        room.actions_left = 1
+        try:
+            room.begin_native(owner, command)
+        except ValueError as error:
+            assert "库存不足" in str(error)
+        else:
+            raise AssertionError("Inventory underflow accepted")
+    print("Both seats require a single exact host item receipt and expose the remaining count to the guest.")
+
+
 def verify_status_origins(folder):
     rules = json.loads((folder / "deployment.json").read_bytes())
     setup = json.loads((folder / "demo-status.json").read_bytes())
@@ -467,13 +666,443 @@ def verify_status_cure(folder):
     print("Heal What Ails You removes multiple tracked ailments without healing HP.")
 
 
+def verify_immovable(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    for unit_id, skill, owner, damage, turns in (
+        ("p007", "BATTLE_ABILITY_STITCH_SHADOW", 2, 0, 3),
+        ("p026", "BATTLE_ABILITY_FOOT_SWEEP", 1, 25, 2),
+        ("p030", "BATTLE_ABILITY_IVY_BEAM", 2, 25, 2),
+    ):
+        setup = json.loads((folder / "demo-status.json").read_bytes())
+        setup["teams"][owner - 1][0]["unit"] = unit_id
+        room = Match(rules, setup, 60, original=True, native=True, host_actions=True, status_bridge=True)
+        actor, target = f"{owner}-1", f"{3 - owner}-2"
+        room.begin_turn(actor)
+        room.units[actor].update(cell="9:9" if owner == 2 else "9:10", tp=3)
+        room.units[target]["cell"] = "9:11"
+        move = room.stats[actor]["native_moves"][skill]
+        assert move["status"] == "I" and move["tp"] == 2
+
+        def order(seat, verb, value=None):
+            room.command(seat, dict(action=verb, target=value, revision=room.revision))
+
+        order(owner, "native_begin", f"{skill}@9:11")
+        hp = room.units[target]["hp"]
+        rows = ";".join(
+            f"{key}:{u['hp']}:{u['hp'] - (damage if key == target else 0)}:{int(u['tp'])}:"
+            f"{int(u['tp']) - (2 if key == actor else 0)}:{u['cell']}:{u['facing']}"
+            for key, u in room.units.items()
+        )
+        legacy = ";".join(f"{key}:0:0:0" for key in room.units)
+        try:
+            order(1, "native_result", f"south@{rows}@S:{legacy}")
+        except ValueError as error:
+            assert "精确回报" in str(error) and room.units[actor]["tp"] == 3
+        else:
+            raise AssertionError("Immovable was allowed to settle without an exact status snapshot")
+
+        def effects(turns):
+            return "@S:X;" + ";".join(
+                f"{key}:I{turns}I0{actor.replace('-', '')}" if key == target and turns else f"{key}:-"
+                for key in room.units
+            )
+
+        order(1, "native_result", f"south@{rows}" + effects(turns))
+        assert room.units[actor]["tp"] == 1 and room.units[target]["hp"] == hp - damage
+        assert room.statuses[target]["I"] == (turns, actor, "0", "I")
+        assert f"{target}:I:{turns}:{actor}:0:I" in state_line("0123456789ab", room.view(2), 0, 0)
+
+        def handoff(seat, active, following, turns):
+            order(seat, "wait")
+            assert room.active == active
+            rows = ";".join(
+                f"{key}:{u['hp']}:{int(u['tp'])}:{u['cell']}:{u['facing']}" for key, u in room.units.items()
+            )
+            order(1, "engine_next", following + "@" + rows + effects(turns))
+
+        handoff(owner, actor, target, 1)
+        assert not room.view(3 - owner)["reachable"]
+        try:
+            order(3 - owner, "move", "8:11")
+        except ValueError:
+            assert room.units[target]["cell"] == "9:11"
+        else:
+            raise AssertionError("Immovable unit could submit a move")
+        handoff(3 - owner, target, actor, 0)
+        handoff(owner, actor, target, 0)
+        assert "I" not in room.statuses[target] and "8:11" in room.view(3 - owner)["reachable"]
+    print("Immovable uses exact native receipts on either seat and gates movement until expiry.")
+
+
+def verify_protective_statuses(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    for unit_id, ability, kind, turns in (
+        ("p006", "STEALTH", "V", 2),
+        ("p004", "ABSORB_FIRE", "F", 3),
+        ("p007", "AUTO_ATTACK_BOW", "Y", 1),
+    ):
+        skill = "BATTLE_ABILITY_" + ability
+        for seat in (1, 2):
+            setup = json.loads((folder / "demo-status.json").read_bytes())
+            setup["teams"][seat - 1][0]["unit"] = unit_id
+            setup["teams"][2 - seat][0]["unit"] = "p004" if unit_id == "p007" else "p007"
+            room = Match(rules, setup, 60, original=True, native=True, host_actions=True, status_bridge=True)
+            actor = f"{seat}-1"
+            target = f"{seat}-2" if kind == "F" else actor
+            room.begin_turn(actor)
+            room.units[actor]["tp"] = 3
+            move = room.stats[actor]["native_moves"][skill]
+            assert (move["status"], move["tp"], move["impact"]) == (kind, 2, "STATUS_EFFECT")
+            room.begin_native(seat, f"{skill}@{room.units[target]['cell']}")
+            source = actor.replace("-", "")
+            rows = ";".join(
+                f"{key}:{u['hp']}:{u['hp']}:{int(u['tp'])}:"
+                f"{int(u['tp']) - (2 if key == actor else 0)}:{u['cell']}:{u['facing']}"
+                for key, u in room.units.items()
+            )
+            slots = ";".join(
+                f"{key}:{kind}{turns}{kind}0{source}" if key == target else f"{key}:-" for key in room.units
+            )
+            room.command(1, dict(action="native_result", target=f"north@{rows}@S:X;{slots}", revision=room.revision))
+            assert room.units[actor]["tp"] == 1 and room.statuses[target] == {kind: (turns, actor, "0", kind)}
+            assert f"{target}:{kind}:{turns}:{actor}:0:{kind}" in state_line("0123456789ab", room.view(2), 0, 0)
+            room.command(seat, dict(action="wait", revision=room.revision))
+            opponent = f"{3 - seat}-1"
+            shot = 35 if kind == "Y" else 0
+            old_hp = room.units[opponent]["hp"]
+            after = ";".join(
+                f"{key}:{u['hp'] - (shot if key == opponent else 0)}:{int(u['tp'])}:{u['cell']}:{u['facing']}"
+                for key, u in room.units.items()
+            )
+            clear = ";".join(f"{key}:-" for key in room.units)
+            room.command(1, dict(action="engine_next", target=f"{target}@{after}@S:X;{clear}", revision=room.revision))
+            assert room.active == target and not room.statuses[target]
+            assert room.units[opponent]["hp"] == old_hp - shot
+    print("Both seats preserve Stealth, Absorb Fire, and Sights Set snapshots and clear them on host handoff.")
+
+
+def verify_puddle_paralysis(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    for unit, ability, origin in (("p018", "SPARK", "X"), ("p024", "LIGHTNING", "Z")):
+        for seat in (1, 2):
+            setup = json.loads((folder / "demo-status.json").read_bytes())
+            setup["teams"][seat - 1][0]["unit"] = unit
+            room = Match(rules, setup, 60, original=True, native=True, host_actions=True, status_bridge=True)
+            actor, propagated, target = f"{seat}-1", f"{seat}-2", f"{3 - seat}-1"
+            room.begin_turn(actor)
+            room.units[actor].update(cell="9:10", tp=3)
+            room.units[target]["cell"] = "9:11"
+            room.units[propagated]["cell"] = "10:11"
+            room.begin_native(seat, f"BATTLE_ABILITY_{ability}@9:11")
+            assert room.native_pending[2] == [target]
+            victims = {target, propagated}
+            previous = {key: u["hp"] for key, u in room.units.items()}
+            rows = ";".join(
+                f"{key}:{u['hp']}:{u['hp'] - (20 if key in victims else 0)}:{int(u['tp'])}:"
+                f"{int(u['tp']) - (2 if key == actor else 0)}:{u['cell']}:{u['facing']}"
+                for key, u in room.units.items()
+            )
+            source = actor.replace("-", "")
+            slots = ";".join(f"{key}:A2A{origin}{source}" if key in victims else f"{key}:-" for key in room.units)
+            room.command(1, dict(action="native_result", target=f"north@{rows}@S:X;{slots}", revision=room.revision))
+            assert room.units[actor]["tp"] == 1
+            for key, u in room.units.items():
+                assert u["hp"] == previous[key] - (20 if key in victims else 0)
+                assert room.statuses[key] == ({"A": (2, actor, origin, "A")} if key in victims else {})
+    print("Spark and Lightning preserve native damage and paralysis on off-target propagated units in either seat.")
+
+
+def verify_counted_shield(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    for seat in (1, 2):
+        setup = json.loads((folder / "demo-status.json").read_bytes())
+        setup["teams"][seat - 1][0]["unit"] = "p003"
+        room = Match(rules, setup, 60, original=True, native=True, host_actions=True, status_bridge=True)
+        actor, target, attacker = f"{seat}-1", f"{seat}-2", f"{3 - seat}-2"
+        room.begin_turn(actor)
+        room.units[actor].update(cell="9:10", tp=5)
+        room.units[target]["cell"] = "9:11"
+        room.units[attacker]["cell"] = "10:11"
+
+        def receipt(shield, cost=0, damage=0):
+            rows = ";".join(
+                f"{key}:{u['hp']}:{u['hp'] - (damage if key == target else 0)}:{int(u['tp'])}:"
+                f"{int(u['tp']) - (cost if key == actor else 0)}:{u['cell']}:{u['facing']}"
+                for key, u in room.units.items()
+            )
+            return f"north@{rows}@S:X;{slots(shield)}"
+
+        def slots(shield):
+            record = "H1H0" + actor.replace("-", "")
+            return ";".join(f"{key}:{record if shield and key in (actor, target) else '-'}" for key in room.units)
+
+        room.begin_native(seat, "BATTLE_ABILITY_GLASS_SHIELD@9:11")
+        assert set(room.native_pending[2]) == {actor, target}
+        room.command(1, dict(action="native_result", target=receipt(True, cost=4), revision=room.revision))
+        assert room.units[actor]["tp"] == 1
+        assert room.statuses[target] == {"H": (1, actor, "0", "H")}
+        room.command(seat, dict(action="wait", revision=room.revision))
+        handoff = ";".join(f"{key}:{u['hp']}:{int(u['tp'])}:{u['cell']}:{u['facing']}" for key, u in room.units.items())
+        room.command(1, dict(action="engine_next", target=f"{attacker}@{handoff}@S:X;{slots(True)}", revision=room.revision))
+        assert room.statuses[target] == {"H": (1, actor, "0", "H")}
+        old_hp = room.units[target]["hp"]
+        room.begin_native(3 - seat, "basic@9:11")
+        # The original engine reports the consumed shield and unchanged HP.
+        first_hit = receipt(False).replace(f"{actor}:-", f"{actor}:H1H0{actor.replace('-', '')}")
+        room.command(1, dict(action="native_result", target=first_hit, revision=room.revision))
+        assert room.units[target]["hp"] == old_hp and not room.statuses[target]
+        assert room.statuses[actor] == {"H": (1, actor, "0", "H")}
+    print("Dragon Shield preserves the one-use slot through handoff and clears only the unit hit.")
+
+
+def verify_ice_shield_and_revive(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    for unit, ability, cost, codes in (
+        ("p010", "REFLECT_ICE", 3, ("N", "U")),
+        ("p005", "AUTO_REVIVE", 4, ("O",)),
+    ):
+        for seat in (1, 2):
+            setup = json.loads((folder / "demo-status.json").read_bytes())
+            setup["teams"][seat - 1][0]["unit"] = unit
+            room = Match(rules, setup, 60, original=True, native=True, host_actions=True, status_bridge=True)
+            actor, target, attacker = f"{seat}-1", f"{seat}-2", f"{3 - seat}-2"
+            room.begin_turn(actor)
+            room.units[actor].update(cell="9:10", tp=5)
+            room.units[target].update(cell="9:11", hp=20)
+            room.units[attacker]["cell"] = "10:11"
+            source = actor.replace("-", "")
+            slots = "-".join(f"{code}1{code}0{source}" for code in codes)
+            armed = ";".join(f"{key}:{slots if key == target else '-'}" for key in room.units)
+            clear = ";".join(f"{key}:-" for key in room.units)
+
+            def result(cost=0, changes=None):
+                changes = changes or {}
+                return ";".join(
+                    f"{key}:{u['hp']}:{changes.get(key, u['hp'])}:{int(u['tp'])}:"
+                    f"{int(u['tp']) - (cost if key == actor else 0)}:{u['cell']}:{u['facing']}"
+                    for key, u in room.units.items()
+                )
+
+            room.begin_native(seat, f"BATTLE_ABILITY_{ability}@9:11")
+            room.command(1, dict(action="native_result", target=f"north@{result(cost)}@S:X;{armed}", revision=room.revision))
+            assert room.units[actor]["tp"] == 5 - cost
+            assert room.statuses[target] == {code: (1, actor, "0", code) for code in codes}
+            room.command(seat, dict(action="wait", revision=room.revision))
+            handoff = ";".join(f"{key}:{u['hp']}:{int(u['tp'])}:{u['cell']}:{u['facing']}" for key, u in room.units.items())
+            room.command(1, dict(action="engine_next", target=f"{attacker}@{handoff}@S:X;{armed}", revision=room.revision))
+            room.begin_native(3 - seat, "basic@9:11")
+            changes = {attacker: room.units[attacker]["hp"] - 80} if len(codes) == 2 else {target: 200}
+            room.command(1, dict(action="native_result", target=f"north@{result(changes=changes)}@S:X;{clear}",
+                                 revision=room.revision))
+            assert not room.statuses[target] and room.winner is None
+            assert room.units[target]["hp"] == changes.get(target, 20)
+            for key, hp in changes.items():
+                assert room.units[key]["hp"] == hp
+    print("Both seats synchronize both Ice Shield slots, reflected HP changes, and completed native revival.")
+
+
+def verify_angry_sky(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    for seat in (1, 2):
+        setup = json.loads((folder / "demo-status.json").read_bytes())
+        setup["teams"][seat - 1][0]["unit"] = "p024"
+        room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                     status_bridge=True, ice_test=True)
+        actor = f"{seat}-1"
+        enemies = [f"{3 - seat}-{index}" for index in (1, 2)]
+        room.begin_turn(actor)
+        room.units[actor]["tp"] = 5
+        room.begin_native(seat, f"BATTLE_ABILITY_ANGRY_SKY@{room.units[enemies[0]]['cell']}")
+        assert room.native_pending[3]["delayed"]
+        report = ";".join(
+            f"{key}:{u['hp']}:{u['hp']}:{int(u['tp'])}:{int(u['tp'])}:{u['cell']}:{u['facing']}"
+            for key, u in room.units.items()
+        )
+        clear = ";".join(f"{key}:-" for key in room.units)
+        room.command(1, dict(action="native_result", target=f"north@{report}@S:X;{clear}", revision=room.revision))
+        assert room.units[actor]["tp"] == 5 and room.schedule == 3
+        before = {key: u["hp"] for key, u in room.units.items()}
+        report = ";".join(
+            f"{key}:{u['hp'] - (50 if key in enemies else 0)}:{0 if key == actor else int(u['tp'])}:"
+            f"{u['cell']}:{u['facing']}" for key, u in room.units.items()
+        )
+        slots = ";".join(f"{key}:A1W0{actor.replace('-', '')}" if key in enemies else f"{key}:-" for key in room.units)
+        next_actor = f"{seat}-2"
+        room.command(1, dict(action="engine_next", target=f"{next_actor}@{report}@S:X;{slots}", revision=room.revision))
+        assert room.active == next_actor
+        assert room.units[actor]["tp"] == 0
+        for key in enemies:
+            assert room.units[key]["hp"] == before[key] - 50
+            assert room.statuses[key] == {"A": (1, actor, "0", "W")}
+    print("Angry Sky registers without cost and preserves both enemies' native outcomes and the one-turn row on release.")
+
+
+def verify_disabling_statuses(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    for unit_id, ability, kind, cost, terrain in (
+        ("p012", "STARDUST", "A", 3, ""),
+        ("p010", "ICY", "E", 2, "ice"),
+    ):
+        skill = "BATTLE_ABILITY_" + ability
+        for seat in (1, 2):
+            setup = json.loads((folder / "demo-status.json").read_bytes())
+            setup["teams"][seat - 1][0]["unit"] = unit_id
+            room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                         status_bridge=True, ice_test=bool(terrain))
+            actor, target = f"{seat}-1", f"{3 - seat}-1"
+            room.begin_turn(actor)
+            room.units[actor].update(cell="9:10", tp=3)
+            room.units[target]["cell"] = "9:11"
+            move = room.stats[actor]["native_moves"][skill]
+            assert (move["status"], move["tp"], move["terrain"]) == (kind, cost, terrain)
+            room.begin_native(seat, f"{skill}@9:11")
+            source = actor.replace("-", "")
+            rows = ";".join(
+                f"{key}:{u['hp']}:{u['hp'] - (25 if terrain and key == target else 0)}:{int(u['tp'])}:"
+                f"{int(u['tp']) - (cost if key == actor else 0)}:{u['cell']}:{u['facing']}"
+                for key, u in room.units.items()
+            )
+            slots = ";".join(f"{key}:{kind}2{kind}0{source}" if key == target else f"{key}:-" for key in room.units)
+            frozen = "@ice" if terrain else ""
+            room.command(1, dict(action="native_result", target=f"north@{rows}{frozen}@S:X;{slots}",
+                                 revision=room.revision))
+            assert room.units[actor]["tp"] == 3 - cost
+            assert room.statuses[target] == {kind: (2, actor, "0", kind)}
+            assert room.frozen == ({"9:11"} if terrain else set())
+            if kind == "E":
+                room.begin_turn(target)
+                try:
+                    room.begin_native(3 - seat, "BATTLE_ABILITY_ANY@9:10")
+                except ValueError as error:
+                    assert "沉默" in str(error)
+                else:
+                    raise AssertionError("Silence let an ability through")
+                assert room.reachable()
+                room.begin_native(3 - seat, "basic@9:10")
+                assert room.native_pending
+    print("Both seats settle Paralysis and Silence, including point ice and silenced command gating.")
+
+
+def verify_speech(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    skill = "BATTLE_ABILITY_SPEECH"
+    debuff_index = BUFF_IDS.index("BATTLE_BUFFEFFECT_DB_SPD_DOWN_II_2T")
+    for seat in (1, 2):
+        setup = json.loads((folder / "demo-status.json").read_bytes())
+        setup["teams"][seat - 1][0]["unit"] = "p025"
+        room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                     status_bridge=True, buff_read=True, ice_test=True)
+        actor, first, second = f"{seat}-1", f"{3 - seat}-1", f"{3 - seat}-2"
+        room.begin_turn(actor)
+        room.units[actor].update(cell="9:10", tp=4)
+        room.units[first]["cell"], room.units[second]["cell"] = "9:12", "10:12"
+        move = room.stats[actor]["native_moves"][skill]
+        assert move["status"] == "E" and move["buff_sync"] and move["radius"] == 1
+        room.begin_native(seat, f"{skill}@9:12")
+        units = ";".join(
+            f"{key}:{u['hp']}:{u['hp']}:{int(u['tp'])}:"
+            f"{int(u['tp']) - (3 if key == actor else 0)}:{u['cell']}:{u['facing']}"
+            for key, u in room.units.items()
+        )
+        suffix = actor.replace("-", "")
+        status_slots = {first: f"S2S0{suffix}-E2E0{suffix}", second: f"E2E0{suffix}"}
+        status_report = ";".join(f"{key}:{status_slots.get(key, '-')}" for key in room.units)
+        buffs = "0" * len(BUFF_IDS)
+        debuff = buffs[:debuff_index] + "2" + buffs[debuff_index + 1:]
+        buff_report = ";".join(f"{key}:{debuff if key in status_slots else buffs}" for key in room.units)
+        report = f"north@{units}@S:X;{status_report}"
+        rev = room.revision
+        try:
+            room.command(1, dict(action="native_result", target=report, revision=rev))
+        except ValueError:
+            assert room.revision == rev and room.units[actor]["tp"] == 4
+        else:
+            raise AssertionError("Compound skill accepted without the buff receipt")
+        room.command(1, dict(action="native_result", target=report + "@V:" + buff_report, revision=rev))
+        assert room.units[actor]["tp"] == 1
+        assert room.statuses[first] == {"E": (2, actor, "0", "E"), "S": (2, actor, "0", "S")}
+        assert room.statuses[second] == {"E": (2, actor, "0", "E")}
+        assert room.buff_durations[first] == room.buff_durations[second] == debuff
+        snapshot = state_line("0123456789ab", room.view(2), 0, 0)
+        assert f"{first}:{debuff}" in snapshot and f"{first}:S:2:{actor}:0:S" in snapshot
+    print("Speech settles two independently rolled status slots and the original speed debuff atomically.")
+
+
+def verify_native_status_triggers(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    for unit_id, ability, kind, turns, cost in (
+        ("p004", "REVENGE_FLAME", "J", 2, 1),
+        ("p029", "DELAY_DAMAGE", "L", 1, 1),
+    ):
+        for seat in (1, 2):
+            setup = json.loads((folder / "demo-status.json").read_bytes())
+            setup["teams"][seat - 1][0]["unit"] = unit_id
+            room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                         status_bridge=True, buff_read=kind == "J", ice_test=kind == "J")
+            actor = f"{seat}-1"
+            target = f"{seat}-2" if kind == "J" else f"{3 - seat}-1"
+            neighbor = f"{3 - seat}-2"
+            room.begin_turn(actor)
+            room.units[actor].update(cell="9:10", tp=3)
+            room.units[target]["cell"], room.units[neighbor]["cell"] = "9:11", "10:11"
+            skill = "BATTLE_ABILITY_" + ability
+            move = room.stats[actor]["native_moves"][skill]
+            assert move["status"] == kind and move["tp"] == cost
+            room.begin_native(seat, f"{skill}@9:11")
+            initial = {key: u["hp"] for key, u in room.units.items()}
+            rows = ";".join(
+                f"{key}:{u['hp']}:{u['hp']}:{int(u['tp'])}:"
+                f"{int(u['tp']) - (cost if key == actor else 0)}:{u['cell']}:{u['facing']}"
+                for key, u in room.units.items()
+            )
+            origin = actor.replace("-", "")
+            statuses = ";".join(f"{key}:{kind}{turns}{kind}0{origin}" if key == target else f"{key}:-"
+                                for key in room.units)
+            buffs = ""
+            if kind == "J":
+                index = BUFF_IDS.index("BATTLE_BUFFEFFECT_B_RESIST_FIRE_100_2T")
+                empty = "0" * len(BUFF_IDS)
+                fire_resist = empty[:index] + "2" + empty[index + 1:]
+                buffs = "@V:" + ";".join(f"{key}:{fire_resist if key == target else empty}" for key in room.units)
+            room.command(1, dict(action="native_result", target=f"north@{rows}@S:X;{statuses}{buffs}",
+                                 revision=room.revision))
+            assert room.units[actor]["tp"] == 3 - cost and room.statuses[target][kind] == (turns, actor, "0", kind)
+            if kind == "J":
+                assert room.buff_durations[target][index] == "2"
+            else:
+                room.command(seat, dict(action="wait", revision=room.revision))
+                after = ";".join(
+                    f"{key}:{u['hp'] - (100 if key in {target, neighbor} else 0)}:{int(u['tp'])}:{u['cell']}:{u['facing']}"
+                    for key, u in room.units.items()
+                )
+                clear = ";".join(f"{key}:-" for key in room.units)
+                room.command(1, dict(action="engine_next", target=f"{target}@{after}@S:X;{clear}", revision=room.revision))
+                assert room.active == target and not room.statuses[target]
+                assert room.units[target]["hp"] == initial[target] - 100
+                assert room.units[neighbor]["hp"] == initial[neighbor] - 100
+    print("Flame Shield preserves fire resistance and counter status. Delayed Damage accepts turn-start splash.")
+
+
 if __name__ == "__main__":
     folder = Path(sys.argv[1])
     verify(folder)
     verify_added_heroes(folder)
     verify_overheal_transport(folder)
     verify_status_receipts(folder)
+    verify_exact_status_receipts(folder)
     verify_status_origins(folder)
+    verify_item_cost_gate(folder)
+    verify_inventory_receipts(folder)
+    verify_regeneration(folder)
+    verify_puddle_paralysis(folder)
+    verify_counted_shield(folder)
+    verify_ice_shield_and_revive(folder)
+    verify_angry_sky(folder)
+    verify_disabling_statuses(folder)
+    verify_speech(folder)
+    verify_native_status_triggers(folder)
+    verify_protective_statuses(folder)
+    verify_immovable(folder)
     verify_status_cure(folder)
     verify_mixed_hp_line(folder)
     verify_charge_handoff(folder, "p014", "BATTLE_ABILITY_HEAVY_SMASH", "AROUND", "9:7", {"1-1"})

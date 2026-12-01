@@ -13,7 +13,7 @@ from threading import BoundedSemaphore, Lock
 import time
 
 from buff_schema import BUFF_IDS
-from match_rules import validate_match
+from match_rules import MAX_NATIVE_REPORT_LENGTH, validate_match
 
 HERE = Path(__file__).resolve().parent
 FACINGS = {"north", "east", "south", "west"}
@@ -21,15 +21,26 @@ FIRE_TERRAIN = {"fire_area", "fire_point", "fire_front5"}
 NATIVE_UNIT = re.compile(r"([12]-[1-3]):([0-9]{1,5}):([0-9]{1,5}):([0-9]{1,3}):([0-9]{1,3}):([0-9]{1,4}:[0-9]{1,4}):(north|east|south|west|none)")
 HANDOFF_UNIT = re.compile(r"([12]-[1-3]):([0-9]{1,5}):([0-9]{1,3}):([0-9]{1,4}:[0-9]{1,4}):(north|east|south|west|none)")
 STATUS_UNIT = re.compile(r"([12]-[1-3]):([0-9]):([0-9]):([0-9])")
+STATUS_ROW_KIND = {"P": "P", "B": "B", "S": "S", "M": "P", "R": "R", "I": "I", "V": "V", "F": "F", "A": "A", "E": "E", "Y": "Y", "J": "J", "L": "L", "H": "H", "N": "N", "U": "U", "O": "O", "W": "A"}
+COUNTED_STATUS_KINDS = {"H", "N", "U", "O"}
+STATUS_ORIGIN_KIND = {
+    "P": "P", "B": "B", "S": "S", "T": "S", "K": "S", "G": "P", "M": "P", "D": "B", "R": "R",
+    "X": "A", "Z": "A",
+}
+EXACT_STATUS = re.compile(
+    rf"([{''.join(sorted(set(STATUS_ROW_KIND.values())))}])([1-9])"
+    rf"([{''.join(STATUS_ROW_KIND)}])([0{''.join(STATUS_ORIGIN_KIND)}])([12][1-3]|00)"
+)
 BUFF_UNIT = re.compile(rf"([12]-[1-3]):([0-9]{{{len(BUFF_IDS)}}})")
 STATUS_KIND = {"P": "P", "B": "B", "S": "S", "T": "S", "K": "S", "G": "P"}
+ITEM_RECEIPT = re.compile(r"(ITEM_[A-Z0-9_]{1,59}):([0-9]{1,2}):([0-9]{1,2})")
 
 
 class Match:
     def __init__(self, rules, setup, seconds, clock=time.monotonic, original=False, native=False,
                  engine_order=False, ice_test=False, host_actions=False, optional_targets=False,
                  handoff_seconds=20, native_seconds=45, terrain_bridge=False, overheal_bridge=False,
-                 status_bridge=False, buff_read=False):
+                 status_bridge=False, buff_read=False, inventory_bridge=False):
         validate_match(rules, setup)
         self.clock, self.seconds = clock, seconds
         self.handoff_seconds, self.native_seconds = handoff_seconds, native_seconds
@@ -47,8 +58,10 @@ class Match:
             raise ValueError("Overheal requires host-owned native actions")
         if status_bridge and not host_actions:
             raise ValueError("Status synchronization requires host-owned native actions")
-        if buff_read and (not host_actions or not ice_test or status_bridge or terrain_bridge or overheal_bridge):
-            raise ValueError("Buff synchronization requires a dedicated host-actions effects lab")
+        if inventory_bridge and not host_actions:
+            raise ValueError("Battle inventory requires host-owned native actions")
+        if buff_read and (not host_actions or not ice_test or terrain_bridge or overheal_bridge):
+            raise ValueError("Buff synchronization requires host actions and effects mode without terrain or overheal")
         self.original = original
         self.native = native
         self.engine_order = engine_order or host_actions
@@ -60,6 +73,7 @@ class Match:
         self.overheal_bridge = overheal_bridge
         self.status_bridge = status_bridge
         self.buff_read = buff_read
+        self.inventory = {1: {}, 2: {}} if inventory_bridge else None
         self.buff_durations = {}
         self.statuses = {}
         self.schedule = None
@@ -93,6 +107,15 @@ class Match:
                     range=3 if key in {"bow", "mage", "p004", "p007"} else 1,
                     power=34 if hero else 28, skill=hero,
                 )
+                if self.inventory is not None:
+                    for move in stats.get("item_moves", {}).values():
+                        if move.get("status") and not status_bridge:
+                            continue
+                        if move.get("buff_sync") and not buff_read:
+                            continue
+                        cost = move["item_cost"]
+                        items = self.inventory[seat]
+                        items[cost["item"]] = max(items.get(cost["item"], 0), cost["count"])
         self.code = secrets.token_hex(4).upper()
         self.invites = {seat: secrets.token_hex(12).upper() for seat in (1, 2)}
         self.tokens = {}
@@ -196,7 +219,7 @@ class Match:
         self.record("等待主机引擎确定行动单位")
 
     def accept_engine_turn(self, target):
-        if not isinstance(target, str) or len(target) > 512:
+        if not isinstance(target, str) or len(target) > MAX_NATIVE_REPORT_LENGTH:
             raise ValueError("主机引擎返回了无效行动单位")
         target, statuses, buffs = self.split_effect_receipts(target)
         target, reactions = self.split_reactions(target)
@@ -279,6 +302,8 @@ class Match:
         return tuple(int(n) for n in cell.split(":"))
 
     def reachable(self):
+        if "I" in self.statuses.get(self.active, {}):
+            return set()
         origin = self.units[self.active]["cell"]
         active_seat = self.units[self.active]["seat"]
         occupied = {unit["cell"]: unit["seat"] for unit in self.units.values() if unit["hp"] > 0}
@@ -322,6 +347,7 @@ class Match:
                     overheal_bridge=self.overheal_bridge,
                     status_bridge=self.status_bridge, statuses=self.statuses,
                     buff_read=self.buff_read, buff_durations=self.buff_durations,
+                    inventory=self.inventory,
                     turn_preview=self.turn_preview(),
                     history=self.history, impact=self.impact, replays=self.replays,
                     remaining=max(0, math.ceil(self.deadline - self.clock()))
@@ -439,13 +465,20 @@ class Match:
         cell, separator, destination = cell.partition("@")
         actor = self.units[self.active]
         stats = self.stats[self.active]
+        if key != "basic" and "E" in self.statuses.get(self.active, {}):
+            raise ValueError("沉默期间不能使用技能")
         attack = stats["native_moves"].get(key)
+        if attack is None and self.inventory is not None:
+            attack = stats.get("item_moves", {}).get(key)
         if not attack or cell not in self.board:
             raise ValueError("此原版招式或目标尚不支持")
         if attack.get("overheal") and not self.overheal_bridge:
             raise ValueError("超量治疗需要隔离实验补丁")
         if attack.get("status") and not self.status_bridge:
             raise ValueError("此异常状态技能需要隔离实验补丁")
+        if cost := attack.get("item_cost"):
+            if self.inventory[seat].get(cost["item"], 0) < cost["count"]:
+                raise ValueError("战斗库存不足")
         if attack.get("secondary") == "move":
             if not self.optional_targets or not separator or destination not in self.board:
                 raise ValueError("此技能需要有效的第二落点")
@@ -515,6 +548,8 @@ class Match:
         simple_shape = attack["shape"] in {"POINT", "CIRCLE"}
         if simple_shape and attack["target"] != "NONE" and not targets and terrain in {None, "", "fire_point"}:
             raise ValueError("原版招式范围内没有目标")
+        if key == "BATTLE_ABILITY_ANGRY_SKY" and not targets:
+            raise ValueError("怒天需要选择一个存活的敌军目标")
         if attack.get("impact") in {"EXTRA_SERIES", "BULWARK"} and targets[0] == self.active:
             raise ValueError("此技能暂时只支持施加给队友")
         a, b = self.xy(actor["cell"]), self.xy(cell)
@@ -546,6 +581,13 @@ class Match:
                 raise ValueError("此对局未开启异常状态同步")
             return {}
         living = {key for key, unit in units.items() if unit["hp"] > 0}
+        if receipt.startswith("X;"):
+            return self.read_exact_status_receipt(receipt[2:], living)
+        if effect in STATUS_ROW_KIND.keys() - {"P", "B", "S"} or any(
+            effects.keys() - {"P", "B", "S"} or effects.get("P", ())[3:] == ("M",)
+            for effects in self.statuses.values()
+        ):
+            raise ValueError("此异常状态需要精确回报")
         snapshot = {}
         entries = [] if receipt == "-" else receipt.split(";")
         for entry in entries:
@@ -565,6 +607,30 @@ class Match:
                     effects[kind] = (turns, previous[1], previous[2])
                 else:
                     raise ValueError("异常状态来源不在当前结算中")
+            snapshot[key] = effects
+        if snapshot.keys() != living:
+            raise ValueError("原版异常状态回报缺少存活单位")
+        return snapshot
+
+    def read_exact_status_receipt(self, receipt, living):
+        snapshot = {}
+        for entry in ([] if receipt == "-" else receipt.split(";")):
+            key, separator, payload = entry.partition(":")
+            if not separator or key not in living or key in snapshot:
+                raise ValueError("原版异常状态单位回报无效")
+            effects = {}
+            for record in ([] if payload == "-" else payload.split("-")):
+                fields = EXACT_STATUS.fullmatch(record)
+                if fields is None:
+                    raise ValueError("原版异常状态记录无效")
+                kind, turns, row, origin, source_id = fields.groups()
+                source = "-" if source_id == "00" else "-".join(source_id)
+                if (kind in effects or STATUS_ROW_KIND[row] != kind or (origin != "0" and STATUS_ORIGIN_KIND[origin] != kind)
+                        or (kind in COUNTED_STATUS_KINDS and turns != "1")
+                        or (row == "W" and (turns != "1" or origin != "0"))
+                        or (source != "-" and source not in self.units)):
+                    raise ValueError("原版异常状态行或来源无效")
+                effects[kind] = (int(turns), source, origin, row)
             snapshot[key] = effects
         if snapshot.keys() != living:
             raise ValueError("原版异常状态回报缺少存活单位")
@@ -644,8 +710,19 @@ class Match:
             return
         if not isinstance(report, str):
             raise ValueError("原版结算格式无效")
-        if len(report) > 512:
+        if len(report) > MAX_NATIVE_REPORT_LENGTH:
             raise ValueError("原版结算格式无效")
+        report, item_separator, item_fields = report.partition("@I:")
+        cost = attack.get("item_cost")
+        if cost:
+            item = cost["item"]
+            current = self.inventory[owner][item]
+            receipt = ITEM_RECEIPT.fullmatch(item_fields)
+            if (receipt is None or receipt[1] != item
+                    or int(receipt[2]) != current or int(receipt[3]) != current - cost["count"]):
+                raise ValueError("原版道具消耗与战斗库存不符")
+        elif item_separator:
+            raise ValueError("此招式没有道具消耗回报")
         report, statuses, buffs = self.split_effect_receipts(report)
         effect = attack.get("terrain")
         footprint = self.terrain_footprint(attack, self.units[actor]["cell"], target_cell) if effect and effect != "ice_tomb" else set()
@@ -654,7 +731,7 @@ class Match:
             raise ValueError("冰棺回报消除了非敌军所在的冰格")
         report, expired_fire = self.split_fire_expiry(report)
         facing, separator, units = report.partition("@")
-        if not separator or facing not in FACINGS | {"none"} or len(report) > 512:
+        if not separator or facing not in FACINGS | {"none"}:
             raise ValueError("原版结算格式无效")
         units, terrain_separator, terrain = units.partition("@")
         terrain, melt_separator, melted = terrain.partition("@")
@@ -764,6 +841,8 @@ class Match:
         elif attack.get("impact") == "BULWARK" and not self.buff_read and updated[targets[0]]["hp"] > 0:
             self.bulwark[targets[0]] = {"cast": self.revision + 1, "turns": attack["buff_turns"]}
         self.apply_native_state(updated, status_snapshot, buff_snapshot, expired_fire, reactions)
+        if cost:
+            self.inventory[owner][item] = current - cost["count"]
         for key in tuple(self.bulwark):
             if self.units[key]["hp"] == 0:
                 del self.bulwark[key]
@@ -992,7 +1071,7 @@ def serve(match, port, listen="127.0.0.1", context=None, private=False,
             self.connection.settimeout(3)
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 1 <= length <= 1024:
+                if not 1 <= length <= MAX_NATIVE_REPORT_LENGTH + 256:
                     raise ValueError("请求大小无效")
                 data = json.loads(self.rfile.read(length))
                 if self.path == "/join" and isinstance(data, dict) and isinstance(data.get("code"), str):

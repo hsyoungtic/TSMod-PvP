@@ -9,18 +9,35 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Pak = 'build/title_pvp_dev4/TitlePvP_P.pak',
+    [string]$Pak,
     [switch]$NoBridge
 )
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
+if (-not $Pak) {
+    $handoff = 'build/title_pvp_ready_handoff/TitlePvP_P.pak'
+    if (Test-Path -LiteralPath $handoff) {
+        $Pak = $handoff
+    } else {
+        $latest = Get-ChildItem -Path build -Directory -Filter 'title_pvp_*' |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'TitlePvP_P.pak') } |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+        if (-not $latest) {
+            throw '未找到包含 TitlePvP_P.pak 的构建目录，请先构建或用 -Pak 指定'
+        }
+        $Pak = Join-Path $latest.FullName 'TitlePvP_P.pak'
+    }
+}
+
 if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
     throw '未找到 py 启动器，需要 Python 3.11+'
 }
 
 $pakPath = (Resolve-Path -LiteralPath $Pak).Path
+Write-Host "使用构建：$pakPath" -ForegroundColor DarkGray
 $buildDir = Split-Path $pakPath -Parent
 $hostRoot = Join-Path $PSScriptRoot 'build/pvp_lab/title-pvp/runtime'
 $guestRoot = Join-Path $PSScriptRoot 'build/pvp_lab/title-pvp-peer/runtime'
@@ -40,13 +57,17 @@ if ($running) {
 
 # 上一个启动脚本的残留桥会和新桥抢同一组 IPC 文件，必须先清理。
 $staleBridges = Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
-    Where-Object { $_.CommandLine -like '*steam_game.py*' }
+    Where-Object {
+        $_.CommandLine -like '*steam_game.py*' -and
+        $_.CommandLine -like "*$hostBin*" -and $_.CommandLine -like "*$guestBin*"
+    }
 foreach ($bridge in $staleBridges) {
     Write-Host "清理遗留文件桥进程 $($bridge.ProcessId)..." -ForegroundColor DarkYellow
     Stop-Process -Id $bridge.ProcessId -Force -ErrorAction SilentlyContinue
 }
+$keeperScript = Join-Path $PSScriptRoot 'mods/tavern_pvp/lab/focus_keepalive.ps1'
 $staleKeepers = Get-CimInstance Win32_Process |
-    Where-Object { $_.CommandLine -like '*focus_keepalive.ps1*' }
+    Where-Object { $_.CommandLine -like "*$keeperScript*" }
 foreach ($keeper in $staleKeepers) {
     Stop-Process -Id $keeper.ProcessId -Force -ErrorAction SilentlyContinue
 }
@@ -83,8 +104,8 @@ Write-Host '文件桥保持本窗口运行，Ctrl+C 结束。' -ForegroundColor 
 if ($NoBridge) { return }
 
 $pwshExe = (Get-Process -Id $PID).Path
-$keeper = Start-Process $pwshExe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-    (Join-Path $PSScriptRoot 'mods/tavern_pvp/lab/focus_keepalive.ps1') -WindowStyle Hidden -PassThru
+$keeper = Start-Process $pwshExe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$keeperScript`"" `
+    -WindowStyle Hidden -PassThru
 try {
     py (Join-Path $buildDir 'steam_game.py') (Join-Path $buildDir 'demo-teleport.json') $hostBin $guestBin --native-attack --host-actions --optional-targets --lab-timers
 } finally {

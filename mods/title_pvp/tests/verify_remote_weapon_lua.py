@@ -15,9 +15,11 @@ local steamActors = {["2-1"] = {name = "Roland", nativeSkills = {basic = {
 }}}}
 local selectedParameter = steamActors["2-1"].nativeSkills.basic.parameter
 local selected, coord, calls, af = nil, nil, {}, nil
+local started, targetingReady = false, false
 function SetActionInputMode() end
 function SetBattleCursorMoveLock(value) assert(value == false) end
-function AttachBattleCursorToActiveUnit() end
+function OnStartUnitAction() started, targetingReady = true, false end
+function AttachBattleCursorToActiveUnit() assert(started) end
 function SetCurrentAttackCommand(name, command, category, info)
   assert(name == "Roland" and command == "UNIT_ATTACK")
   assert(category == ATK_CAT_WEAPON and info == "BATTLE_WEAPON_RANK3_P002")
@@ -28,7 +30,7 @@ function ChangeBattleUnitAttackMode(category, info)
 end
 function MoveBattleCursor(x, y) coord = {X = x, Y = y} end
 function GetBattleCursorMapCoordinate() return coord end
-function DecideAITarget() return 0 end
+function DecideAITarget() assert(targetingReady); return 0 end
 function GetAttackTargetCoordinate() return coord end
 function GetCurrentAttackCommand() return selected end
 function PeekMessage() return "UNIT_WORK_END" end
@@ -36,7 +38,7 @@ function OnStartLastAction() af = true end
 function OnCancelClick() end
 function IsInBattleUnitSelectActionTargetMode() return false end
 function ClearCellInfo() end
-function Wait() end
+function Wait(seconds) if seconds == 0.4 then targetingReady = true end end
 function log() end
 CHAR_DIR_EAST = 1
 function GetActorDirectionOnMap() return CHAR_DIR_EAST end
@@ -57,9 +59,9 @@ local function upvalue(fn, expected, replacement)
   error("Missing upvalue " .. expected)
 end
 local remote = upvalue(OnActiveUnitPlayer, "runRemoteAttack")
-upvalue(remote, "executeNativeAttack", function(state, name, command, key, target, _, support, lease)
+upvalue(remote, "executeNativeAttack", function(state, name, command, key, target, _, support, lease, _, startedAction)
   assert(name == "Roland" and key == "basic" and target == "9:11" and af)
-  assert(command.AttackParam == support.parameter and state == lease)
+  assert(command.AttackParam == support.parameter and state == lease and startedAction)
   calls[#calls + 1] = "execute"
 end)
 upvalue(remote, "send", function(_, verb) calls[#calls + 1] = verb end)

@@ -2,6 +2,10 @@ local credits = OnOpenTitleStaffRoll
 local startNewGame = OnOpenNewGameUI2
 TSModTitlePvPActive = nil
 TSModTitlePvPNetwork = nil
+if TSModTitlePvPInventoryOpen and type(GetStatusEffectCount) == "function" then
+  GetStatusEffectCount("@I-")
+  TSModTitlePvPInventoryOpen = nil
+end
 writeLaunch("")
 
 local function chooseMatch()

@@ -1,5 +1,329 @@
 {
   "runs": {
+    "2026-12-01-shields-charge-automated": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "pak": "build/title_pvp_status_shields_charge/TitlePvP_P.pak",
+      "pak_sha256": "35fb5edb2b4080a303112a8d7892ac51a74c5eb2c993f3e67628d459f74266c6",
+      "deployment": "build/title_pvp_status_shields_charge/deployment.json",
+      "deployment_sha256": "93267671a8ed319e1ef1d0439d77d8de02e4f051905c67a780dbc20565750152",
+      "log": "build/title_pvp_status_shields_charge/verify_host_actions.log",
+      "note": "双席位房间专项、隔离二进制静态验证、Lua 镜像、双文件桥及 158 条常规有限状态契约通过。此批的冰盾、复活和怒天使用模拟原版回报。"
+    },
+    "2026-12-01-hall-speech": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-status-compound.json",
+      "pak": "build/title_pvp_status_triggers/TitlePvP_P.pak",
+      "pak_sha256": "92721e19d1fefe0a0517d61c1d635128be2337bbcab2ac37fbfe468bbd28cce3",
+      "host_log": "build/title_pvp_status_triggers/run-hall-20261201-092237/title-pvp-final.log",
+      "guest_log": "build/title_pvp_status_triggers/run-hall-20261201-092237/title-pvp-peer-final.log",
+      "note": "两次由客机发起并由主机原版结算。第一次两名目标沉默，第二次两名目标睡眠。两次与速度下降同批读回。"
+    },
+    "2026-12-01-hall-dragon-shield": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-status-count-shield.json",
+      "pak": "build/title_pvp_status_count_thunder/TitlePvP_P.pak",
+      "pak_sha256": "afc767ea61082f26335caf1392f20ef5efe31cd9487d708e87052b96afbd14db",
+      "host_log": "build/title_pvp_status_count_thunder/run-hall-20261201-092945/title-pvp-final.log",
+      "guest_log": "build/title_pvp_status_count_thunder/run-hall-20261201-092945/title-pvp-peer-final.log",
+      "note": "rev 21 双端读回两名友军各 1 次护盾。首个原版命中消耗剑兵的盾并保留 522 HP。后续命中令剑兵 HP 522→359。未受击的本尼迪克到 rev 66 仍保留 1 次。"
+    },
+    "2026-12-01-counted-status-thunder-automated": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "pak": "build/title_pvp_remote_attack_start/TitlePvP_P.pak",
+      "pak_sha256": "bae41f700ea662d494fdce69b8e3717a48fa1bb7a7c8cf39f766c52db7acab23",
+      "deployment": "build/title_pvp_remote_attack_start/deployment.json",
+      "deployment_sha256": "cddc77a8fc14cf29a42c8cc90f9fbc416760638346de7d11d9cfa012f32e8464",
+      "log": "build/title_pvp_remote_attack_start/verify_skill_contract.log",
+      "note": "原版目标确认顺序、隔离状态写入静态、房间、Lua 和有限状态回归通过。"
+    },
+    "2026-12-01-inventory-composed-automated": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "mods/title_pvp/tests/teleport-match.json",
+      "pak": "build/title_pvp_inventory_composed/TitlePvP_P.pak",
+      "pak_sha256": "5aea1ee86b259a5ed49c423e89bba1cf3748afdae0f187ff95a385735acaf489",
+      "deployment": "build/title_pvp_inventory_composed/deployment.json",
+      "deployment_sha256": "992a1bf2aa5b87b34711e9b521017e7ce422fe421817351c1207eb80c6d9149e",
+      "log": "build/title_pvp_inventory_composed/skill-contract.log",
+      "note": "三招双席位库存契约共 802 次状态转移检查。生成 Lua 验证客机命令在主机的确认与撤回路径，隔离 EXE 静态验证库存与精确状态补丁可叠加和逐字节撤销。本批未启动游戏。"
+    },
+    "2026-12-01-triggered-status-automated": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-status-compound.json",
+      "pak": "build/title_pvp_status_triggers/TitlePvP_P.pak",
+      "pak_sha256": "92721e19d1fefe0a0517d61c1d635128be2337bbcab2ac37fbfe468bbd28cce3",
+      "deployment": "build/title_pvp_status_triggers/deployment.json",
+      "deployment_sha256": "1b94130aff9ae73d3bfa22f9c6d8e4b40da69e4ae0f2e7ea9d697dfbc8c267f0",
+      "log": "build/title_pvp_status_triggers/host-actions.log",
+      "note": "双席位专项、原版状态与属性隔离组合、有限状态验证、Lua 和双文件桥回归通过。"
+    },
+    "2026-12-01-compound-status-automated": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "pak": "build/title_pvp_status_compound/TitlePvP_P.pak",
+      "pak_sha256": "a49ea44cd35576b42ccfe3dd50119c00e1fca34a7c1b8f195a6068bc0ba60948",
+      "deployment": "build/title_pvp_status_compound/deployment.json",
+      "deployment_sha256": "9715a4411ecf3b530c2527213fb6f970eac7901d54d5d907bea0cae7b24533f6",
+      "log": "build/title_pvp_status_compound/host-actions.log",
+      "note": "双席位专项、Lua、隔离 EXE 静态、有限状态验证、两组桥组合与双文件桥回归通过。"
+    },
+    "2026-12-01-hall-stardust": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-status-disable.json",
+      "pak": "build/title_pvp_ailment_actions/TitlePvP_P.pak",
+      "pak_sha256": "c781daad1ea54b2c934012a0dfefa1ea339c51392253f0518dd330b8fdc52f32",
+      "deployment": "build/title_pvp_ailment_actions/deployment.json",
+      "deployment_sha256": "b2b89e33c9eee8f3c701d0c802db48ec35bce779de6fcbf8a8e9bb3ea01ee6e3",
+      "launch_args": {
+        "host": [
+          "--optional-host",
+          "--status-duration"
+        ],
+        "guest": [
+          "--peer",
+          "--status-duration",
+          "--status-write"
+        ],
+        "bridge": [
+          "--native-attack",
+          "--host-actions",
+          "--optional-targets",
+          "--status-bridge",
+          "--effects-test",
+          "--lab-timers"
+        ]
+      },
+      "profiles": {
+        "host": "title-pvp",
+        "guest": "title-pvp-peer"
+      },
+      "logs": {
+        "host": "build/title_pvp_ailment_actions/run-hall-20261201-091000/host-runtime-final.log",
+        "guest": "build/title_pvp_ailment_actions/run-hall-20261201-091000/guest-runtime-final.log",
+        "bridge": "build/title_pvp_ailment_actions/run-hall-20261201-091000/bridge.log"
+      },
+      "note": "rev 28 原版登记特拉维斯重击。rev 32 客机蜜萝 Stardust 主机扣 3 TP 并施加 2 回合 PARALYSIS，客机读回来源 2-1 和空 FName；双方继续交接到 rev 45。归档未覆盖特拉维斯下一次接管，取消蓄力的差分由 Lua 桩验证。"
+    },
+    "2026-12-01-hall-heal-mist": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-inventory.json",
+      "pak": "build/title_pvp_inventory_menu_fix/TitlePvP_P.pak",
+      "pak_sha256": "8043d91ae71de2599818925ddb10c0e65314f0d48c41ca88023115fc58a56110",
+      "deployment": "build/title_pvp_inventory_menu_fix/deployment.json",
+      "deployment_sha256": "458da65ce85548afc6cfb71cc3a3972d61d1fecbc04bd8839057c177c86023be",
+      "launch_args": {
+        "host": ["--optional-host", "--inventory-probe"],
+        "guest": ["--peer", "--inventory-probe"],
+        "bridge": ["--native-attack", "--host-actions", "--optional-targets", "--inventory-bridge", "--lab-timers"]
+      },
+      "profiles": {"host": "title-pvp", "guest": "title-pvp-peer"},
+      "logs": {
+        "host": "build/title_pvp_inventory_menu_fix/run-hall-20261201-091501/host-heal-mist.log",
+        "guest": "build/title_pvp_inventory_menu_fix/run-hall-20261201-091501/guest-heal-mist.log",
+        "bridge": "build/title_pvp_inventory_menu_fix/run-hall-20261201-091501/bridge.log"
+      },
+      "note": "客机梅迪娜在指令菜单读到 10 瓶并确认施放。主机 rev 26 原版序列 168 扣 4 TP，回报一次回复药 10→0。双端读回余量 0，客机剑兵 HP 338→488，rev 33 双端聚焦客机剑兵。"
+    },
+    "2026-12-01-protective-status-automated": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-status.json",
+      "pak": "build/title_pvp_status_protection/TitlePvP_P.pak",
+      "pak_sha256": "ae7074d9938f891df2455e02339ebf6d679604a864dc48997f73d7eb55ce6904",
+      "deployment": "build/title_pvp_status_protection/deployment.json",
+      "deployment_sha256": "9e15b4e12961712550a1e1d950c3622bece202d461101e2f17732b17ea04b0ca",
+      "log": "build/title_pvp_status_protection/host-actions.log",
+      "note": "双席位原版回报与到期、Lua 精确读回、隔离 EXE 静态检查及有限状态准入通过。本批未新增实机启动。"
+    },
+    "2026-12-01-hall-immovable-readback": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-status.json",
+      "pak": "build/title_pvp_immovable_batch/TitlePvP_P.pak",
+      "pak_sha256": "d7d304902858a34558a655bd388a7958354f79f0a7cfae46b7a1306d542ef77b",
+      "launch_args": {
+        "host": [
+          "--optional-host",
+          "--status-duration"
+        ],
+        "guest": [
+          "--peer",
+          "--status-duration",
+          "--status-write"
+        ],
+        "bridge": [
+          "--native-attack",
+          "--host-actions",
+          "--optional-targets",
+          "--status-bridge",
+          "--lab-timers"
+        ]
+      },
+      "profiles": {
+        "host": "title-pvp",
+        "guest": "title-pvp-peer"
+      },
+      "logs": {
+        "host": "build/title_pvp_immovable_batch/run-hall-20261201-085743/host-status-readback.log",
+        "guest": "build/title_pvp_immovable_batch/run-hall-20261201-085743/guest-status-readback.log",
+        "bridge": "build/title_pvp_immovable_batch/run-hall-20261201-085743/bridge.log"
+      },
+      "note": "客机修艾特扣 2 TP，主机剑兵 HP 381→198。双方读回 IMMOVABLE、来源 2-1、空技能 FName、3→2 回合。剑兵接管后可待机。归档截至 rev 65，归零和恢复移动待核对。"
+    },
+    "2026-12-01-immovable-automated": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-status.json",
+      "pak": "build/title_pvp_immovable_batch/TitlePvP_P.pak",
+      "pak_sha256": "d7d304902858a34558a655bd388a7958354f79f0a7cfae46b7a1306d542ef77b",
+      "deployment": "build/title_pvp_immovable_batch/deployment.json",
+      "deployment_sha256": "7e16111a7ec5d953d8cd927bbb89e96130fba76eac702289cb51d067862f0167",
+      "log": "build/title_pvp_immovable_batch/host-actions.log",
+      "note": "房间、Lua、隔离 EXE 静态检查、有限状态准入及双文件桥回归通过。三招共用原版禁移槽，代表性实机等待结果。"
+    },
+    "2026-12-01-skill-contract": {
+      "date": "2026-12-01",
+      "deployment": "build/title_pvp_skill_contract_current/deployment.json",
+      "deployment_sha256": "0e720519831781b3a3cfb6ab17c70be0efb0e0deff5d54cee12fea567d6e656b",
+      "pak": "build/title_pvp_skill_contract_current/TitlePvP_P.pak",
+      "pak_sha256": "ad4d7b9ea93b2c029313b401dca0512b2adcc1e7535a02495002d8668da07f04",
+      "log": "build/title_pvp_skill_contract_current/skill-contract.log",
+      "note": "两席位有限状态模型对照生产房间。72 条检查准入、结算、双端快照和交接，69 条检查准入、主机权限、拒绝与中止。共 20,448 条转移断言。72 条另有生成目录与 Lua 主机命令确认桩。原版引擎结果由场景提供。"
+    },
+    "2026-12-01-hall-regeneration": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-regeneration.json",
+      "pak": "build/title_pvp_status_regeneration/TitlePvP_P.pak",
+      "pak_sha256": "9e140ad6862baefc32f645b1dc2126fc8c606bd13bdbcd852ccf86e74ad2f672",
+      "launch_args": {
+        "host": ["--optional-host", "--status-duration"],
+        "guest": ["--peer", "--status-duration", "--status-write"],
+        "bridge": ["--native-attack", "--host-actions", "--optional-targets", "--status-bridge", "--lab-timers"]
+      },
+      "profiles": {"host": "title-pvp", "guest": "title-pvp-peer"},
+      "logs": {
+        "host": "build/title_pvp_status_regeneration/run-hall-20261201-082331/host-TSMod_TitlePvP.log",
+        "guest": "build/title_pvp_status_regeneration/run-hall-20261201-082331/guest-TSMod_TitlePvP.log",
+        "bridge": "build/title_pvp_status_regeneration/run-hall-20261201-082331/bridge.log"
+      },
+      "note": "客机科迪莉娅对客机剑兵施放愈合。主机在 rev 29 确认目标 10:8，扣 1 TP，施放时剑兵维持 492 HP。两端读回 REGENE、施术者 2-1、空技能 FName 和 3 回合。剑兵回合开始，两端 HP 升至 522，随后读回 2 回合并在 rev 36 交接给主机安娜。到期清除由 Lua 桩覆盖。"
+    },
+    "2026-12-01-hall-status-exact": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-status.json",
+      "pak": "build/title_pvp_status_exact_hall/TitlePvP_P.pak",
+      "pak_sha256": "2911c3c50b32204cec822a074c2386250a6f85230fcdc064d00e5c93500fe6f1",
+      "launch_args": {
+        "host": [
+          "--optional-host",
+          "--status-duration"
+        ],
+        "guest": [
+          "--peer",
+          "--status-duration",
+          "--status-write"
+        ],
+        "bridge": [
+          "--native-attack",
+          "--host-actions",
+          "--optional-targets",
+          "--status-bridge",
+          "--lab-timers"
+        ]
+      },
+      "profiles": {
+        "host": "title-pvp",
+        "guest": "title-pvp-peer"
+      },
+      "logs": {
+        "host": "build/title_pvp_status_exact_hall/run-hall-20261201-080725/host-TSMod_TitlePvP.log",
+        "guest": "build/title_pvp_status_exact_hall/run-hall-20261201-080725/guest-TSMod_TitlePvP.log",
+        "bridge": "build/title_pvp_status_exact_hall/run-hall-20261201-080725/bridge.log"
+      },
+      "note": "双端以精确协议读回普通毒和黑暗各 3→2→1→0。原版槽的施术者分别为 1-1、2-1，技能 FName 均为空。客机明确读回归零，双端随后交接至 rev 68。"
+    },
+    "2026-12-01-hall-status-source": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-status.json",
+      "pak": "build/title_pvp_status_source/TitlePvP_P.pak",
+      "pak_sha256": "c1f002f01f0f5f54c755d0560ce9114f44b3862fbf483c4cb7bee8841208524a",
+      "launch_args": {
+        "host": [
+          "--optional-host",
+          "--status-duration"
+        ],
+        "guest": [
+          "--peer",
+          "--status-duration",
+          "--status-write"
+        ],
+        "bridge": [
+          "--native-attack",
+          "--host-actions",
+          "--optional-targets",
+          "--status-bridge",
+          "--lab-timers"
+        ]
+      },
+      "profiles": {
+        "host": "title-pvp",
+        "guest": "title-pvp-peer"
+      },
+      "logs": {
+        "host": "build/title_pvp_status_source/run-hall-20261201-075505/host-TSMod_TitlePvP.log",
+        "guest": "build/title_pvp_status_source/run-hall-20261201-075505/guest-TSMod_TitlePvP.log",
+        "bridge": "build/title_pvp_status_source/run-hall-20261201-075505/bridge.log"
+      },
+      "note": "来源诊断。双端读回投毒 POISON 来源 1-1、黑暗之箭 BLIND 来源 2-1，交接到 rev 29。协议仍传时长，未采集攻击名。"
+    },
+    "2026-12-01-hall-status-handoff": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-status.json",
+      "pak": "build/title_pvp_status_handoff/TitlePvP_P.pak",
+      "pak_sha256": "5e172000b7b3850d3e022247eba83b92185e094b7e5c5ea4b3bf096ce5f12f91",
+      "launch_args": {
+        "host": ["--optional-host", "--status-duration"],
+        "guest": ["--peer", "--status-duration", "--status-write"],
+        "bridge": ["--native-attack", "--host-actions", "--optional-targets", "--status-bridge", "--lab-timers"]
+      },
+      "profiles": {"host": "title-pvp", "guest": "title-pvp-peer"},
+      "logs": {
+        "host": "build/title_pvp_status_handoff/run-hall-20261201-074300/title-pvp-final.log",
+        "guest": "build/title_pvp_status_handoff/run-hall-20261201-074300/title-pvp-peer-final.log",
+        "bridge": "build/title_pvp_status_handoff/run-hall-20261201-074300/bridge.log"
+      },
+      "note": "开局接受安娜 490 HP、修艾特 487 HP。安娜原地待机后继续交接。主机读回 BLIND 3→2→1→0，客机对齐 2→1→0。双方读回 POISON 3→2→1→0，rev 56 同步进入客机修艾特回合。"
+    },
+    "2026-12-01-hall-status-row-readback": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-status.json",
+      "pak": "build/title_pvp_status_row_readback/TitlePvP_P.pak",
+      "pak_sha256": "3913e00a00df78f67da3ac18bb370e58120a0426ee7dab3861cb209308ae6c77",
+      "launch_args": {
+        "host": ["--optional-host", "--status-duration"],
+        "guest": ["--peer", "--status-duration", "--status-write"],
+        "bridge": ["--native-attack", "--host-actions", "--optional-targets", "--status-bridge", "--lab-timers"]
+      },
+      "profiles": {"host": "title-pvp", "guest": "title-pvp-peer"},
+      "logs": {
+        "host": "build/title_pvp_status_row_readback/run-hall-20261201-073533/title-pvp-final.log",
+        "guest": "build/title_pvp_status_row_readback/run-hall-20261201-073533/title-pvp-peer-final.log",
+        "bridge": "build/title_pvp_status_row_readback/run-hall-20261201-073533/bridge.log"
+      },
+      "note": "双端精确读回 POISON 3→2。黑暗之箭未完成原版目标确认。rev 42 拒绝安娜 490 HP 的回合交接，旧目录上限为 480。到期未观察。"
+    },
     "2026-12-01-hall-bulwark": {
       "date": "2026-12-01",
       "map": "hall",
@@ -206,6 +530,467 @@
     }
   },
   "skills": {
+    "p019/BATTLE_ABILITY_AUTO_POSION": {
+      "level": "automated",
+      "run": "2026-12-01-inventory-composed-automated",
+      "note": "双席位 308 次转移。消耗 1 TP 和 1 枚解毒药丸。检查中毒与未中毒结果、五回合 POISON_P019 行及施术者、库存快照和交接。缺失状态回报时保留库存。"
+    },
+    "p019/BATTLE_ABILITY_DOPING": {
+      "level": "automated",
+      "run": "2026-12-01-inventory-composed-automated",
+      "note": "双席位 200 次转移。消耗 2 TP 和 1 枚速度强化药，检查优先行动标记、主机交接给受术者及库存快照。"
+    },
+    "p004/BATTLE_ABILITY_REVENGE_FLAME": {
+      "level": "automated",
+      "run": "2026-12-01-triggered-status-automated",
+      "note": "双席位原版 COUNTER_FIRE 与耐火属性同一结算，各 2 回合，扣 1 TP。主机原版反击仍待实机。"
+    },
+    "p029/BATTLE_ABILITY_DELAY_DAMAGE": {
+      "level": "automated",
+      "run": "2026-12-01-triggered-status-automated",
+      "note": "双席位扣 1 TP，DELAY_DAMAGE_1T 精确回报。房间用交接接收引爆与邻格伤害，并清除状态。"
+    },
+    "p007/BATTLE_ABILITY_AUTO_ATTACK_BOW": {
+      "level": "automated",
+      "run": "2026-12-01-compound-status-automated",
+      "note": "双席位自施扣 2 TP，回报 AMBUSH_BY_BOW 1 回合。房间检查主机回合末伤害和状态清除，Lua 检查原版回合末回调顺序及状态镜像。"
+    },
+    "p010/BATTLE_ABILITY_ICY": {
+      "level": "automated",
+      "run": "2026-12-01-compound-status-automated",
+      "note": "双席位模拟原版伤害、单格结冰、SILENCE 状态和 2 TP。沉默期间房间关闭技能，普攻、移动及待机保留。"
+    },
+    "p012/BATTLE_ABILITY_STARDUST": {
+      "level": "live",
+      "run": "2026-12-01-hall-stardust",
+      "note": "rev 28 原版登记特拉维斯重击。rev 32 客机蜜萝 Stardust 主机扣 3 TP 并施加 2 回合 PARALYSIS，客机读回来源 2-1 和空 FName；双方继续交接到 rev 45。归档未覆盖特拉维斯下一次接管，取消蓄力的差分由 Lua 桩验证。"
+    },
+    "p025/BATTLE_ABILITY_SPEECH": {
+      "level": "live",
+      "run": "2026-12-01-hall-speech",
+      "note": "大厅客机两次发起，主机各扣 3 TP，两名目标分别读回沉默和睡眠，并与速度下降同一快照。继续交接至 rev 60。"
+    },
+    "p003/BATTLE_ABILITY_GLASS_SHIELD": {
+      "level": "live",
+      "run": "2026-12-01-hall-dragon-shield",
+      "note": "主机扣 4 TP，双端读回本尼迪克与剑兵各 1 次。首击剑兵盾归零且 HP 522 不变，后续命中 HP 522→359，本尼迪克的盾跨回合保持。"
+    },
+    "p010/BATTLE_ABILITY_REFLECT_ICE": {
+      "level": "automated",
+      "run": "2026-12-01-shields-charge-automated",
+      "note": "双席位房间验证 3 TP、冰盾双槽、反伤回报及清除。"
+    },
+    "p005/BATTLE_ABILITY_AUTO_REVIVE": {
+      "level": "automated",
+      "run": "2026-12-01-shields-charge-automated",
+      "note": "双席位房间验证 4 TP、一次自动复活、复活后 HP 及状态清除。"
+    },
+    "p024/BATTLE_ABILITY_ANGRY_SKY": {
+      "level": "automated",
+      "run": "2026-12-01-shields-charge-automated",
+      "note": "双席位房间验证登记蓄力不扣 TP，释放时结算 5 TP、两名敌军的 HP 与精确一回合麻痹行。"
+    },
+    "p018/BATTLE_ABILITY_SPARK": {
+      "level": "automated",
+      "run": "2026-12-01-counted-status-thunder-automated",
+      "note": "双席位房间验证直接敌军及积水传播所及的友军均可同步伤害、2 回合麻痹和原版技能 FName。"
+    },
+    "p024/BATTLE_ABILITY_LIGHTNING": {
+      "level": "automated",
+      "run": "2026-12-01-counted-status-thunder-automated",
+      "note": "双席位房间验证直接敌军及积水传播所及的友军均可同步伤害、2 回合麻痹和原版技能 FName。"
+    },
+    "p019/BATTLE_ABILITY_HEAL_MIST": {
+      "level": "live",
+      "run": "2026-12-01-hall-heal-mist",
+      "note": "仅限库存桥隔离大厅。客机确认施放，主机原版扣 TP 5→1 和回复药 10→0，客机读回库存、回血与交接。"
+    },
+    "p006/BATTLE_ABILITY_STEALTH": {
+      "level": "automated",
+      "run": "2026-12-01-protective-status-automated",
+      "note": "双席位自施扣 2 TP，精确 STEALTH 槽含来源、空 FName、2 回合，客机读回及到期。"
+    },
+    "p004/BATTLE_ABILITY_ABSORB_FIRE": {
+      "level": "automated",
+      "run": "2026-12-01-protective-status-automated",
+      "note": "双席位友军单格扣 2 TP，精确 ABSORB_FIRE 槽含来源、空 FName、3 回合，客机读回及到期。火伤转回复由主机原版结算。"
+    },
+    "p007/BATTLE_ABILITY_STITCH_SHADOW": {
+      "level": "live",
+      "run": "2026-12-01-hall-immovable-readback",
+      "note": "客机修艾特扣 2 TP，主机剑兵 HP 381→198。双方读回 IMMOVABLE、来源 2-1、空技能 FName、3→2 回合。剑兵接管后可待机。归档截至 rev 65，归零和恢复移动待核对。"
+    },
+    "p026/BATTLE_ABILITY_FOOT_SWEEP": {
+      "level": "automated",
+      "run": "2026-12-01-immovable-automated",
+      "note": "verify_host_actions / verify_spectator_lua。 主机前方三格路径。房间回归检查扣费、受击 HP、禁移回报和交接"
+    },
+    "p030/BATTLE_ABILITY_IVY_BEAM": {
+      "level": "automated",
+      "run": "2026-12-01-immovable-automated",
+      "note": "verify_host_actions / verify_spectator_lua。 原版草地条件与直线命令目录。房间回归检查客机提交、主机 HP 与禁移权威回报及到期"
+    },
+    "bow/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "mage/BATTLE_ABILITY_HEAL_MAGIC": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "mage/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p001/BATTLE_ABILITY_AROUND_BREAK": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p001/BATTLE_ABILITY_ASSAULT": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p001/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p002/BATTLE_ABILITY_DRAGON_FLASH": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p002/BATTLE_ABILITY_STABBER": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p002/BATTLE_ABILITY_THRUST_AWAY": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p003/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p004/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p005/BATTLE_ABILITY_AREA_HEAL_MAGIC": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p005/BATTLE_ABILITY_GREAT_HEAL_MAGIC": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p005/BATTLE_ABILITY_HEAL_MAGIC_2": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p005/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p006/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p007/BATTLE_ABILITY_HAWK_SHOT": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p007/BATTLE_ABILITY_JUDGEMENT_RAY": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p007/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p008/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p009/BATTLE_ABILITY_KB_ARROW_2": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p009/BATTLE_ABILITY_PIERCING_ARROW": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p009/BATTLE_ABILITY_SAMIDARE_ARROW": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p009/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p010/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p011/BATTLE_ABILITY_DOMINATE": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p011/BATTLE_ABILITY_FINISH_IT": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p011/BATTLE_ABILITY_NONATTRIBUTE_MAGIC": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p011/BATTLE_ABILITY_SUPPRESS": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p011/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p012/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p013/BATTLE_ABILITY_CURAGA": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p013/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p014/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p015/BATTLE_ABILITY_ALWAYS_HIT": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p015/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p016/BATTLE_ABILITY_GRAND_CROSS": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p016/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p017/BATTLE_ABILITY_CLEAVE": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p017/BATTLE_ABILITY_GUTS": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p017/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p018/BATTLE_ABILITY_AREA_HEAL_MAGIC_P018": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p018/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p019/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p020/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p021/BATTLE_ABILITY_THROW_LANCE": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p021/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p022/BATTLE_ABILITY_SEARCH_ARROW": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p022/BATTLE_ABILITY_SILVER_ARROW": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p022/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p023/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p024/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p025/BATTLE_ABILITY_FULL_SWING": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p025/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p026/BATTLE_ABILITY_SHORYUKEN": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p026/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p027/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p028/BATTLE_ABILITY_HEIGHT5_ATK": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p028/BATTLE_ABILITY_HP3_ATK": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p028/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p029/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p030/BATTLE_ABILITY_EARTH_CRACK": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p030/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "rider/BATTLE_ABILITY_FALCONRY": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "rider/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "rogue/BATTLE_ABILITY_KNIFE_THROW": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "rogue/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "spear/BATTLE_ABILITY_SHIELD_SLAM": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "spear/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "sword/BATTLE_ABILITY_CHARGE_STRIKE": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "sword/basic": {
+      "level": "automated",
+      "run": "2026-12-01-skill-contract",
+      "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p013/BATTLE_ABILITY_REGEN": {
+      "name": "愈合 / Regeneration",
+      "level": "live",
+      "run": "2026-12-01-hall-regeneration",
+      "note": "大厅实机验证客机发起、主机扣 1 TP、双端读回 REGENE 3→2、受术者回合开始回血及后续交接。到期清除与读回门控由 verify_spectator_lua 覆盖。"
+    },
     "bow/BATTLE_ABILITY_ICE_ARROW": {
       "level": "automated",
       "note": "verify_engine_ice；只覆盖实验冰面回报"
@@ -271,7 +1056,8 @@
     },
     "p006/BATTLE_ABILITY_POISON_THROW": {
       "level": "live",
-      "note": "title_pvp_status_sync 大厅；主机命中两名单位、客机读回中毒 3→2→1→0，回合开始扣血"
+      "run": "2026-12-01-hall-status-exact",
+      "note": "主机安娜扣 1 TP，修艾特 HP 487→429。两端读回 POISON 3→2→1→0、来源 1-1、空技能名。两端继续交接到 rev 68"
     },
     "p006/BATTLE_ABILITY_SLEEPY_DAGGER": {
       "level": "live",
@@ -283,7 +1069,8 @@
     },
     "p007/BATTLE_ABILITY_BLIND_ARROW": {
       "level": "live",
-      "note": "title_pvp_status_sync 大厅；客机发起、主机判定、客机读回失明 3→2→1→0"
+      "run": "2026-12-01-hall-status-exact",
+      "note": "客机发起，主机原版确认 10:15，扣 1 TP，剑兵 HP 522→443。双方读回 BLIND 3→2→1→0、来源 2-1、空技能名，继续交接到 rev 68"
     },
     "p008/BATTLE_ABILITY_TACKLE": {
       "level": "automated",
@@ -490,6 +1277,9 @@
     }
   },
   "catalog": {
+    "p019/BATTLE_ABILITY_AUTO_POSION": {"name": "下毒"},
+    "p019/BATTLE_ABILITY_DOPING": {"name": "速效药"},
+    "p019/BATTLE_ABILITY_HEAL_MIST": {"name": "天使之药"},
     "p001/BATTLE_ABILITY_INTIMIDATION_SWORD": {
       "route": "host/guest --host-actions"
     },

@@ -92,4 +92,3 @@ function ClassBattle:ResultVictory()
   SetSysGlobal(SysGlobal.QUEST_END_CODE, 2)
   self:OpenNextLevelFromQuestBattle()
 end
-

@@ -384,6 +384,38 @@ execute(state,"caster",{Category=1,AttackParam="ICE_MAGIC",InfoGopId=iceSkill},
 assert(areaReported and not sampled["8:6"] and sampled["9:7"] and tp==1)
 print("Area ice reports only the valid tiles that the native engine froze after execution.")
 
+local stardust = "BATTLE_ABILITY_STARDUST"
+local applied, chargeOnOpponent = false, true
+state.statusBridge = true
+function IsStatusEffectTriggered(name, status)
+  assert(status==EStatusEffectCHARGE_TIME)
+  return name=="opponent" and chargeOnOpponent
+end
+function GetStatusEffectCount(query)
+  if query=="@Q:" then return -1 end
+  if query=="opponent" then return (chargeOnOpponent or applied) and 1 or 0 end
+  if applied and query=="@LA0:opponent" then return 2 end
+  if applied and (query=="@LA1:opponent" or query=="@F1:BATTLE_STATUSEFFECT_PARALYSIS") then return 873 end
+  if applied and query=="@QA:opponent:caster" then return 1 end
+  return 0
+end
+function BeginPlaySequenceForBattle(name, _, _, id)
+  assert(name=="caster" and id==stardust)
+  chargeOnOpponent, applied = false, true
+  tp = tp-3
+end
+get(execute,"send",function(_, verb, report)
+  assert(verb=="native_result" and report:match("@S:X;1%-1:A2A021;2%-1:%-;2%-2:%-$"), report)
+  queued = verb
+  return true
+end)
+tp, queued = 4, nil
+execute(state,"caster",{Category=1,AttackParam="STARDUST",InfoGopId=stardust},
+  stardust,"9:7",false,{status="A"},state)
+assert(queued=="native_result" and tp==1 and not chargeOnOpponent)
+state.statusBridge = false
+print("Host settles a new Paralysis slot and the simultaneous loss of a native charge.")
+
 local fireSkill = "BATTLE_ABILITY_FIRE_MAGIC"
 state.terrainBridge = true
 local burned = false
@@ -485,7 +517,13 @@ state.remote = haste.."@10:7"
 phase, executed = 0, false
 run(state, "caster")
 assert(executed)
-print("Attribute skills start their native action before target selection and still require the committed target.")
+haste, hasteParam = "BATTLE_ABILITY_BLIND_ARROW", "BATTLE_ATTACKPARAM_ABILITY_BLIND_ARROW"
+steamActors["2-1"].nativeSkills[haste] = {remote=true, commandId=haste, parameter=hasteParam, status="B"}
+state.remote = haste.."@10:7"
+phase, executed = 0, false
+run(state, "caster")
+assert(executed)
+print("Attribute and status skills start their native action before target selection and still require the committed target.")
 """
 
 
