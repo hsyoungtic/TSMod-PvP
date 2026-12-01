@@ -1,5 +1,79 @@
 {
   "runs": {
+    "2026-12-01-field-stock-street": {
+      "date": "2026-12-01",
+      "map": "street",
+      "fixture": "docs/test-fixtures/demo-field-interfaces.json",
+      "pak": "build/title_pvp_field_interfaces_lab/TitlePvP_P.pak",
+      "pak_sha256": "a561c9483c3c595bdd96d1182ed61584e2e7194be650106db3f83724bd0e35f5",
+      "log": "build/title_pvp_field_interfaces_lab/run-street-20261201-115551/host.log",
+      "note": "单窗口原版。钢铁陷阱登记及激活，云梯 1 实走和两类施放，诱饵 309 HP 及技能原版换位。"
+    },
+    "2026-12-01-field-stock-hall": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-field-interfaces-hall.json",
+      "pak": "build/title_pvp_field_interfaces_lab_v4/TitlePvP_P.pak",
+      "pak_sha256": "28a0d8974fdc653848832410546dece70aa042408c29217121486cc96bb6dc2c",
+      "log": "build/title_pvp_field_interfaces_lab_v4/run-hall-20261201-120612/host.log",
+      "note": "单窗口原版。弹簧陷阱方向 3，激活后注销；炮塔自动射击和伤害。"
+    },
+    "2026-12-01-field-decoy-mirror": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-field-interfaces-hall.json",
+      "pak": "build/title_pvp_field_interfaces_lab_v5/TitlePvP_P.pak",
+      "pak_sha256": "20a51dc056d0ab56b2f205aee7dcf0213184cf2ea036d6bd7880cb3b8e92ebdc",
+      "log": "build/title_pvp_field_interfaces_lab_v5/run-hall-20261201-121124/host.log",
+      "note": "单窗口隔离写入。诱饵生成至 309 HP、换位、复原与删除均读回。"
+    },
+    "2026-12-01-field-turret-replace": {
+      "date": "2026-12-01",
+      "map": "street",
+      "fixture": "docs/test-fixtures/demo-turret-replacement.json",
+      "pak": "build/title_pvp_turret_replacement/TitlePvP_P.pak",
+      "pak_sha256": "9b6e1be82d20eba15b6d77b70a0251323d68bcfc673a86bd8bde6681007fa520",
+      "log": "build/title_pvp_turret_replacement/run-street-20261201-121625/host.log",
+      "note": "单窗口隔离。炮塔 17:1 → 17:2 → 17:0，旧塔有余量时替换，新塔计数归零。"
+    },
+    "2026-12-01-field-ladder-replace": {
+      "date": "2026-12-01",
+      "map": "street",
+      "fixture": "docs/test-fixtures/demo-turret-replacement.json",
+      "pak": "build/title_pvp_ladder_interface_lab/TitlePvP_P.pak",
+      "pak_sha256": "5e793a57e9b9446fdb53be94cd13a869b7667f26e380109eadaee404f489d80c",
+      "log": "build/title_pvp_ladder_interface_lab/run-street-20261201-122324/host.log",
+      "note": "单窗口隔离。两类端点、高度、warp ID 均读回，重放云梯 1 时云梯 2 保留。"
+    },
+    "2026-12-01-ice-wall-contract": {
+      "date": "2026-12-01",
+      "pak": "build/title_pvp_field_object_verified/TitlePvP_P.pak",
+      "pak_sha256": "7fb4f31ed63ddcadaa0a821b45656c354c079301b85d0852918cf42d7797ee33",
+      "deployment": "build/title_pvp_field_object_verified/deployment.json",
+      "deployment_sha256": "a45fb2d08785d91b500fb2da24c6c573f85609c95b7efa64387ccff2468049e5",
+      "log": "build/title_pvp_field_object_verified/verify_skill_contract.log",
+      "note": "冰墙双席位 260 次有限状态检查，验证双桥门控、主机结算、2 TP、错误回报拒绝、双端快照、阻挡与交接清理。生成 Lua 使用桩验证客机指令在主机的原版确认分派。本批没有新增实机证据。"
+    },
+    "2026-12-01-ice-wall-move-recheck": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-ice-wall.json",
+      "pak": "build/title_pvp_ice_wall_move_fix/TitlePvP_P.pak",
+      "pak_sha256": "a74abd68ef4e0ff368e7b452129fca5ce2d4cc28cac87f1ea36306c533a52f6e",
+      "host_log": "build/title_pvp_ice_wall_move_fix/run-hall-177080b80d77/host.log",
+      "guest_log": "build/title_pvp_ice_wall_move_fix/run-hall-177080b80d77/guest.log",
+      "note": "房间 177080b80d77。主机剑兵击破 10:12，客机弓兵在后续回合落脚，双方读回 rev 26。客机剑兵击破 9:12，主机克伦蒂在下一次行动中走入旧址，双方读回 rev 33。剩余墙段在 rev 36 交接移除。"
+    },
+    "2026-12-01-ice-wall-hall": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-ice-wall.json",
+      "pak": "build/title_pvp_ice_wall_live/TitlePvP_P.pak",
+      "pak_sha256": "3b8169095b0ca4baa39d3ea4676413a90894782068ae29e03378469876e74008",
+      "host_log": "build/title_pvp_ice_wall_live/run-hall-20261201-111854/host.log",
+      "guest_log": "build/title_pvp_ice_wall_live/run-hall-20261201-111854/guest.log",
+      "note": "房间 2444bbe195e6。主机克伦蒂扣 2 TP 并生成三段 50 HP 冰墙。双方各用剑兵击破一段，主机结算，客机读回。剩余一段在交接时移除。主机在 rev 31 落脚 9:11，另有旧墙格无法落脚的实测报告，具体席位和坐标未记录。"
+    },
     "2026-12-01-kings-shield-hall": {
       "date": "2026-12-01",
       "map": "hall",
@@ -608,6 +682,11 @@
     }
   },
   "skills": {
+    "p010/BATTLE_ABILITY_ICE_WALL": {
+      "level": "live",
+      "run": "2026-12-01-ice-wall-hall",
+      "note": "主机扣 2 TP 后创建三段墙，客机逐段读回。主客剑兵分别击破一段，剩余墙段在交接中读回移除。2026-12-01-ice-wall-move-recheck 中主客分别走入已击破的墙格。客机发起至主机结算通过 2026-12-01-ice-wall-contract 有限状态和 Lua 桩验证。客机主动施放与双端非致死 HP 同步仍待实机。"
+    },
     "p008/BATTLE_ABILITY_LEAVE_IT": {
       "level": "live",
       "run": "2026-12-01-kings-shield-hall",
@@ -1425,6 +1504,13 @@
     }
   },
   "catalog": {
+    "p009/BATTLE_ABILITY_BOOBY_TRAP": {"blocker": "缺原版陷阱管理器注册与移动触发回报"},
+    "p020/BATTLE_ABILITY_LADDER": {"name": "搭设云梯", "blocker": "缺原版攀爬连边和同型替换读回"},
+    "p020/BATTLE_ABILITY_LADDER_2": {"name": "搭设2号云梯", "blocker": "缺原版攀爬连边和同型替换读回"},
+    "p020/BATTLE_ABILITY_SPRINGBOARD": {"blocker": "缺原版陷阱管理器注册、方向确认和击退回报"},
+    "p020/BATTLE_ABILITY_TURRET": {"blocker": "缺原版炮塔归属、替换和主机自动射击回报"},
+    "p027/BATTLE_ABILITY_DECOY": {"name": "诱饵出动", "blocker": "缺诱饵战斗单位注册、归属和替换读回"},
+    "p027/BATTLE_ABILITY_SWAP_DECOY": {"blocker": "依赖诱饵注册，缺原版换位及双单位读回"},
     "p019/BATTLE_ABILITY_AUTO_POSION": {"name": "下毒"},
     "p019/BATTLE_ABILITY_DOPING": {"name": "速效药"},
     "p019/BATTLE_ABILITY_HEAL_MIST": {"name": "天使之药"},

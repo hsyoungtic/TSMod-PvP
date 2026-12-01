@@ -37,7 +37,7 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             blocked.append("charge_time")
         if data.get("bOverHeal") and (definition is None or definition["SelfId"] != "BATTLE_ABILITY_OVER_HEAL"):
             blocked.append("overheal")
-        if not puddle_propagation(data, definition) and (
+        if not wall_of_ice(data) and not puddle_propagation(data, definition) and (
             (enum(data["eElementalType"]) != "NONE" and not (terrain_effect(data) or charged_thunder(data))) or any(data[field] for field in (
                 "bSpread", "bSpreadFire", "bIsLandEffectForceTransitionToEndStatus",
             ))
@@ -213,9 +213,16 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
                 and data["bMustHit"] and enum(data["eTargetCategory"]) == "FOR_FRIEND"
                 and enum(data["eEffectableRangeType"]) == "POINT")
 
+    def wall_of_ice(data):
+        return (data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_ICE_WALL"
+                and enum(data["eAttackType"]) == "GENERATE"
+                and enum(data["eEffectableRangeType"]) == "FRONT3_ONLY_NO_UNIT")
+
     def terrain_effect(data):
         element = enum(data["eElementalType"])
         key, shape = data["SelfId"], enum(data["eEffectableRangeType"])
+        if wall_of_ice(data):
+            return "ice_wall"
         if element == "ICE" and key == "BATTLE_ATTACKPARAM_ABILITY_ICE_SPIKE" and shape == "FROZEN_FLOOR":
             return "ice_tomb"
         if element == "ICE" and key == "BATTLE_ATTACKPARAM_ABILITY_ICE_IMPALE" and shape == "STRAIGHT":
@@ -299,7 +306,9 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
         if impact in {"BUFF", "OTHER"} and data["bHealTP"] and not data["bHealHP"]:
             # Buff and status IDs are filtered separately when selecting native moves.
             impact = "HEAL"
-        if advances_turn(data, definition):
+        if wall_of_ice(data):
+            impact = "FIELD_WALL"
+        elif advances_turn(data, definition):
             impact = "TURN_ORDER"
         elif grants_extra_series(data, definition):
             impact = "EXTRA_SERIES"
@@ -327,9 +336,9 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
         if ((target not in {"FOR_ENEMY", "FOR_FRIEND", "NONE"}
              and impact not in {"SWAP_POSITION", "MIXED_HP_LINE"} and not ball_throw
              and not multi_target)
-                or (target == "NONE" and impact != "POSITIONING")
+                or (target == "NONE" and impact not in {"POSITIONING", "FIELD_WALL"})
                 or (impact not in {"DAMAGE", "HEAL", "POSITIONING", "TURN_ORDER", "EXTRA_SERIES", "BULWARK",
-                                   "SWAP_POSITION", "DELAY_TURN", "MIXED_HP_LINE", "STAT_BUFF"}
+                                   "SWAP_POSITION", "DELAY_TURN", "MIXED_HP_LINE", "STAT_BUFF", "FIELD_WALL"}
                     and not (impact == "STATUS_EFFECT" and ailment(data) in {"G", "I", "M", "V", "F", "A", "Y", "L", "H", "N", "O", "Q", "g", "c", "k", "z"}))
                 or not (data["bActivateNow"] or delayed_attack(data))
                 or (impact == "HEAL" and not (data["bHealHP"] or data.get("bHealTP") or ailment(data) in {"C", "R"}))):
@@ -507,6 +516,15 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
                       and (move["impact"] == "DAMAGE" or move["heals_hp"])},
             "native_moves": native_moves, "native_blocked": blocked, "actions_per_turn": actions_per_turn,
         }
+        if "BATTLE_ABILITY_RUN_AWAY" in learned:
+            passive = values(attacks["BATTLE_ATTACKPARAM_ABILITY_RUN_AWAY"])
+            correction = values(corrections[passive["CorrectParamId"]])
+            unit["combat"]["nearby_enemy_move"] = {
+                "bonus": round(correction["fMoveForce"] / 100),
+                "range": passive["iMaxTargetRange"],
+                "rise": passive["fMaxReachHeight"],
+                "drop": passive["fMinReachHeight"],
+            }
         if item_costs:
             unit["combat"]["item_costs"] = item_costs
         if item_moves:
