@@ -1,5 +1,14 @@
 {
   "runs": {
+    "2026-12-01-terrain-skills-c": {
+      "date": "2026-12-01",
+      "deployment": "build/title_pvp_terrain/deployment.json",
+      "deployment_sha256": "f46a93770414e72403adc7ad2d18375d228aefccb736d3ba918aaf6cb68bb5ba",
+      "pak": "build/title_pvp_terrain/TitlePvP_P.pak",
+      "pak_sha256": "b2b9087352628ff406c18a819dd1800c9994c37fa15637b32aa875f3fc69b398",
+      "log": "build/title_pvp_terrain/run-skill-probe.log",
+      "note": "第四批火点/冰面 2 招。verify_skill_contract 73 条结算、107 条准入；verify_engine_ice 覆盖半径二冰面与强化解除；真实引擎隔离主机探针 2 招均 native/ok。"
+    },
     "2026-12-01-buff-skills-b": {
       "date": "2026-12-01",
       "deployment": "build/title_pvp_buffs/deployment.json",
@@ -691,6 +700,16 @@
     }
   },
   "skills": {
+    "p004/BATTLE_ABILITY_FLAME_CHAIN": {
+      "level": "automated",
+      "run": "2026-12-01-terrain-skills-c",
+      "note": "复用 fire_point：verify_skill_contract 准入与结算；目标格燃烧由原作地形回报同步；真实引擎探针 native/ok，TP 3→1，目标 HP 487→312"
+    },
+    "p010/BATTLE_ABILITY_ICE_SPECIAL": {
+      "level": "automated",
+      "run": "2026-12-01-terrain-skills-c",
+      "note": "verify_engine_ice：半径二冰面仅同步原作回报格，目标增益经零回合回报清空；真实引擎探针 native/ok，TP 3→0，三名敌人受伤（312→63、553→359、522→351）"
+    },
     "p003/BATTLE_ABILITY_MOVE_UP_2": {
       "level": "automated",
       "run": "2026-12-01-buff-skills-b",

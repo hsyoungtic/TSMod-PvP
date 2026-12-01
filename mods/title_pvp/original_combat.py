@@ -231,8 +231,12 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             "BATTLE_ATTACKPARAM_ABILITY_ICE_ARROW", "BATTLE_ATTACKPARAM_ABILITY_ICY",
         }:
             return "ice"
-        if element == "FIRE" and key == "BATTLE_ATTACKPARAM_ABILITY_LONG_FIRE_ARROW" and shape == "POINT":
+        if element == "FIRE" and key in {
+            "BATTLE_ATTACKPARAM_ABILITY_LONG_FIRE_ARROW", "BATTLE_ATTACKPARAM_ABILITY_FLAME_CHAIN",
+        } and shape == "POINT":
             return "fire_point"
+        if element == "ICE" and key == "BATTLE_ATTACKPARAM_ABILITY_ICE_SPECIAL" and shape == "CIRCLE":
+            return "ice_area"
         if element == "FIRE" and key == "BATTLE_ATTACKPARAM_ABILITY_FIRE_CARNIVAL" and shape == "FRONT5":
             return "fire_front5"
         if shape == "CIRCLE" and data["fEffectiveRangeLevel"] == 1:
@@ -270,12 +274,16 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
         impact = enum(data["eAttackEvaluationType"])
         if (target not in {"FOR_FRIEND", "FOR_ENEMY"}
                 or (shape not in {"POINT", "EXISTS_UNIT_TP", "EXISTS_UNIT"}
-                    and not (impact == "DAMAGE" and shape in {"FRONT3", "EXISTS_UNIT_HP4"})
+                    and not (impact == "DAMAGE" and shape in {"FRONT3", "EXISTS_UNIT_HP4", "CIRCLE"})
                     and (data["SelfId"], shape, impact) !=
                     ("BATTLE_ATTACKPARAM_ABILITY_SPEECH", "CIRCLE", "STATUS_EFFECT"))
                 or impact not in {"BUFF", "DEBUFF", "OTHER", "DAMAGE", "STATUS_EFFECT"}
                 or (target == "FOR_FRIEND" and not data["bMustHit"])):
             return "", 0
+        if (data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_ICE_SPECIAL"
+                and data["BuffEffectId"] == "BATTLE_BUFFEFFECTATK_DB_UN_BUFF"):
+            # 强化解除没有持续回合，客机按回报的零回合清空原版增益。
+            return ("DAMAGE" if impact == "DAMAGE" else "STAT_BUFF"), 0
         durations = buff_durations(data["BuffEffectId"])
         if not durations:
             return "", 0

@@ -1,5 +1,12 @@
 # PvP 更新日志
 
+## 2026-12-01 关闭技能第四批：火点与冰面
+
+- 接入奥罗拉 `Blazing Chains` 与本尼迪克 `Glacial Moon`。前者复用 `fire_point` 目标格燃烧，后者以半径二 `ice_area` 冻结地面并清除目标增益。
+- `original_combat.py` 放行 `FLAME_CHAIN`（`fire_point`）、`ICE_SPECIAL`（`ice_area`）与 `DB_UN_BUFF` 强化解除；客机按原作回报的地形格和零回合增益同步。
+- 契约 73 条结算、107 条准入，房间与 Lua 回归通过；真实引擎隔离主机探针 2 招均 `native/ok`。技能目录开放 181→183，关闭 22→20。
+- 证据见 [测试记录](testing.md#关闭技能第四批火点与冰面) 和 [技能证据](skill-evidence.json) 的 `2026-12-01-terrain-skills-c`。
+
 ## 2026-12-01 关闭技能第三批：属性增益
 
 - 接入本尼迪克 `Bird of Prey`、艾拉德尔 `Sprint`、奥罗拉 `Wide Slash`、弗拉纳甘 `Fortress`、德西玛尔 `HP4_ATK`。五招均以原版 `AddBuffDebuffToUnit` 结算并经增益读取桥回报。

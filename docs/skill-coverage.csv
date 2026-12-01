@@ -35,7 +35,7 @@ p004,芙蕾德丽卡,BATTLE_ABILITY_ABSORB_FIRE,Fire Eater,自动测试通过,ho
 p004,芙蕾德丽卡,BATTLE_ABILITY_FIRE_001,Sunfall,尚未实现,关闭,"charge_time,terrain,special_rule,unsupported_effect"
 p004,芙蕾德丽卡,BATTLE_ABILITY_FIRE_CARNIVAL,Pillars of Fire,已实机验证,host/guest --effects-test,title_pvp_preview_remote 草地；客机选 11:5，主机扣 3 TP，客机逐格读回 11:3、11:4、11:5
 p004,芙蕾德丽卡,BATTLE_ABILITY_FIRE_MAGIC,Scorch,已实机验证,host/guest --effects-test,大厅双端伤害；雪地客机发起、五格融雪读回；草地客机从 11:3 选 12:3、主机扣 2 TP、客机读回五格起火
-p004,芙蕾德丽卡,BATTLE_ABILITY_FLAME_CHAIN,Blazing Chains,尚未实现,关闭,terrain
+p004,芙蕾德丽卡,BATTLE_ABILITY_FLAME_CHAIN,Blazing Chains,自动测试通过,host/guest --effects-test --effects-test --host-actions --buff-read（隔离回环）,复用 fire_point：verify_skill_contract 准入与结算；目标格燃烧由原作地形回报同步；真实引擎探针 native/ok，TP 3→1，目标 HP 487→312
 p004,芙蕾德丽卡,BATTLE_ABILITY_REVENGE_FLAME,Flame Shield,自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环） --host-actions --status-bridge,双席位原版 COUNTER_FIRE 与耐火属性同一结算，各 2 回合，扣 1 TP。主机原版反击仍待实机。
 p004,芙蕾德丽卡,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派
 p005,吉拉,BATTLE_ABILITY_ACCELERATION,Haste,已实机验证,host/guest --effects-test --host-actions --buff-read（隔离回环）,大厅客机吉拉自施及给剑兵施放，主机各扣 1 TP，客机分别读回速度 4；吉拉 rev 71 归零并交接，剑兵剩 2；行动条前后位置待核对
@@ -71,7 +71,7 @@ p009,路德鲁夫,BATTLE_ABILITY_SAMIDARE_ARROW,Rain of Arrows,自动测试通�
 p009,路德鲁夫,BATTLE_ABILITY_TRANQUILIZER,Slumber Shot,已实机验证,host/guest --host-actions --status-bridge,title_pvp_status_reuse 大厅；客机发起，主机 rev 82 回报蜜萝睡眠 2，客机读回 2→1→0
 p009,路德鲁夫,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派
 p010,克伦蒂,BATTLE_ABILITY_ICE_MAGIC,Icy Breath,已实机验证,host/guest --effects-test,title_pvp_area_ice 双端回环；客机发起、五格读回、TP 3→1，随后移动并交接
-p010,克伦蒂,BATTLE_ABILITY_ICE_SPECIAL,Glacial Moon,尚未实现,关闭,"terrain,buff"
+p010,克伦蒂,BATTLE_ABILITY_ICE_SPECIAL,Glacial Moon,自动测试通过,host/guest --effects-test --effects-test --host-actions --buff-read（隔离回环）,verify_engine_ice：半径二冰面仅同步原作回报格，目标增益经零回合回报清空；真实引擎探针 native/ok，TP 3→0，三名敌人受伤（312→63、553→359、522→351）
 p010,克伦蒂,BATTLE_ABILITY_ICE_SPIKE,Icy Tomb,已实机验证,host/guest --effects-test --host-actions --terrain-bridge,title_pvp_snow_readback 大厅；客机发起，主机扣 3 TP，剑兵 HP 522→314，客机读回 10:13 融冰，相邻空冰格仍在快照
 p010,克伦蒂,BATTLE_ABILITY_ICE_WALL,Wall of Ice,已实机验证,host/guest --host-actions --effects-test --terrain-bridge --field-objects（隔离回环）,主机扣 2 TP 后创建三段墙，客机逐段读回。主客剑兵分别击破一段，剩余墙段在交接中读回移除。2026-12-01-ice-wall-move-recheck 中主客分别走入已击破的墙格。客机发起至主机结算通过 2026-12-01-ice-wall-contract 有限状态和 Lua 桩验证。客机主动施放与双端非致死 HP 同步仍待实机。
 p010,克伦蒂,BATTLE_ABILITY_ICY,Frosty Fetters,自动测试通过,host/guest --effects-test --host-actions --status-bridge,双席位模拟原版伤害、单格结冰、SILENCE 状态和 2 TP。沉默期间房间关闭技能，普攻、移动及待机保留。

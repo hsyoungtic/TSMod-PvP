@@ -398,6 +398,19 @@ Lua 桩回归：`py mods/title_pvp/tests/verify_skill_probe.py`。
 
 探针只确认施放、费用和直接伤害；增益时长与客机镜像由 `verify_engine_ice` 和增益桥覆盖。日志见 `build/title_pvp_buffs/run-skill-probe.log`，证据见 [技能证据](skill-evidence.json) 的 `2026-12-01-buff-skills-b`。
 
+## 关闭技能第四批：火点与冰面
+
+`build/title_pvp_terrain`（`--skill-probe`）复用既有地形桥接入奥罗拉 `Blazing Chains` 与本尼迪克 `Glacial Moon`。`original_combat.py` 把 `FLAME_CHAIN` 归入 `fire_point`、把半径二的 `ICE_SPECIAL` 归入 `ice_area`，并把强化解除（`DB_UN_BUFF`）作为零回合增益回报放行；客机仍按原作回报的地形格和增益时长同步。
+
+| 检查 | 结果与类型 |
+| --- | --- |
+| verify_skill_contract | 通过。73 条结算契约、107 条准入契约，共 1600/642 次状态访问与 17,396/5,136 次转移断言。 |
+| verify_engine_ice | 通过。新增冰川月用例确认半径二冰面只取原作回报格、目标增益被零回合回报清空；既有火点/冰面/移动增益无回归。 |
+| verify_host_actions、verify_spectator_lua、verify_remote_weapon_lua、verify_field_objects | 通过。 |
+| 真实引擎探针 | `build/title_pvp_terrain` 隔离主机，2 招均 `native/ok`：`FLAME_CHAIN` TP 3→1、目标 HP 487→312；`ICE_SPECIAL` TP 3→0、三名敌人受伤（312→63、553→359、522→351）。 |
+
+探针不读取地形，燃烧格与原作一致由房间地形回报与契约覆盖。日志见 `build/title_pvp_terrain/run-skill-probe.log`，证据见 [技能证据](skill-evidence.json) 的 `2026-12-01-terrain-skills-c`。
+
 ## 保留的实机观察
 
 - **`title_pvp_buff_mirror` 大厅回环。** 本尼迪克对 `10:15` 的主机剑兵施放 Bulwark，扣 TP `3 → 2`，主机回报强化双防各 3 回合。客机逐项读回强化物防 `DEF_UP_III_S` 和强化魔防 `MDF_UP_III_S`，rev 8、11、23、35 依次为 3、2、1、0。双方基础双防均为 0，rev 35 均切至客机克伦蒂。

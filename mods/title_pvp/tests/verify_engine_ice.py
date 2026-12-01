@@ -340,6 +340,35 @@ def verify(folder):
         assert "|8:9,9:10,9:9|" in state_line("abcdefabcdef", room.view(2), 0, 0)
     print("Both area-ice skills carry only the host-reported tiles to the guest snapshot.")
 
+    setup["teams"][1][0]["unit"] = "p010"
+    room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                 ice_test=True, buff_read=True)
+    order(1, "ready")
+    order(2, "ready")
+    room.units["2-1"]["cell"] = "9:9"
+    room.units["1-1"]["cell"] = "9:11"
+    buffed = list(empty_buffs)
+    buffed[BUFF_IDS.index("BATTLE_BUFFEFFECT_B_MOV_UP_II")] = "3"
+    buffed = "".join(buffed)
+    handoff = buff_handoff("2-1", empty_buffs).partition("@V:")[0] + buff_receipt(buffed, "1-1")
+    order(1, "engine_next", handoff)
+    assert room.buff_durations["1-1"] == buffed
+    room.units["2-1"]["tp"] = 4
+    before_hp = room.units["1-1"]["hp"]
+    order(2, "native_begin", "BATTLE_ABILITY_ICE_SPECIAL@9:11")
+    rows = ";".join(
+        f"{key}:{unit['hp']}:{unit['hp'] - (115 if key == '1-1' else 0)}:{int(unit['tp'])}:"
+        f"{int(unit['tp']) - (4 if key == '2-1' else 0)}:{unit['cell']}:{unit['facing']}"
+        for key, unit in room.units.items()
+    )
+    report = "south@" + rows + "@9:11;9:12" + buff_receipt(empty_buffs, "1-1")
+    reject(2, "native_result", report)
+    order(1, "native_result", report)
+    assert room.frozen == {"9:11", "9:12"}
+    assert room.buff_durations["1-1"] == empty_buffs
+    assert room.units["1-1"]["hp"] < before_hp and room.units["2-1"]["tp"] == 0
+    print("Glacial Moon mirrors a radius-two ice patch and clears the target's host-reported buffs.")
+
     for hero, skill in (("p004", "FIRE_MAGIC"), ("p018", "FIRE_MAGIC_P018")):
         setup["teams"][1][0]["unit"] = hero
         room = Match(rules, setup, 60, original=True, native=True, host_actions=True, ice_test=True,
