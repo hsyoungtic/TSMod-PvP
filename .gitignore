@@ -85,6 +85,7 @@
 !/tools/anim_check.py
 !/tools/unit_actor.py
 !/tools/role_diff.py
+!/tools/dbg_probe.py
 !/tools/make_release.py
 !/tools/npc_audit.py
 !/tools/make_trap_bomb.py

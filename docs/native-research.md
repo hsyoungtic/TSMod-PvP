@@ -151,3 +151,22 @@ Booby Trap 和 Springboard 通过 `SET_TRAP` 分别使用 `BATTLE_TRAP_DAMAGE` �
 | 房间读 `CheckNextActiveUnit` 返回就立即拿下一人 | 实验读到空，游戏稍后进入下一活动回调。保留回调采样与终局例外。 |
 
 原始 crash XML 可在 `build/pvp_lab/<模式>/profile/Steam_PvPLab*/Crashes/` 找到。该目录可能被清理，以上已保留去除绝对基址的关键堆栈。不要发布带设备、用户、存档或绝对路径的原转储。
+
+## 动态调试流程
+
+静态分析和 Lua 类型/结构已经能覆盖大多数入口，剩余技能（陷阱、梯子、炮塔、诱饵、天气、回溯）需要现场确认调用顺序和参数。下面是 2026-12-01 建立的可复现流程，只对上述 EXE 哈希生效。
+
+- 手动 GUI：x64dbg 快照 `2026.05.27`（提交 `9c8ca1c`）解压在 `D:\Tools\x64dbg\release\x64\x64dbg.exe`，用于浏览反汇编、手动下断和观察调用栈。它不在仓库内，换机需重新下载。
+- 自动：`py tools/dbg_probe.py`。它用 Windows 调试 API 直接启动或附加隔离副本，按 `模块 RVA + 基址` 下 INT3，命中时记录 RIP/RCX/RDX/R8/R9/RSP 和指针指向的前 0x40 字节，退出时恢复原始字节。示例：
+
+```powershell
+py tools\dbg_probe.py --exe <隔离副本>\TRIANGLE_STRATEGY-Win64-Shipping.exe --cwd <同目录> `
+  --bp entry=39D3D90 --probe gimmick=EE4400 --seconds 30 --log build\dbg.log
+py tools\dbg_probe.py --exe <同上> --pid <运行中的 PID> --bp gimmick=EE4400 --seconds 60
+py tools\dbg_probe.py --exe <同上> --bp-api kernel32!IsDebuggerPresent --seconds 20
+```
+
+- 已验证：入口断点在真实游戏内命中并正确恢复；附加运行中的隔离副本后持续运行至战斗场景，`kernel32!GetTickCount64` 连续命中 3 次并正常脱钩；`OutputDebugStringW` 能取到 Steam 和 UE 的场景切换信息。证据为本次会话日志，等级“单端实机流程”。
+- 关键坑：隔离副本必须带 `SteamAppId=1850510`、`SteamGameId=1850510` 启动（`mods/tavern_pvp/lab/lab.py` 默认设置）。缺省时 Steamworks 会把**正版**游戏拉起来，隔离进程以 exit 1 退出，看起来像崩溃或被杀软拦截。命令行还需沿用 lab 的 `-UserDir`、`-SaveToUserDir`、`-savedirsuffix`，避免写入正式存档。
+- x64dbg 的 `headless.exe` 会按模块基址+偏移下断并让游戏正常进入战斗，但它的 `log`、`logfile`、`SetBreakpointLogFile` 不写文件也不进 stdout，无法自动采集；需要文本日志时用 `tools/dbg_probe.py`，需要交互界面时用 GUI。
+- 定位新入口的顺序：先在 `decompiled/.../BattleBase.lua` 找 Lua 名称，再用 `docs/research/combat_disasm.py` 找注册字符串的 RIP 引用，得到 RVA 后用 `dbg_probe.py` 在战斗中命中并读参数。命中结果和 RVA 必须附 EXE 哈希、命令行和证据等级再写入技能证据。
