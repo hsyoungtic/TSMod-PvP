@@ -1,5 +1,7 @@
-﻿# 双窗口联机时持续向非前台游戏窗口补发焦点消息，避免引擎暂停失焦窗口。
+﻿# 双窗口联机时向非前台游戏窗口补发激活消息，避免引擎暂停失焦窗口。
 # 由 start_pvp.ps1 启动和关闭，无需手动运行。
+# 只发 WM_ACTIVATEAPP 和 WM_ACTIVATE：WM_SETFOCUS 会重置 Slate 的控件焦点，
+# 导致切窗后移动预览和技能菜单消失。补发频率需要足够高，否则失焦窗口仍会暂停。
 param(
     [Parameter(Mandatory)][string]$HostExe,
     [Parameter(Mandatory)][string]$GuestExe
@@ -13,16 +15,16 @@ using System.Threading;
 
 public class FocusKeeper {
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-  [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint p);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
 
   public static void Run(string hostExe, string guestExe) {
-    timeBeginPeriod(1);
     IntPtr[] handles = new IntPtr[2];
     int tick = 0;
     while (true) {
       if (tick-- <= 0) {
-        tick = 250;
+        tick = 500;  // 每约 1 秒重新解析一次窗口，进程退出后不会一直拿旧句柄。
         var found = new System.Collections.Generic.List<IntPtr>();
         foreach (var p in Process.GetProcessesByName("TRIANGLE_STRATEGY-Win64-Shipping")) {
           using (p) {
@@ -43,11 +45,12 @@ public class FocusKeeper {
         handles = found.ToArray();
       }
       IntPtr fg = GetForegroundWindow();
+      // 前台窗口可能是游戏窗口的子窗口，取根窗口再比较。
+      IntPtr root = GetAncestor(fg, 2);
       foreach (IntPtr h in handles) {
-        if (h != fg) {
-          PostMessage(h, 0x001C, (IntPtr)1, IntPtr.Zero);   // WM_ACTIVATEAPP
-          PostMessage(h, 0x0006, (IntPtr)1, IntPtr.Zero);   // WM_ACTIVATE
-          PostMessage(h, 0x0007, IntPtr.Zero, IntPtr.Zero); // WM_SETFOCUS
+        if (h != fg && h != root && !IsIconic(h)) {
+          PostMessage(h, 0x001C, (IntPtr)1, IntPtr.Zero);  // WM_ACTIVATEAPP (active)
+          PostMessage(h, 0x0006, (IntPtr)1, IntPtr.Zero);  // WM_ACTIVATE (WA_ACTIVE)
         }
       }
       Thread.Sleep(2);
