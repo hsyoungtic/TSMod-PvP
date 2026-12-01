@@ -9,18 +9,35 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Pak = 'build/title_pvp_ready_handoff/TitlePvP_P.pak',
+    [string]$Pak,
     [switch]$NoBridge
 )
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
+if (-not $Pak) {
+    $handoff = 'build/title_pvp_ready_handoff/TitlePvP_P.pak'
+    if (Test-Path -LiteralPath $handoff) {
+        $Pak = $handoff
+    } else {
+        $latest = Get-ChildItem -Path build -Directory -Filter 'title_pvp_*' |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'TitlePvP_P.pak') } |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+        if (-not $latest) {
+            throw '未找到包含 TitlePvP_P.pak 的构建目录，请先构建或用 -Pak 指定'
+        }
+        $Pak = Join-Path $latest.FullName 'TitlePvP_P.pak'
+    }
+}
+
 if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
     throw '未找到 py 启动器，需要 Python 3.11+'
 }
 
 $pakPath = (Resolve-Path -LiteralPath $Pak).Path
+Write-Host "使用构建：$pakPath" -ForegroundColor DarkGray
 $buildDir = Split-Path $pakPath -Parent
 $hostRoot = Join-Path $PSScriptRoot 'build/pvp_lab/title-pvp/runtime'
 $guestRoot = Join-Path $PSScriptRoot 'build/pvp_lab/title-pvp-peer/runtime'

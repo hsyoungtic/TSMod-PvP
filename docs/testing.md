@@ -40,8 +40,8 @@ py tools/verify_stage.py build/title_pvp_stage_check
 
 | 目录 | 可复现结论 |
 | --- | --- |
-| `build/title_pvp_pending_observe` | 最新已部署隔离包。SHA-256 `7f3d760a91e04f18ec7461edfdec6f82c57e05810b3fcabbb9f3f5b7d0613456`。等待功能已自动，双窗口启动过，尚未实测该功能。 |
-| `build/title_pvp_handoff_audit` | 本次由实际源重新打包且通过检查，PAK SHA-256 `9550555d2d8902d133992abff3cf42eb4d32837c0e860f908c9c4154718a16cc`。未部署和未启动。 |
+| `build/title_pvp_pending_observe` | 最新已部署隔离包。等待功能已自动，双窗口启动过，尚未实测该功能。 |
+| `build/title_pvp_handoff_audit` | 本次由实际源重新打包且通过检查。未部署和未启动。 |
 | `build/title_pvp_fixed_map_v2` / `title_pvp_fixed_map` | 新版客机空格中转自动验证 / 旧版主机交换实机。 |
 | `build/title_pvp_optional_online` | Teleport 隔离双端实机通过，后续可移动和攻击。 |
 | `build/title_pvp_interrupt_rotation_probe` | 离线原生回调与陷阱预览诊断包。 |
@@ -51,7 +51,7 @@ py tools/verify_stage.py build/title_pvp_stage_check
 
 ## 双端本地回环
 
-使用 `pwsh -File .\start_pvp.ps1` 启动隔离主客机和本地文件桥。默认使用 `build/title_pvp_ready_handoff/TitlePvP_P.pak` 及同目录的 `demo-teleport.json`。可用 `-Pak` 指定其他构建，或用 `-NoBridge` 仅启动两个游戏窗口。文件桥运行在当前终端。按 Ctrl+C 结束文件桥及其焦点辅助进程。
+使用 `pwsh -File .\start_pvp.ps1` 启动隔离主客机和本地文件桥。不指定 `-Pak` 时优先使用 `build/title_pvp_ready_handoff/TitlePvP_P.pak`，该目录不存在则自动选取 `build/title_pvp_*` 中最新的含 `TitlePvP_P.pak` 构建，并读取同目录的 `demo-teleport.json`。可用 `-Pak` 指定其他构建，或用 `-NoBridge` 仅启动两个游戏窗口。文件桥运行在当前终端。按 Ctrl+C 结束文件桥及其焦点辅助进程。
 
 Ready 回归在主客两席模拟库存或状态尚未读回、首次提交失败以及提交后收到滞后的大厅快照。主机交接回归验证满血单位的 HP 上限修正，以及受伤单位和越界读值的拒绝。启动脚本和失焦行为本批完成静态检查，待双端游戏复核。
 
@@ -81,6 +81,8 @@ py "$pack/steam_pvp.py" join <Steam64-lobby-id> --game-dir $guestRuntime
 
 ### 隔离技能实测
 
+每批的 PAK/部署哈希、日志路径、fixture 与归档见 [技能证据](skill-evidence.json) 的 runs；本节只记录操作步骤与结论。
+
 #### 禁移状态
 
 `build/title_pvp_immovable_batch` 使用 [大厅阵容](test-fixtures/demo-status.json)。隔离主机启用 `--optional-host --status-duration`，客机启用 `--peer --status-duration --status-write`。文件桥启用 `--native-attack --host-actions --optional-targets --status-bridge --lab-timers`。使用同一构建和新版隔离状态写补丁。
@@ -103,7 +105,7 @@ py "$pack/steam_pvp.py" join <Steam64-lobby-id> --game-dir $guestRuntime
 
 `build/title_pvp_status_compound` 的 Frosty Fetters 复用 Ice Arrow 单格结冰回报。房间覆盖一次伤害、一次扣费及精确沉默；沉默时允许普攻、移动和待机。状态桥可与隔离地形桥同时部署，已验证补丁组合。
 
-Speech 通过状态与属性桥合用，主客均加 `--buff-read`，文件桥启用 `--effects-test --status-bridge --buff-read`。房间确认独立睡眠与沉默结果和原版速度下降行同一结算，缺少属性回报则保留当前租约。测试用六单位、每单位十个状态与完整属性列验证文件桥上限 1024 字符。两端 EXE 补丁组合已通过静态检查。大厅实测中，客机莱昂纳尔两次各扣 3 TP。第一次两名目标同时沉默并降速，第二次两名目标同时睡眠并降速，双端交接至 rev 60。阵容见 [demo-status-compound.json](test-fixtures/demo-status-compound.json)，双端日志在 `build/title_pvp_status_triggers/run-hall-20261201-092237`。
+Speech 通过状态与属性桥合用，主客均加 `--buff-read`，文件桥启用 `--effects-test --status-bridge --buff-read`。房间确认独立睡眠与沉默结果和原版速度下降行同一结算，缺少属性回报则保留当前租约。测试用六单位、每单位十个状态与完整属性列验证文件桥上限 1024 字符。两端 EXE 补丁组合已通过静态检查。大厅实测中，客机莱昂纳尔两次各扣 3 TP。第一次两名目标同时沉默并降速，第二次两名目标同时睡眠并降速，双端交接至 rev 60。阵容见 [demo-status-compound.json](test-fixtures/demo-status-compound.json)。
 
 Flame Shield 复用同一组合桥，扣 1 TP，状态 `COUNTER_FIRE` 与耐火属性各 2 回合。Delayed Damage 复用普通状态桥，扣 1 TP，记录 `DELAY_DAMAGE_1T`。房间模拟主机回合开始引爆、邻格受伤及状态清除。
 
@@ -111,11 +113,11 @@ Sights Set 自施 2 TP，状态 `AMBUSH_BY_BOW` 1 回合。施术者通过主机
 
 #### Dragon Shield 与客机攻击确认
 
-大厅实测中，主机本尼迪克扣 4 TP，本尼迪克和剑兵各获得 1 次护盾。剑兵被影缝之箭命中后，护盾归零，HP 保持 522。随后黑暗之箭命中，HP 522→359。未受击的本尼迪克跨轮仍保留 1 次。双端日志在 `build/title_pvp_status_count_thunder/run-hall-20261201-092945`。
+大厅实测中，主机本尼迪克扣 4 TP，本尼迪克和剑兵各获得 1 次护盾。剑兵被影缝之箭命中后，护盾归零，HP 保持 522。随后黑暗之箭命中，HP 522→359。未受击的本尼迪克跨轮仍保留 1 次。
 
 同一轮中，房间收到客机普攻和 Mighty Strike，主机六次在原版选格阶段退回。日志中 `DecideAITarget()` 返回 0，确认消息却为 `nil`，其中四次还读到上一次保留格 `10:10`，指令目标格为 `10:11`。修正版按原版顺序先执行 `OnStartUnitAction()`，再装载指令、移动光标并等待 0.4 秒。结算前仍核对确认消息、目标格和原版攻击参数。
 
-`build/title_pvp_remote_attack_start/run-hall-20261201-093718` 的双端日志记录修艾特普攻令本尼迪克 HP 500→409，剑兵 Mighty Strike 扣 2 TP 并使目标 HP 522→366，双方随后交接至 rev 24。Lua 专项回归覆盖动作启动顺序及错误攻击参数的退回。
+双端日志记录修艾特普攻令本尼迪克 HP 500→409，剑兵 Mighty Strike 扣 2 TP 并使目标 HP 522→366，双方随后交接至 rev 24。Lua 专项回归覆盖动作启动顺序及错误攻击参数的退回。
 
 #### 冰盾、复活与怒天
 
@@ -127,33 +129,33 @@ Sights Set 自施 2 TP，状态 `AMBUSH_BY_BOW` 1 回合。施术者通过主机
 
 `build/title_pvp_status_row_readback` 使用 [大厅阵容](test-fixtures/demo-status.json)。隔离主机启用 `--optional-host --status-duration`，客机启用 `--peer --status-duration --status-write`。文件桥启用 `--native-attack --host-actions --optional-targets --status-bridge --lab-timers`。两端点 Ready 后，主机安娜对客机剑兵使用「投毒」，客机修艾特对主机剑兵使用「黑暗之箭」。让受术单位待机至状态到期，并继续交接。核对两端 `native status slot` 中的 `row=POISON`、`row=BLIND`、精确时长与旧时长一致，以及到期时读回 0。观察交接后的选格高亮。
 
-现有房间协议按原版时长同步，精确状态行记入诊断日志。二进制补丁、房间结算及 Lua 桩通过。大厅实测中，主机安娜扣 1 TP，客机剑兵 HP 522→466，回合开始扣至 436，两端精确读回 `POISON` 3→2 并继续交接。客机「黑暗之箭」三次均未完成主机原版目标确认。随后安娜原地待机回复至 490 HP，房间因旧上限 480 拒绝 rev 42 的回合交接。该轮缺少状态归零记录。归档目录为 `build/title_pvp_status_row_readback/run-hall-20261201-073533`，PAK SHA-256 为 `3913e00a00df78f67da3ac18bb370e58120a0426ee7dab3861cb209308ae6c77`。
+现有房间协议按原版时长同步，精确状态行记入诊断日志。二进制补丁、房间结算及 Lua 桩通过。大厅实测中，主机安娜扣 1 TP，客机剑兵 HP 522→466，回合开始扣至 436，两端精确读回 `POISON` 3→2 并继续交接。客机「黑暗之箭」三次均未完成主机原版目标确认。随后安娜原地待机回复至 490 HP，房间因旧上限 480 拒绝 rev 42 的回合交接。该轮缺少状态归零记录。
 
-`build/title_pvp_status_handoff` 沿用该阵容与隔离参数。原版武器永久修正行将安娜的房间最大 HP 更新至 490，原地待机后正常交接。客机「黑暗之箭」复用属性增减益的原版动作启动顺序，主机确认目标 `10:15` 并扣 1 TP，客机读回 `BLIND` 2→1→0。主机「投毒」扣 1 TP，客机剑兵 HP 522→444→414→384→354，双端精确读回 `POISON` 3→2→1→0。rev 56 交接给客机修艾特。归档为 `build/title_pvp_status_handoff/run-hall-20261201-074300`。梅迪娜变体及来源同步仍待后续批次。
+`build/title_pvp_status_handoff` 沿用该阵容与隔离参数。原版武器永久修正行将安娜的房间最大 HP 更新至 490，原地待机后正常交接。客机「黑暗之箭」复用属性增减益的原版动作启动顺序，主机确认目标 `10:15` 并扣 1 TP，客机读回 `BLIND` 2→1→0。主机「投毒」扣 1 TP，客机剑兵 HP 522→444→414→384→354，双端精确读回 `POISON` 3→2→1→0。rev 56 交接给客机修艾特。梅迪娜变体及来源同步仍待后续批次。
 
-`build/title_pvp_status_source` 使用同一阵容。主机安娜投毒命中客机修艾特，双端读到 `POISON source=1-1`。客机修艾特用黑暗之箭命中主机剑兵，双端读到 `BLIND source=2-1`。双方继续交接到 rev 29。该轮只验证普通施术者的原版读取。日志见 `build/title_pvp_status_source/run-hall-20261201-075505`。
+`build/title_pvp_status_source` 使用同一阵容。主机安娜投毒命中客机修艾特，双端读到 `POISON source=1-1`。客机修艾特用黑暗之箭命中主机剑兵，双端读到 `BLIND source=2-1`。双方继续交接到 rev 29。该轮只验证普通施术者的原版读取。
 
 #### 精确状态槽同步
 
-`build/title_pvp_status_exact_hall` 使用同一大厅阵容和双端启动参数，回环目录为 `run-hall-20261201-080725`。PAK SHA-256 为 `2911c3c50b32204cec822a074c2386250a6f85230fcdc064d00e5c93500fe6f1`。房间回归覆盖等时长变体、失效来源、空技能名、错误记录和满阵容长度。Lua 桩覆盖槽回报未对齐时禁止恢复客机输入。两端点 Ready。客机修艾特可从 `9:7` 移到 `10:11`，再对 `10:15` 的主机剑兵使用黑暗之箭。主机安娜可先移到 `9:12`，待修艾特就位后使用投毒。让受术单位待机至状态消失，再核对下一单位接管和预测格。日志应显示原版状态行、施术者、余量和 `attack=0`。该轮主机安娜从 `9:10` 投毒，客机修艾特从 `10:11` 发起黑暗之箭，两招均扣 1 TP。两端都读到各状态 3→2→1→0，命中时施术者分别为 `1-1` 和 `2-1`，技能名均为 0。客机明确读回两个状态归零，双端 rev 68 同步切到客机剑兵。原始日志与快照已归档。梅迪娜毒变体、同槽复施和施术者阵亡待专门实测。
+`build/title_pvp_status_exact_hall` 使用同一大厅阵容和双端启动参数。房间回归覆盖等时长变体、失效来源、空技能名、错误记录和满阵容长度。Lua 桩覆盖槽回报未对齐时禁止恢复客机输入。两端点 Ready。客机修艾特可从 `9:7` 移到 `10:11`，再对 `10:15` 的主机剑兵使用黑暗之箭。主机安娜可先移到 `9:12`，待修艾特就位后使用投毒。让受术单位待机至状态消失，再核对下一单位接管和预测格。日志应显示原版状态行、施术者、余量和 `attack=0`。该轮主机安娜从 `9:10` 投毒，客机修艾特从 `10:11` 发起黑暗之箭，两招均扣 1 TP。两端都读到各状态 3→2→1→0，命中时施术者分别为 `1-1` 和 `2-1`，技能名均为 0。客机明确读回两个状态归零，双端 rev 68 同步切到客机剑兵。梅迪娜毒变体、同槽复施和施术者阵亡待专门实测。
 
 #### 愈合与周期回血
 
-`build/title_pvp_status_regeneration` 使用 [大厅阵容](test-fixtures/demo-regeneration.json) 和上述异常状态桥启动参数。PAK SHA-256 为 `9e140ad6862baefc32f645b1dc2126fc8c606bd13bdbcd852ccf86e74ad2f672`。客机科迪莉娅对 `10:8` 的客机剑兵使用「愈合」，主机于 rev 29 确认，扣 1 TP，剑兵维持 492 HP。两端读回活化 3 回合，状态行为 `REGENE`，施术者 `2-1`，技能 FName 为空。剑兵回合开始，两端 HP 升到 522，两端读回 2 回合并在 rev 36 交接给主机安娜。日志位于 `build/title_pvp_status_regeneration/run-hall-20261201-082331`。房间回归覆盖周期 HP 采集，Lua 桩覆盖客机读回门控及到期清除。
+`build/title_pvp_status_regeneration` 使用 [大厅阵容](test-fixtures/demo-regeneration.json) 和上述异常状态桥启动参数。客机科迪莉娅对 `10:8` 的客机剑兵使用「愈合」，主机于 rev 29 确认，扣 1 TP，剑兵维持 492 HP。两端读回活化 3 回合，状态行为 `REGENE`，施术者 `2-1`，技能 FName 为空。剑兵回合开始，两端 HP 升到 522，两端读回 2 回合并在 rev 36 交接给主机安娜。房间回归覆盖周期 HP 采集，Lua 桩覆盖客机读回门控及到期清除。
 
 #### 道具消耗目录与回报容量
 
-`build/title_pvp_item_cost_gate` 通过 `verify_host_actions`、`verify_fixed_map_battle` 和 `verify_optional_online`。回归核对梅迪娜三条道具技能在两席位的原版和模拟目录中均受库存限制。文件读取接受大于 512 字符的主机结算和交接回报，仍拒绝超长或带尾随内容的报文。构建包 SHA-256 为 `fa94c9db1518a87ba4a0bff2442fb4e45e140f8b0ca84f5af7ca0dc65ffeae36`。
+`build/title_pvp_item_cost_gate` 通过 `verify_host_actions`、`verify_fixed_map_battle` 和 `verify_optional_online`。回归核对梅迪娜三条道具技能在两席位的原版和模拟目录中均受库存限制。文件读取接受大于 512 字符的主机结算和交接回报，仍拒绝超长或带尾随内容的报文。
 
 库存副本专项包使用 `build.py --inventory-probe` 构建。隔离主机、客机和本地文件桥均加 `--inventory-probe`。进入大厅后，探针对两阵营的回复药库存分别写入 1 和 10，重复写入 TEAM_A 的目标值，独立读回两个数字，再恢复并读回原值。如果某一阵营的初始数量已等于目标值，探针改写下一档。成功后在两端选 Ready，待机一次并确认交接。双端日志均应有 `Steam PvP inventory probe ... passed=true`。三招道具技能继续受库存门控。
 
-`build/title_pvp_inventory_readback` 双端日志均记录 `baseline=0/0 writes=1/10 repeat=1 read=1/10 reset=0/0 restored=0/0 passed=true`，并在 rev 27 聚焦主机安娜。PAK SHA-256 为 `77d403fc257742424dc6016bdd2be8a9a1fadb7f6b67516b011a83f6d262cea7`，归档在 `build/title_pvp_inventory_readback/run-hall-20261201-083752`。该批只验证了库存副本读写和后续交接。
+`build/title_pvp_inventory_readback` 双端日志均记录 `baseline=0/0 writes=1/10 repeat=1 read=1/10 reset=0/0 restored=0/0 passed=true`，并在 rev 27 聚焦主机安娜。该批只验证了库存副本读写和后续交接。
 
 库存消费的房间回归使用主机提供的道具 ID、消耗前数量和消耗后数量。两席位的天使之药均接受精确的 10→0，同时同步回血。缺失回报、错道具、错数量、客机自行报告、重复回报和库存不足都被拒绝。原版消费及客机写后读回通过隔离双端补证。
 
-`build/title_pvp_inventory_consume_safe` 使用常规构建和 [大厅阵容](test-fixtures/demo-inventory.json)。主机加 `--optional-host --inventory-probe`，客机加 `--peer --inventory-probe`，文件桥加 `--native-attack --host-actions --optional-targets --inventory-bridge --lab-timers`。让主机安娜或剑兵普攻击伤客机单位，轮到客机梅迪娜且至少有 4 TP 时施放「天使之药」，然后继续交接。主机应回报一次 `@I:ITEM_BATTLE_HEAL_HP_REGULAR:10:0`，客机应记录对应逻辑席位在本地 TEAM_A 上读回 0 并同步回血。日志目录为 `build/title_pvp_inventory_consume_safe/run-hall-20261201-085050`，PAK SHA-256 为 `e5cfb2efd1a168185e510c4f5048b183bad8ae8b1e74f8b2c3999e8e6fdb9ae1`。该版仅使用库存桥。
+`build/title_pvp_inventory_consume_safe` 使用常规构建和 [大厅阵容](test-fixtures/demo-inventory.json)。主机加 `--optional-host --inventory-probe`，客机加 `--peer --inventory-probe`，文件桥加 `--native-attack --host-actions --optional-targets --inventory-bridge --lab-timers`。让主机安娜或剑兵普攻击伤客机单位，轮到客机梅迪娜且至少有 4 TP 时施放「天使之药」，然后继续交接。主机应回报一次 `@I:ITEM_BATTLE_HEAL_HP_REGULAR:10:0`，客机应记录对应逻辑席位在本地 TEAM_A 上读回 0 并同步回血。该版仅使用库存桥。
 
-`build/title_pvp_inventory_menu_fix` 沿用上面的阵容与启动参数。用户确认客机可施放「天使之药」。客机指令菜单在 rev 25 读到 10 瓶，主机在 rev 26 确认目标 `9:9`，原版序列 168 扣 TP 5→1，只回报一次 `@I:ITEM_BATTLE_HEAL_HP_REGULAR:10:0`。主机在 TEAM_B、客机在 TEAM_A 读回 0 瓶。客机剑兵 HP 338→488，双端在 rev 33 聚焦客机剑兵。原版 EXE 字节校验、Windows x64 桩、Lua 桩和房间回归也已通过。归档及 PAK 哈希见 [实测批次记录](skill-evidence.json)。
+`build/title_pvp_inventory_menu_fix` 沿用上面的阵容与启动参数。用户确认客机可施放「天使之药」。客机指令菜单在 rev 25 读到 10 瓶，主机在 rev 26 确认目标 `9:9`，原版序列 168 扣 TP 5→1，只回报一次 `@I:ITEM_BATTLE_HEAL_HP_REGULAR:10:0`。主机在 TEAM_B、客机在 TEAM_A 读回 0 瓶。客机剑兵 HP 338→488，双端在 rev 33 聚焦客机剑兵。原版 EXE 字节校验、Windows x64 桩、Lua 桩和房间回归也已通过。
 
 库存组合版 `build/title_pvp_inventory_composed` 仍用同一库存桥。速效药复用原版行动顺序，下毒额外启用精确状态桥。下毒的隔离主机加 `--optional-host --inventory-probe --status-duration`，客机加 `--peer --inventory-probe --status-duration --status-write`，文件桥用 `--native-attack --host-actions --optional-targets --inventory-bridge --status-bridge`。
 
@@ -163,17 +165,17 @@ Sights Set 自施 2 TP，状态 `AMBUSH_BY_BOW` 1 回合。施术者通过主机
 
 `build/title_pvp_standby_facing` 在跳过指令后只清理一次格子显示，朝向提交时立即锁定并隐藏光标。主机在移动后打开技能指令，用空格跳过，立即按方向键并确认。检查初次选向响应、攻击高亮是否清除及交接。日志 `facing ready` 记录危险区域刷新及朝向模式就绪的时间，便于定位余下等待。
 
-大厅复测中，用户反馈这次操作顺畅。主机 rev 9、15 的朝向模式初始化各记录约 2 毫秒，日志覆盖站定待机和后续交接。双方在 rev 18 切到客机修艾特。Lua 桩另外验证指令菜单跳过后只调用一次格子清理，且确认朝向时光标已锁定并隐藏。日志归档为 `build/title_pvp_standby_facing/run-hall-20261201-075004`，PAK SHA-256 为 `d0e9c7e92dc9e5b8d9d80776a2b4db663146c796123368ce12918db743ccad4b`。
+大厅复测中，用户反馈这次操作顺畅。主机 rev 9、15 的朝向模式初始化各记录约 2 毫秒，日志覆盖站定待机和后续交接。双方在 rev 18 切到客机修艾特。Lua 桩另外验证指令菜单跳过后只调用一次格子清理，且确认朝向时光标已锁定并隐藏。
 
 #### 移动范围和后续场景
 
 移动标志诊断使用 `build/title_pvp_native_move_read` 和 [大厅阵容](test-fixtures/demo-buff-readback.json)。主机加 `--optional-host --move-read`，客机加 `--peer`，文件桥加 `--native-attack --host-actions --lab-timers`。主机在移动选择阶段将光标分别停在高亮内外的空格，核对 `native MOVABLE` 的 true 和 false，随后确认高亮内的落点并待机，检查客机落点和交接。诊断只观测现有原版标志，移动授权仍沿用当前房间规则。
 
-大厅双端日志确认范围外 `7:10=false`，范围内 `8:12=true`。原版确认移动后，`8:12` 的标志已清除。主机 rev 4 和客机 rev 10 均读回本尼迪克从 `9:15` 到 `8:12`，随后轮到客机吉拉。日志和状态快照在 `build/title_pvp_native_move_read/run-hall-20261201-055124`，PAK SHA-256 为 `87624d260550d1bdc08f9403a637a8ef3523a96cc74afe3d9b06982ec649c975`。
+大厅双端日志确认范围外 `7:10=false`，范围内 `8:12=true`。原版确认移动后，`8:12` 的标志已清除。主机 rev 4 和客机 rev 10 均读回本尼迪克从 `9:15` 到 `8:12`，随后轮到客机吉拉。
 
-后续整组可达格诊断在本尼迪克、主机剑兵和客机吉拉的选格阶段分别读到 35、34、28 个空格，与房间集合完全一致。吉拉移到 `8:10`，双端均读回落点。客机待机换到剑兵时，转储显示原版鼠标回调 `10AC3C5` 读取空活动单位的 `+0x68`。崩溃档案在 `build/title_pvp_native_move_range/run-hall-20261201-055541`。修正版 `build/title_pvp_move_range_cursor_guard` 的双端均启用 `--move-read`，回环参数同上。复测重点是吉拉移动并待机后，客机剑兵能否继续选格，以及换人时是否出现残留高亮。
+后续整组可达格诊断在本尼迪克、主机剑兵和客机吉拉的选格阶段分别读到 35、34、28 个空格，与房间集合完全一致。吉拉移到 `8:10`，双端均读回落点。客机待机换到剑兵时，转储显示原版鼠标回调 `10AC3C5` 读取空活动单位的 `+0x68`。修正版 `build/title_pvp_move_range_cursor_guard` 的双端均启用 `--move-read`，回环参数同上。复测重点是吉拉移动并待机后，客机剑兵能否继续选格，以及换人时是否出现残留高亮。
 
-修正版实测中，吉拉移动到 `9:9` 后交接给客机剑兵。剑兵移到 `10:11`，撤回 `10:7` 后再移到 `10:11` 并待机，随后切回主机本尼迪克。崩溃目录未出现新转储。主机 rev 20 同一回合的后续取样出现原版 0 格、房间 44 格，说明需要先确认原版高亮仍在有效阶段，再把全表用于移动授权。目视高亮待用户反馈。日志与快照在 `build/title_pvp_move_range_cursor_guard/run-hall-20261201-055916`。
+修正版实测中，吉拉移动到 `9:9` 后交接给客机剑兵。剑兵移到 `10:11`，撤回 `10:7` 后再移到 `10:11` 并待机，随后切回主机本尼迪克。崩溃目录未出现新转储。主机 rev 20 同一回合的后续取样出现原版 0 格、房间 44 格，说明需要先确认原版高亮仍在有效阶段，再把全表用于移动授权。目视高亮待用户反馈。
 
 新增或改动原版基础接口时，先用最小阵容安排隔离双端验证。复用已验证基础接口的技能先跑专项自动回归，再按机制、地图及兼容的启动参数合批。每一招分别记录发起席位、原版目标和代价、主机回报、客机引擎读回及后续交接。按相关选择阶段检查移动和攻击预测，覆盖取消、空格跳过及换人。涉及互斥桥接参数的场景分开运行。
 
@@ -209,12 +211,12 @@ Moment of Truth 和 Deadly Blaze 可用 [混合增减益大厅阵容](test-fixtu
 
 ## 已接入技能的有限状态验证
 
-常规构建 `build/title_pvp_skill_contract_current` 的 141 条开放记录均通过双席位有限状态验证。测试枚举指定事件在每个可达协议状态中的转移，并与生产房间逐步对照。
+以下为一次历史基线回归的冻结记录，具体条数已过时；当前统计以 [机制矩阵](coverage.md) 的自动块和 [技能证据](skill-evidence.json) 为准。方法为枚举指定事件在每个可达协议状态中的转移，并与生产房间逐步对照。
 
 - 72 条覆盖选择、主机撤回或中止、结算、双端快照和交接，共 17,136 次转移检查。生成的 Lua 目录和原版命令分派还通过四种 Lua 桩场景，分别检查目标确认、原版拒绝、参数不符和保留格不符。
 - 其余 69 条覆盖各技能启用所需的房间配置、提交权限、过期请求、不完整回报、撤回和中止，共 3,312 次转移检查。合法效果结算沿用逐技能记录中列出的专项自动回归或实机证据。
 
-有限模型从本回合剩余一次行动的状态出发，使用固定时钟。原版命中、伤害、治疗、TP 变化及位移由测试场景给出。验证范围是联网指令和状态传递，本轮未启动游戏。新增 71 条自动证据后，覆盖表为 116 条自动回归、25 条实机证据和 61 条关闭。逐招结果及构建哈希见 [技能证据记录](skill-evidence.json)。
+有限模型从本回合剩余一次行动的状态出发，使用固定时钟。原版命中、伤害、治疗、TP 变化及位移由测试场景给出。验证范围是联网指令和状态传递，本轮未启动游戏。逐招结果及构建哈希见 [技能证据记录](skill-evidence.json)。
 
 ```powershell
 $audit = 'build/title_pvp_skill_contract_recheck'
@@ -261,7 +263,7 @@ py tools/verify_stage.py $audit
 
 ## 共享原版回报回归
 
-`build/title_pvp_shared_native_receipts` 打包并核验 11 项资源，暂存目录检查通过。生成的 `deployment.json` 与 `title_pvp_effect_contracts` 字节一致，SHA-256 为 `50ea32b7a96c1e324e58813892243d4cb7fae49eeeff75c995080f1a71f3dc6c`。
+`build/title_pvp_shared_native_receipts` 打包并核验 11 项资源，暂存目录检查通过。生成的 `deployment.json` 与 `title_pvp_effect_contracts` 字节一致。
 
 | 检查范围 | 验证结果 |
 | --- | --- |
@@ -273,7 +275,7 @@ py tools/verify_stage.py $audit
 
 ## 保留的实机观察
 
-- **`title_pvp_buff_mirror` 大厅回环。** 本尼迪克对 `10:15` 的主机剑兵施放 Bulwark，扣 TP `3 → 2`，主机回报强化双防各 3 回合。客机逐项读回强化物防 `DEF_UP_III_S` 和强化魔防 `MDF_UP_III_S`，rev 8、11、23、35 依次为 3、2、1、0。双方基础双防均为 0，rev 35 均切至客机克伦蒂。完整日志为 `build/title_pvp_buff_mirror/run-hall-20261201-043817` 下的 `host-final.log` 和 `guest-final.log`。PAK SHA-256 为 `90ec59bffbed058c66e784054d915913ebee56b25c34bceb49115004bea438e4`。
+- **`title_pvp_buff_mirror` 大厅回环。** 本尼迪克对 `10:15` 的主机剑兵施放 Bulwark，扣 TP `3 → 2`，主机回报强化双防各 3 回合。客机逐项读回强化物防 `DEF_UP_III_S` 和强化魔防 `MDF_UP_III_S`，rev 8、11、23、35 依次为 3、2、1、0。双方基础双防均为 0，rev 35 均切至客机克伦蒂。
 
 - **`title_pvp_stat_buffs_v2` 大厅回环。** 主机本尼迪克对 `10:15` 剑兵结算 Raging Beast，TP `5 → 3`，强化力量和魔攻各 3 回合。客机 rev 26 的逐项读回均为 2。客机吉拉先后确认 Haste 落点 `10:7`、`10:8`，主机光标到格后，确认消息均为 nil，保留格依次为 `0:0`、`10:15`。现有证据范围截至两端退出时的 rev 28。PAK 与双端日志见 [实测批次记录](skill-evidence.json)。
 
@@ -281,13 +283,13 @@ py tools/verify_stage.py $audit
 
 - **`title_pvp_haste_action_start` 大厅回环。** 客机吉拉先在 `8:7` 自施 Haste，随后两次对 `10:7` 的客机剑兵施放。主机三次均收到原版目标确认并各扣 1 TP，客机读回 4 回合，包括剑兵的刷新。rev 71 吉拉的速度增益归零，两端交接到主机本尼迪克，剑兵仍剩 2 回合。用户在首个增益到期后结束测试。双端日志见 [实测批次记录](skill-evidence.json)。
 
-- **`title_pvp_delay_outcome` 大厅回环。** 客机延斯从 `11:11` 投网目标剑兵 `11:15`，主机原版结果表记录 `hit=true miss=false`，TP `3 → 2`，所有单位 HP 保持原值。用户观察剑兵从主机行动条第 2 位降到第 4 位，下一单位由主机交接给克伦蒂。日志在 `build/title_pvp_delay_outcome/run-hall-20261201-032009` 的两份 `*-net-confirmed.log`。
+- **`title_pvp_delay_outcome` 大厅回环。** 客机延斯从 `11:11` 投网目标剑兵 `11:15`，主机原版结果表记录 `hit=true miss=false`，TP `3 → 2`，所有单位 HP 保持原值。用户观察剑兵从主机行动条第 2 位降到第 4 位，下一单位由主机交接给克伦蒂。
 
-- **`title_pvp_weapon_movement` 大厅回环。** 克伦蒂从 `9:7` 移到第 5 格 `9:12`，客机 rev 13、主机 rev 14 均读回该落点。克伦蒂在该格发起范围冰魔法，主机结算，客机逐格读回四格冰，再交接给延斯。日志在 `build/title_pvp_weapon_movement/run-hall-20261201-031609` 的两份 `*-movement.log`。
+- **`title_pvp_weapon_movement` 大厅回环。** 克伦蒂从 `9:7` 移到第 5 格 `9:12`，客机 rev 13、主机 rev 14 均读回该落点。克伦蒂在该格发起范围冰魔法，主机结算，客机逐格读回四格冰，再交接给延斯。
 
-- **`title_pvp_snow_readback` 大厅回环。** 客机延斯从 `11:11` 选主机剑兵 `11:15`，主机序列 147 扣 TP `3 → 2`，客机收到回报后继续交接。主机依序选中奈维、克伦蒂、延斯、剑兵。日志未采集施法前的行动条，需补命中和前后顺序证据。随后剑兵站到冰格 `10:13`，客机克伦蒂选它施放 Icy Tomb。主机序列 82 扣 TP `5 → 2`，剑兵 HP `522 → 314`，回报 `@R:I10:13`。客机读回该格融冰和伤害，快照保留相邻空冰格 `10:14`，随后继续交接。两份日志和快照在 `build/title_pvp_snow_readback/run-hall-20261201-031021`，PAK SHA-256 为 `b28f6eb4d03aef3cff69cf40e10ffb175aefe4cacfe012960e881c1b0372dc7d`。
+- **`title_pvp_snow_readback` 大厅回环。** 客机延斯从 `11:11` 选主机剑兵 `11:15`，主机序列 147 扣 TP `3 → 2`，客机收到回报后继续交接。主机依序选中奈维、克伦蒂、延斯、剑兵。日志未采集施法前的行动条，需补命中和前后顺序证据。随后剑兵站到冰格 `10:13`，客机克伦蒂选它施放 Icy Tomb。主机序列 82 扣 TP `5 → 2`，剑兵 HP `522 → 314`，回报 `@R:I10:13`。客机读回该格融冰和伤害，快照保留相邻空冰格 `10:14`，随后继续交接。
 
-- **`title_pvp_snow_clear` 街道回环。** 吉邦娜在 `16:1` 选 `18:1`，主机序列 199 扣 TP `3 → 0`，结冰回报含 `17:1;18:1;19:1;20:1`，清雪回报为 `@R:N17:1;N18:1;N19:1;N20:1`。客机两类回报均逐格读回 `applied=true`。主机下一单位回报 `2-2`，客机延斯进入命令阶段，之后继续交接。该次施法各单位 HP 未变化。归档在 `build/title_pvp_snow_clear/run-20261201-030404` 的两份 `*-gelid-barrage.log`，PAK SHA-256 为 `3b2907a61c1f42d6b6e697981e4ce226615d9f3d98a8f8245191e24934a1b9b8`。
+- **`title_pvp_snow_clear` 街道回环。** 吉邦娜在 `16:1` 选 `18:1`，主机序列 199 扣 TP `3 → 0`，结冰回报含 `17:1;18:1;19:1;20:1`，清雪回报为 `@R:N17:1;N18:1;N19:1;N20:1`。客机两类回报均逐格读回 `applied=true`。主机下一单位回报 `2-2`，客机延斯进入命令阶段，之后继续交接。该次施法各单位 HP 未变化。
 
 - **`title_pvp_area_ice`。** 主机奈维 rev 4 在 `9:15` 施法，原版序列 30 回报 `8:15;9:14;9:15;9:16;10:15`。客机克伦蒂 rev 13 在 `9:10` 施法，主机回报 `8:10;9:9;9:10;9:11;10:10`。两次 TP 均 `3 → 1`，客机十条 `ice mirror` 均为 `applied=true`。克伦蒂随后移到 `8:8`，rev 18 交接给客机剑兵。
 
@@ -297,4 +299,4 @@ py tools/verify_stage.py $audit
 
 - **Teleport 旧回环。** 客机先记录 `OPTIONAL_EFFECT_ATTACKTARGET_MOVE → UNIT_WORK_CANCEL`，重选才有 `UNIT_WORK_END`。主机记录 `host original secondary confirmed 11:7 → 11:11`，攻击序列 107，随后回报施术者 TP 3→1。客机记录剑兵 `local=11:7 expected=11:11 applied=11:11`。两边之后继续移动与攻击。
 - **Swap Unit 旧回环。** 主机序列 214，原版施术者 `9:7 → 11:7`、剑兵 `11:7 → 9:7`、TP 3→1。客机最初在 rev 13 持有旧格，rev 14 提交移动，rev 16 已能应用剑兵新格并纠正施术者。用户观察最终对齐，提到焦点可能导致延迟。日志证明过早开放输入，未单独证明焦点是根因。新格位写入和等待门控属于后续版本。
-- **保留版启动。** `pending_observe/loopback.log` 保留两份 profile 已就绪的记录。隔离 runtime 的游戏日志在新 launch 时会清空重建，不宜用当前空日志否定以前已经记录的结果。
+- **保留版启动。** 保留两份 profile 已就绪的记录。隔离 runtime 的游戏日志在新 launch 时会清空重建，不宜用当前空日志否定以前已经记录的结果。
