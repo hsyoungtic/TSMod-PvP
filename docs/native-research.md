@@ -152,21 +152,9 @@ Booby Trap 和 Springboard 通过 `SET_TRAP` 分别使用 `BATTLE_TRAP_DAMAGE` �
 
 原始 crash XML 可在 `build/pvp_lab/<模式>/profile/Steam_PvPLab*/Crashes/` 找到。该目录可能被清理，以上已保留去除绝对基址的关键堆栈。不要发布带设备、用户、存档或绝对路径的原转储。
 
-## 动态调试流程
+## 光环与成对状态的原版上下文
 
-静态分析和 Lua 类型/结构已经能覆盖大多数入口，剩余技能（陷阱、梯子、炮塔、诱饵、天气、回溯）需要现场确认调用顺序和参数。下面是 2026-12-01 建立的可复现流程，只对上述 EXE 哈希生效。
+- 原版 `GOP_Battle_Ability` 与状态表和 `DAFEA2 → DD10D0` 的入参对照显示，`COVER`（enum 36，基础时长 99）的槽来源为 `BATTLE_ABILITY_COVER_P001` 或 `BATTLE_ABILITY_COVER`，两招 `iParam1=2`。`DCC6E0` 在施术者安装 `COVER_MASTER`（enum 44，基础时长 2），并在 `DCC8D9`、`DCCA03` 两条路径使用空攻击 FName。`CHANGE_AROUND_UNIT_PARAM`（enum 35，基础时长 3）保存 `BATTLE_ABILITY_GUARDIAN`（`iParam1=1`），安装与移除由 `DC3110`、`DCD780` 管理光环。`STOP`（enum 41，基础时长 2）的 `BATTLE_ABILITY_TIME_BREAK` 的 `iParam1=0`，故槽来源为空攻击 FName。它作用于施术者以外的友敌并取消蓄力。
+- 客机掩护继续从标准精确状态同步接口进入。原版 `DCC6E0` 经 `DE3B60` 获取战斗控制器，并在 `DCC79F–DCC7BF` 从 `+0x110/+0x118` 取得当前攻击对象，在检查空指针前调用其虚表。静态候选为复用 `DDB397` 的原版对象工厂 `D9BBD0`，传入结果共享引用、来源单位共享引用、类别 1 和技能 FName。应确认 `DED4D0` 返回有效的已学技能索引，并核对攻击对象虚表 `+0x118/+0x120` 的参数读回。同步调用 `DD10D0` 前可临时安置该对象，返回后恢复控制器原引用，按 `DDB3CB–DDB3EA` 归还临时强、弱引用。完整的 `DDB260` 还会切换 UI 模式并发送消息。隔离首局证实可创建配对，但写桥的布尔标记覆盖了 8 字节 FName 栈槽的最高字节，使 Number 被读成 `0x01000000`。修正候选将标记移至原版状态调用前尚未使用的 `[rsp+0x30]`，并验证只在要求空技能来源时才允许显式清零 FName。大厅复测成功读回两种技能来源。
 
-- 手动 GUI：x64dbg 快照 `2026.05.27`（提交 `9c8ca1c`）解压在 `D:\Tools\x64dbg\release\x64\x64dbg.exe`，用于浏览反汇编、手动下断和观察调用栈。它不在仓库内，换机需重新下载。
-- 自动：`py tools/dbg_probe.py`。它用 Windows 调试 API 直接启动或附加隔离副本，按 `模块 RVA + 基址` 下 INT3，命中时记录 RIP/RCX/RDX/R8/R9/RSP 和指针指向的前 0x40 字节，退出时恢复原始字节。示例：
-
-```powershell
-py tools\dbg_probe.py --exe <隔离副本>\TRIANGLE_STRATEGY-Win64-Shipping.exe --cwd <同目录> `
-  --bp entry=39D3D90 --probe gimmick=EE4400 --seconds 30 --log build\dbg.log
-py tools\dbg_probe.py --exe <同上> --pid <运行中的 PID> --bp gimmick=EE4400 --seconds 60
-py tools\dbg_probe.py --exe <同上> --bp-api kernel32!IsDebuggerPresent --seconds 20
-```
-
-- 已验证：入口断点在真实游戏内命中并正确恢复；附加运行中的隔离副本后持续运行至战斗场景，`kernel32!GetTickCount64` 连续命中 3 次并正常脱钩；`OutputDebugStringW` 能取到 Steam 和 UE 的场景切换信息。证据为本次会话日志，等级“单端实机流程”。
-- 关键坑：隔离副本必须带 `SteamAppId=1850510`、`SteamGameId=1850510` 启动（`mods/tavern_pvp/lab/lab.py` 默认设置）。缺省时 Steamworks 会把**正版**游戏拉起来，隔离进程以 exit 1 退出，看起来像崩溃或被杀软拦截。命令行还需沿用 lab 的 `-UserDir`、`-SaveToUserDir`、`-savedirsuffix`，避免写入正式存档。
-- x64dbg 的 `headless.exe` 会按模块基址+偏移下断并让游戏正常进入战斗，但它的 `log`、`logfile`、`SetBreakpointLogFile` 不写文件也不进 stdout，无法自动采集；需要文本日志时用 `tools/dbg_probe.py`，需要交互界面时用 GUI。
-- 定位新入口的顺序：先在 `decompiled/.../BattleBase.lua` 找 Lua 名称，再用 `docs/research/combat_disasm.py` 找注册字符串的 RIP 引用，得到 RVA 后用 `dbg_probe.py` 在战斗中命中并读参数。命中结果和 RVA 必须附 EXE 哈希、命令行和证据等级再写入技能证据。
+- 掩护计时槽的来源由 `DCC75E–DCC796` 取得受保护者引用，并在 `DCC961/DCC968` 安装至施术者的管理器。客机适配保存并恢复控制器攻击对象，只在原版技能索引及攻击数据名称匹配时才施加 `COVER`。计时修正在原版活槽确认来源后更新时长，配对清除走原版状态移除。隔离二进制回归覆盖状态写入分支、原版回退和库存桥的组合。

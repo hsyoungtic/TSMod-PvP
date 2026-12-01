@@ -24,15 +24,15 @@ HANDOFF_UNIT = re.compile(r"([12]-[1-9]):([0-9]{1,5}):([0-9]{1,3}):([0-9]{1,4}:[
 STATUS_UNIT = re.compile(r"([12]-[1-9]):([0-9]):([0-9]):([0-9])")
 STATUS_ROW_KIND = {"P": "P", "B": "B", "S": "S", "M": "P", "R": "R", "I": "I", "V": "V", "F": "F", "A": "A", "E": "E", "Y": "Y", "J": "J", "L": "L", "H": "H", "N": "N", "U": "U", "O": "O", "W": "A",
                    "Q": "Q", "q": "Q", "g": "g", "c": "g", "i": "i",
-                   "e": "c", "h": "d", "o": "k", "s": "z"}
+                   "e": "c", "m": "d", "o": "k", "s": "z"}
 COUNTED_STATUS_KINDS = {"H", "N", "U", "O"}
 STATUS_ORIGIN_KIND = {
     "P": "P", "B": "B", "S": "S", "T": "S", "K": "S", "G": "P", "M": "P", "D": "B", "R": "R",
-    "X": "A", "Z": "A",
+    "X": "A", "Z": "A", "o": "k", "e": "c", "h": "c",
 }
 EXACT_STATUS = re.compile(
-    rf"([{''.join(sorted(set(STATUS_ROW_KIND.values())))}])([1-9])"
-    rf"([{''.join(STATUS_ROW_KIND)}])([0{''.join(STATUS_ORIGIN_KIND)}])([12][1-9]|00)"
+    rf"([{''.join(sorted(set(STATUS_ROW_KIND.values())))}])([1-9][0-9]?)"
+    rf"([{''.join(STATUS_ROW_KIND)}])([0{''.join(STATUS_ORIGIN_KIND)}])([12][1-3]|00)"
 )
 BUFF_UNIT = re.compile(rf"([12]-[1-9]):([0-9]{{{len(BUFF_IDS)}}})")
 STATUS_KIND = {"P": "P", "B": "B", "S": "S", "T": "S", "K": "S", "G": "P"}
@@ -578,12 +578,12 @@ class Match:
                 raise ValueError("地形技能目标方向无效")
             if opposite & footprint and not self.terrain_bridge:
                 raise ValueError("此实验暂不支持火与冰相互转化")
-        radius = attack["radius"] if (attack["shape"] == "CIRCLE" or (
-            attack["shape"] == "EXISTS_UNIT" and attack["target"] == "FOR_ALL")) else 0
+        global_status = attack.get("global_status", False)
+        radius = attack["radius"] if attack["shape"] == "CIRCLE" else 0
         targets = []
         for unit_id, unit in self.units.items():
             if (attack["target"] == "NONE" or unit["hp"] <= 0
-                    or (swap and unit_id == self.active)
+                    or ((swap or global_status) and unit_id == self.active)
                     or (attack["target"] != "FOR_ALL"
                         and (unit["seat"] == seat) != (attack["target"] == "FOR_FRIEND"))):
                 continue
@@ -591,8 +591,8 @@ class Match:
             if terrain == "ice_tomb":
                 if unit["cell"] in self.frozen:
                     targets.append(unit_id)
-            elif (unit["cell"] in footprint if terrain in {"fire_front5", "ice_line"}
-                    else abs(tx - cx) + abs(ty - cy) <= radius):
+            elif global_status or (unit["cell"] in footprint if terrain in {"fire_front5", "ice_line"}
+                                   else abs(tx - cx) + abs(ty - cy) <= radius):
                 targets.append(unit_id)
         simple_shape = attack["shape"] in {"POINT", "CIRCLE"}
         if simple_shape and attack["target"] != "NONE" and not targets and not attacks_wall and terrain in {None, "", "fire_point"}:
@@ -677,6 +677,9 @@ class Match:
                 kind, turns, row, origin, source_id = fields.groups()
                 source = "-" if source_id == "00" else "-".join(source_id)
                 if (kind in effects or STATUS_ROW_KIND[row] != kind or (origin != "0" and STATUS_ORIGIN_KIND[origin] != kind)
+                        or (kind != "c" and len(turns) != 1)
+                        or (kind == "c" and (origin not in {"e", "h"} or source not in living or source == key))
+                        or (kind == "d" and (origin != "0" or int(turns) > 2))
                         or (kind in COUNTED_STATUS_KINDS and turns != "1")
                         or (row in {"W", "c", "q", "i"} and (turns != "1" or origin != "0"))
                         or (source != "-" and source not in self.units)):
@@ -685,6 +688,16 @@ class Match:
             snapshot[key] = effects
         if snapshot.keys() != living:
             raise ValueError("原版异常状态回报缺少存活单位")
+        protected_by = {}
+        for key, effects in snapshot.items():
+            if cover := effects.get("c"):
+                caster = cover[1]
+                master = snapshot[caster].get("d")
+                if caster in protected_by or not master or master[1] != key:
+                    raise ValueError("原版掩护回报缺少唯一配对")
+                protected_by[caster] = key
+        if set(protected_by) != {key for key, effects in snapshot.items() if "d" in effects}:
+            raise ValueError("原版掩护来源缺少受保护单位")
         return snapshot
 
     def read_buff_receipt(self, receipt, units):

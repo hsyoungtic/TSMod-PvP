@@ -1,22 +1,74 @@
 {
   "runs": {
-    "2026-12-01-terrain-skills-c": {
+    "2026-12-01-cover-pair-v3": {
       "date": "2026-12-01",
-      "deployment": "build/title_pvp_terrain/deployment.json",
-      "deployment_sha256": "f46a93770414e72403adc7ad2d18375d228aefccb736d3ba918aaf6cb68bb5ba",
-      "pak": "build/title_pvp_terrain/TitlePvP_P.pak",
-      "pak_sha256": "b2b9087352628ff406c18a819dd1800c9994c37fa15637b32aa875f3fc69b398",
-      "log": "build/title_pvp_terrain/run-skill-probe.log",
-      "note": "第四批火点/冰面 2 招。verify_skill_contract 73 条结算、107 条准入；verify_engine_ice 覆盖半径二冰面与强化解除；真实引擎隔离主机探针 2 招均 native/ok。"
+      "note": "两组有难同当同时启用。主客验证两次伤害分担分别为每人 185 和 74 HP。修订 57 瑟雷诺亚的计时在待机后从 2 变为 1，弗拉纳甘仍为 2。双端交接到修订 70。实测未进到自然归零。",
+      "pak": "build/test-effect-integration/build/title_pvp_cover_pair_v3/TitlePvP_P.pak",
+      "pak_sha256": "6a5f6a31802b94fd900d99a0f46f53c135287debb0c7218a8237c5af086d0bd3",
+      "deployment": "build/title_pvp_cover_pair_v3/deployment.json",
+      "deployment_sha256": "e730b9ec6ae2653d0dc8ed84a6160c74d13fd8f10034e2b48bb9f55fed1923df",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-status-class.json",
+      "logs": {
+        "host": "build/title_pvp_cover_pair_v3/run-hall-59fb83ec90ce/title-pvp/TSMod_TitlePvP.log",
+        "guest": "build/title_pvp_cover_pair_v3/run-hall-59fb83ec90ce/title-pvp-peer/TSMod_TitlePvP.log",
+        "bridge": "build/title_pvp_cover_pair_v3/run-hall-59fb83ec90ce/bridge.log"
+      }
     },
-    "2026-12-01-buff-skills-b": {
+    "2026-12-01-cover-pair-v2": {
       "date": "2026-12-01",
-      "deployment": "build/title_pvp_buffs/deployment.json",
-      "deployment_sha256": "9d2ec6f658b4769dc1a9597d23e7e7ba90185924ba981d0adb23209c8cdaa149",
-      "pak": "build/title_pvp_buffs/TitlePvP_P.pak",
-      "pak_sha256": "5bbb317c488e07bd5c02f326ad0837667f8e91de836fde6c46ccd1c9c7432d13",
-      "log": "build/title_pvp_buffs/run-skill-probe.log",
-      "note": "第三批属性增益 5 招。verify_skill_contract 73 条结算、105 条准入；verify_engine_ice 覆盖增益回报与移动可达格；真实引擎隔离主机探针 5 招均 native/ok。"
+      "note": "大厅 75299500a227 双端读回两种有难同当，各只安装一次。客机接管剑兵后命中琥珀，主机原版将伤害分给弗拉纳甘，客机同步二人各损失 90 HP。两招配对叠在弗拉纳甘身上后，修订 45 发生客机提前到期和交接卡死。",
+      "pak": "build/title_pvp_cover_pair_v2/TitlePvP_P.pak",
+      "pak_sha256": "56f29565830fdff439515103fb131570e113a7869aef114b49453f118e0dc876",
+      "deployment": "build/title_pvp_cover_pair_v2/deployment.json",
+      "deployment_sha256": "e730b9ec6ae2653d0dc8ed84a6160c74d13fd8f10034e2b48bb9f55fed1923df",
+      "logs": {
+        "host": "build/title_pvp_cover_pair_v2/run-hall-75299500a227/title-pvp/TSMod_TitlePvP.log",
+        "guest": "build/title_pvp_cover_pair_v2/run-hall-75299500a227/title-pvp-peer/TSMod_TitlePvP.log",
+        "bridge": "build/title_pvp_cover_pair_v2/run-hall-75299500a227/bridge.log"
+      },
+      "superseded_by": "2026-12-01-cover-pair-v3"
+    },
+    "2026-12-01-cover-pair-candidate": {
+      "date": "2026-12-01",
+      "note": "两种有难同当复用精确状态快照。房间覆盖配对准入、拒绝孤立或重复来源、两字节时长、完整清除和交接。客机 Lua 桩覆盖原版配对安装顺序、幂等、计时及清除。73 条结算和 107 条准入契约通过。 隔离大厅 d3330f722a54 仅证实主机单次结算。客机技能 FName 读回错误，反复施加并阻塞交接。",
+      "pak": "build/title_pvp_cover_pair/TitlePvP_P.pak",
+      "pak_sha256": "6775e393f0df78269d18abf96317c786e2742b5c104d2612a448e19b6b59d879",
+      "deployment": "build/title_pvp_cover_pair/deployment.json",
+      "deployment_sha256": "e730b9ec6ae2653d0dc8ed84a6160c74d13fd8f10034e2b48bb9f55fed1923df",
+      "logs": {
+        "host": "build/title_pvp_cover_pair/run-hall-d3330f722a54/title-pvp/TSMod_TitlePvP.log",
+        "guest": "build/title_pvp_cover_pair/run-hall-d3330f722a54/title-pvp-peer/TSMod_TitlePvP.log"
+      },
+      "superseded_by": "2026-12-01-cover-pair-v3"
+    },
+    "2026-12-01-local-guardian-hall": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-status-class.json",
+      "note": "本地整合候选隔离双端，房间 6a19656852df。原版序列 212，主机报 k3oo12，客机实际应用读回 3 回合。弗拉纳甘施术后移动，rev 39 双端焦点交给客机剑兵。",
+      "pak": "build/title_pvp_effect_integration/TitlePvP_P.pak",
+      "pak_sha256": "ebe583de7c631a2f8fb00f29ffe8939a02edc4676527854715e7198d68192569",
+      "deployment": "build/title_pvp_effect_integration/deployment.json",
+      "deployment_sha256": "b7aa6effd9db493396310757850e15172d8cca700f5f0bb459210a2bd3db7924",
+      "logs": {
+        "host": "build/title_pvp_effect_integration/run-hall-6a19656852df/title-pvp.log",
+        "guest": "build/title_pvp_effect_integration/run-hall-6a19656852df/title-pvp-peer.log"
+      }
+    },
+    "2026-12-01-status-wire-hall": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-status-class.json",
+      "note": "隔离双端，房间 47c64b0a9dd3。rev 23 主机原版结算，客机五人原版读回 2→1→0，rev 25 施术者移动，rev 39 和 44 均正常换人。庇护没有施放记录。",
+      "pak": "build/title_pvp_status_live_review_v4/TitlePvP_P.pak",
+      "pak_sha256": "6285a5a3d884a3c5f3eb32d3249e15c8b9aec082e0d174aa634a8dcb143c0b4a",
+      "deployment": "build/title_pvp_status_live_review_v4/deployment.json",
+      "deployment_sha256": "f46a93770414e72403adc7ad2d18375d228aefccb736d3ba918aaf6cb68bb5ba",
+      "logs": {
+        "host": "build/title_pvp_status_live_review_v4/run-hall-47c64b0a9dd3/title-pvp.log",
+        "guest": "build/title_pvp_status_live_review_v4/run-hall-47c64b0a9dd3/title-pvp-peer.log"
+      }
     },
     "2026-12-01-field-stock-street": {
       "date": "2026-12-01",
@@ -700,47 +752,25 @@
     }
   },
   "skills": {
-    "p004/BATTLE_ABILITY_FLAME_CHAIN": {
-      "level": "automated",
-      "manual": true,
-      "run": "2026-12-01-terrain-skills-c",
-      "note": "复用 fire_point：verify_skill_contract 准入与结算；目标格燃烧由原作地形回报同步；真实引擎探针 native/ok，TP 3→1，目标 HP 487→312"
+    "p001/BATTLE_ABILITY_COVER_P001": {
+      "level": "live",
+      "run": "2026-12-01-cover-pair-v3",
+      "note": "客机读回技能来源 e。剑兵命中弗拉纳甘后，瑟雷诺亚与弗拉纳甘各损失 74 HP。双端确认计时 2→1。"
     },
-    "p010/BATTLE_ABILITY_ICE_SPECIAL": {
-      "level": "automated",
-      "manual": true,
-      "run": "2026-12-01-terrain-skills-c",
-      "note": "verify_engine_ice：半径二冰面仅同步原作回报格，目标增益经零回合回报清空；真实引擎探针 native/ok，TP 3→0，三名敌人受伤（312→63、553→359、522→351）"
+    "p023/BATTLE_ABILITY_COVER": {
+      "level": "live",
+      "run": "2026-12-01-cover-pair-v3",
+      "note": "客机读回技能来源 h。剑兵命中琥珀后，弗拉纳甘与琥珀各损失 185 HP。与瑟雷诺亚的护卫并存，双端交接到修订 70。"
     },
-    "p003/BATTLE_ABILITY_MOVE_UP_2": {
-      "level": "automated",
-      "manual": true,
-      "run": "2026-12-01-buff-skills-b",
-      "note": "verify_engine_ice：MOV_UP_II 与 JMP_UP_II 各 3 回合经原版回报，房间可达格随移动增益扩增；真实引擎探针 native/ok，TP 4→3"
+    "p023/BATTLE_ABILITY_GUARDIAN": {
+      "level": "live",
+      "run": "2026-12-01-local-guardian-hall",
+      "note": "大厅隔离双端。弗拉纳甘主机施法 TP 5→1，客机原版读回 3 回合、状态来源与技能名；施术者移动后继续交接。客机主动发起、自然到期与减伤数值待实测。"
     },
-    "p008/BATTLE_ABILITY_MOV_UP_P008": {
-      "level": "automated",
-      "manual": true,
-      "run": "2026-12-01-buff-skills-b",
-      "note": "verify_engine_ice：MOV_UP_II 3 回合，房间移动预算 +1；真实引擎探针 native/ok，TP 3→2"
-    },
-    "p016/BATTLE_ABILITY_WIDE_SLASH": {
-      "level": "automated",
-      "manual": true,
-      "run": "2026-12-01-buff-skills-b",
-      "note": "verify_skill_contract 准入与结算；AGI_DOWN_II_M 与 MOV_DOWN_II 各 3 回合；真实引擎探针 native/ok，TP 3→1，该次未命中"
-    },
-    "p023/BATTLE_ABILITY_FORTRESS_P023": {
-      "level": "automated",
-      "manual": true,
-      "run": "2026-12-01-buff-skills-b",
-      "note": "verify_skill_contract 准入与结算；DEF_UP_II_L 与 MOV_DOWN_II 各 3 回合；真实引擎探针 native/ok，TP 3→2"
-    },
-    "p028/BATTLE_ABILITY_HP4_ATK": {
-      "level": "automated",
-      "manual": true,
-      "run": "2026-12-01-buff-skills-b",
-      "note": "verify_skill_contract 准入与结算；DB_MOV_DOWN_II 3 回合；真实引擎探针 native/ok，TP 3→1，目标 HP 500→354"
+    "p029/BATTLE_ABILITY_TIME_BREAK": {
+      "level": "live",
+      "run": "2026-12-01-status-wire-hall",
+      "note": "大厅隔离双端。琥珀主机施法 TP 5→2，客机对其余五人原版读回 STOP 2→1→0；施术者移动后继续交接。客机主动发起待实测。"
     },
     "p010/BATTLE_ABILITY_ICE_WALL": {
       "level": "live",

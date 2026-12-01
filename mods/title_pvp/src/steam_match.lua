@@ -39,24 +39,25 @@ if setup and setup.steam and TSModTitlePvPActive then
   local directions = {"north", "east", "south", "west"}
   local legacyStatusKinds = {"P", "B", "S"}
   local legacyStatusSlots = {P = true, B = true, S = true}
-  local statusKinds = {"P", "B", "S", "R", "I", "V", "F", "A", "E", "Y", "J", "L", "H", "N", "U", "O", "Q", "g", "i", "c", "d", "k", "z"}
+  local statusKinds = {"P", "B", "S", "R", "I", "V", "F", "A", "E", "Y", "J", "L", "H", "N", "U", "O", "Q", "g", "i", "k", "z", "c", "d"}
   local countedStatusKinds = {H = true, N = true, U = true, O = true}
-  local statusSlotSelectors = {P = "B", B = "D", S = "C", R = "^", I = "H", V = "G", F = "V", A = "A", E = "E", Y = "N", J = "I", L = "b", H = "K", N = "M", U = "p", O = "]", Q = "F", g = "_", i = "L", c = "d", d = "l", k = "c", z = "i"}
+  local statusSlotSelectors = {P = "B", B = "D", S = "C", R = "^", I = "H", V = "G", F = "V", A = "A", E = "E", Y = "N", J = "I", L = "b", H = "K", N = "M", U = "p", O = "]", Q = "F", g = "_", i = "L", k = "c", z = "i", c = "d", d = "l"}
   local statusRows = {P = {"POISON", "POISON_P019"}, B = {"BLIND"}, S = {"SLEEP"},
                       R = {"REGENE"}, I = {"IMMOVABLE"}, V = {"STEALTH"}, F = {"ABSORB_FIRE"},
                       A = {"PARALYSIS", "PARALYSIS_1T"}, E = {"SILENCE"}, Y = {"AMBUSH_BY_BOW"}, J = {"COUNTER_FIRE"},
                       L = {"DELAY_DAMAGE_1T"}, H = {"INVINCIBLE_COUNT"}, N = {"REFLECT_ICE"},
                       U = {"INVINCIBLE_COUNT_REFLECT_ICE"}, O = {"AUTO_REVIVE"}, Q = {"ANGRY", "ANGRY_1T"},
                       g = {"TEMPTATION", "TEMPTATION_1T"}, i = {"INVINCIBLE_TURN_1"},
-                      c = {"COVER"}, d = {"COVER_MASTER"}, k = {"CHANGE_AROUND_UNIT_PARAM"}, z = {"STOP"}}
+                      k = {"CHANGE_AROUND_UNIT_PARAM"}, z = {"STOP"},
+                      c = {"COVER"}, d = {"COVER_MASTER"}}
   local statusRowCodes = {POISON = "P", BLIND = "B", SLEEP = "S", POISON_P019 = "M", REGENE = "R",
                           IMMOVABLE = "I", STEALTH = "V", ABSORB_FIRE = "F", PARALYSIS = "A", SILENCE = "E", AMBUSH_BY_BOW = "Y",
                           COUNTER_FIRE = "J", DELAY_DAMAGE_1T = "L", INVINCIBLE_COUNT = "H",
                           REFLECT_ICE = "N", INVINCIBLE_COUNT_REFLECT_ICE = "U", AUTO_REVIVE = "O", PARALYSIS_1T = "W",
                           ANGRY = "Q", ANGRY_1T = "q", TEMPTATION = "g", TEMPTATION_1T = "c",
-                          INVINCIBLE_TURN_1 = "i", COVER = "e", COVER_MASTER = "h",
-                          CHANGE_AROUND_UNIT_PARAM = "o", STOP = "s"}
-  local statusSlotByRow = {P = "P", B = "B", S = "S", M = "P", R = "R", I = "I", V = "V", F = "F", A = "A", E = "E", Y = "Y", J = "J", L = "L", H = "H", N = "N", U = "U", O = "O", W = "A", Q = "Q", q = "Q", g = "g", c = "g", i = "i", e = "c", h = "d", o = "k", s = "z"}
+                          INVINCIBLE_TURN_1 = "i",
+                          CHANGE_AROUND_UNIT_PARAM = "o", STOP = "s", COVER = "e", COVER_MASTER = "m"}
+  local statusSlotByRow = {P = "P", B = "B", S = "S", M = "P", R = "R", I = "I", V = "V", F = "F", A = "A", E = "E", Y = "Y", J = "J", L = "L", H = "H", N = "N", U = "U", O = "O", W = "A", Q = "Q", q = "Q", g = "g", c = "g", i = "i", o = "k", s = "z", e = "c", m = "d"}
   local oneTurnStatusRows = {W = true, c = true, q = true, i = true}
   local knownStatusRows = {}
   local statusAttacks = {
@@ -65,10 +66,11 @@ if setup and setup.steam and TSModTitlePvPActive then
     S = {S = "SLEEPY_DAGGER", T = "TRANQUILIZER", K = "BREAK_SKULL"},
     R = {R = "REGEN"},
     I = {}, V = {}, F = {}, A = {X = "SPARK", Z = "LIGHTNING"}, E = {}, Y = {}, J = {}, L = {}, H = {}, N = {}, U = {}, O = {}, Q = {}, g = {},
-    c = {}, d = {}, k = {}, z = {}, i = {},
+    k = {o = "GUARDIAN"}, z = {}, i = {}, c = {e = "COVER_P001", h = "COVER"}, d = {},
   }
   local function validStatusAttack(kind, attack)
-    return attack == "0" or statusAttacks[kind][attack] ~= nil
+    local attacks = statusAttacks[kind]
+    return attacks ~= nil and ((attack == "0" and kind ~= "c") or attacks[attack] ~= nil)
   end
   local knownStatusAttacks = {}
   local observedStatusSlots = {}
@@ -332,9 +334,11 @@ if setup and setup.steam and TSModTitlePvPActive then
     if statusText ~= "-" then
       for status in statusText:gmatch("[^;]+") do
         local key, kind, turns, source, origin, row = status:match(
-          "^([12]%-[1-9]):([PBSRIVFAEYJLHNUOQgicdkz]):([1-9]):([0-9%-]+):([0PBSTKGMDRXZ]):?([PBSMRIVFAEYJLHNUOWQqgciehos]?)$")
+          "^([12]%-[1-3]):([A-Za-z]):([1-9][0-9]?):([0-9%-]+):([0A-Za-z]):?([A-Za-z]?)$")
         if not key or not result.units[key] or result.units[key].hp == 0 or source ~= "-" and not steamActors[source]
             or not validStatusAttack(kind, origin) or row ~= "" and statusSlotByRow[row] ~= kind
+            or (kind ~= "c" and #turns ~= 1) or (kind == "d" and tonumber(turns) > 2)
+            or (kind == "c" and (source == "-" or source == key or result.units[source].hp <= 0))
             or countedStatusKinds[kind] and turns ~= "1"
             or oneTurnStatusRows[row] and (turns ~= "1" or origin ~= "0")
             or row == "" and (not legacyStatusSlots[kind] or source == "-" or origin == "0" or origin == "D" or origin == "M") then return nil end
@@ -576,7 +580,85 @@ if setup and setup.steam and TSModTitlePvPActive then
     return aligned
   end
 
-  local function render(state)
+
+  local function coverSlot(key, kind, expected)
+    local turns, row, source, _, origin = readStatusDuration(steamActors[key].name, kind)
+    if type(turns) ~= "number" then return -1, false end
+    if not expected then return turns, turns == 0 end
+    local expectedSource = expected.source == "-" and "expired" or expected.source
+    return turns, statusRowCodes[row] == expected.row and source == expectedSource and origin == expected.origin
+  end
+
+  local blockedCoverRevision
+  local function syncCover(state)
+    if setup.seat ~= 2 or not state.statusBridge or GetStatusEffectCount("@Q:") ~= -1 then return true end
+    local covers, masters = {}, {}
+    for key, effects in pairs(state.statuses) do
+      if effects.c then covers[key] = effects.c end
+      if effects.d then masters[key] = effects.d end
+    end
+    for target, cover in pairs(covers) do
+      local master = masters[cover.source]
+      if not master or master.source ~= target then return false end
+    end
+    for caster, master in pairs(masters) do
+      local cover = covers[master.source]
+      if not cover or cover.source ~= caster then return false end
+    end
+    local canWrite = blockedCoverRevision ~= state.revision
+    if canWrite then
+      -- Remove stale pairs before installing replacements. Each native removal may clear both sides.
+      for key, unit in pairs(state.units) do
+        if unit.hp > 0 then
+          local turns, identity = coverSlot(key, "c", covers[key])
+          if turns > 0 and not identity then AddBuffDebuffToUnit(steamActors[key].name, "@e0:") end
+        end
+      end
+      for key, unit in pairs(state.units) do
+        if unit.hp > 0 and not masters[key] then
+          local turns = coverSlot(key, "d")
+          if turns > 0 then AddBuffDebuffToUnit(steamActors[key].name, "@m0:") end
+        end
+      end
+      for key, cover in pairs(covers) do
+        local turns, identity = coverSlot(key, "c", cover)
+        local masterTurns = coverSlot(cover.source, "d", masters[cover.source])
+        if turns ~= cover.turns or not identity or masterTurns == 0 then
+          if turns > 0 then AddBuffDebuffToUnit(steamActors[key].name, "@e0:") end
+          AddBuffDebuffToUnit(steamActors[key].name, "@" .. cover.origin .. cover.turns .. ":" .. steamActors[cover.source].name)
+          local readback = coverSlot(key, "c", cover)
+          log("Steam PvP Cover mirror " .. key .. " source=" .. cover.source
+            .. " expected=" .. cover.turns .. " applied=" .. tostring(readback))
+        end
+      end
+      for key, master in pairs(masters) do
+        local turns, identity = coverSlot(key, "d", master)
+        if identity and turns ~= master.turns then
+          AddBuffDebuffToUnit(steamActors[key].name, "@m" .. master.turns .. ":" .. steamActors[master.source].name)
+        end
+      end
+    end
+    for key, unit in pairs(state.units) do
+      if unit.hp > 0 then
+        local coverTurns, coverIdentity = coverSlot(key, "c", covers[key])
+        local masterTurns, masterIdentity = coverSlot(key, "d", masters[key])
+        if not coverIdentity or coverTurns ~= (covers[key] and covers[key].turns or 0)
+            or not masterIdentity or masterTurns ~= (masters[key] and masters[key].turns or 0) then
+          if canWrite then
+            blockedCoverRevision = state.revision
+            log("Steam PvP Cover readback blocked rev=" .. state.revision .. " unit=" .. key
+              .. " cover=" .. coverTurns .. "/" .. tostring(coverIdentity)
+              .. " master=" .. masterTurns .. "/" .. tostring(masterIdentity))
+          end
+          return false
+        end
+      end
+    end
+    blockedCoverRevision = nil
+    return true
+  end
+
+  local function render(state, advancingGuestScheduler)
     hideVanillaTurnBar()
     if setup.seat == 1 and nativeTurnBar and state.active ~= "0-0" and state.schedule == nil
         and (not observed or observed.revision ~= state.revision) then
@@ -670,17 +752,9 @@ if setup and setup.steam and TSModTitlePvPActive then
           local effects = state.statuses[key] or {}
           local exactStatus = GetStatusEffectCount("@Q:") == -1
           for _, kind in ipairs(exactStatus and statusKinds or legacyStatusKinds) do
-            local effect = effects[kind]
-            local turns = effect and effect.turns or 0
-            if kind == "c" and effect then
-              -- COVER's native install callback reads the caster's live attack
-              -- context (0xDCC79F). The guest never replays that cast natively,
-              -- so applying it here dereferences a null context and crashes.
-              if skippedCoverRev ~= state.revision then
-                skippedCoverRev = state.revision
-                log("Steam PvP status mirror skipped COVER rev=" .. state.revision)
-              end
-            else
+            if kind ~= "c" and kind ~= "d" then
+              local effect = effects[kind]
+              local turns = effect and effect.turns or 0
               local function matches()
                 local actual, row, source, exactTurns, attack = readStatusDuration(actor.name, kind)
                 if effect and effect.row then
@@ -696,7 +770,7 @@ if setup and setup.steam and TSModTitlePvPActive then
               if not matches() then
                 local sourceActor = effect and steamActors[effect.source]
                 local source = sourceActor and sourceActor.name or ""
-                local origin = effect and effect.origin or kind
+                local origin = effect and effect.origin or statusRowCodes[statusRows[kind][1]]
                 if effect and (origin == "0" or not effect.row) then
                   source = "!" .. source
                   if origin == "0" then origin = kind == "P" and kind or effect.row or kind end
@@ -715,6 +789,7 @@ if setup and setup.steam and TSModTitlePvPActive then
         end
       end
     end
+    if not advancingGuestScheduler and not syncCover(state) then aligned = false end
     local wallsAligned = not guestWalls or fieldObjects.align(guestWalls, state.fieldObjects)
     if not wallsAligned then
       aligned = false
@@ -1034,10 +1109,8 @@ if setup and setup.steam and TSModTitlePvPActive then
     local turns, records, count = {}, {}, 0
     for index, kind in ipairs(exact and statusKinds or legacyStatusKinds) do
       local remaining, row, source, actual, attack = readStatusDuration(name, kind)
-      local raw = remaining
-      if (kind == "c" or kind == "d") and raw == 99 then remaining = 9 end
-      if exact and (type(raw) ~= "number" or actual ~= raw or raw < 0
-          or (kind ~= "c" and kind ~= "d" and raw > 9) or raw > 99) then return nil end
+      local limit = kind == "c" and 99 or kind == "d" and 2 or 9
+      if exact and (type(remaining) ~= "number" or actual ~= remaining or remaining < 0 or remaining > limit) then return nil end
       turns[index] = remaining
       if remaining > 0 then
         count = count + 1
@@ -1596,7 +1669,9 @@ if setup and setup.steam and TSModTitlePvPActive then
       end
       if not hp or (hp > 0 and (not cell or direction == "none"
           or previous.statusCount and count ~= previous.statusCount and not knownChange)) then
-        log("Steam PvP unsupported native state change on " .. id)
+        log("Steam PvP unsupported native state change on " .. id .. " count="
+          .. tostring(previous.statusCount) .. "->" .. tostring(count)
+          .. " cell=" .. tostring(cell) .. " direction=" .. tostring(direction))
         send(lease, "native_abort")
         return
       end
@@ -2194,7 +2269,11 @@ if setup and setup.steam and TSModTitlePvPActive then
         setSpectator(waiting or setup.seat == 2 and spectator, canBrowse)
         local takingHandoff = state.hostActions and setup.seat == 1 and state.schedule ~= nil
           and (state.schedule == -1 or engineAdvancedRevision == state.revision)
-        local aligned = takingHandoff or render(state)
+        -- Local turn advancement can expire Cover independently of the host.
+        -- Restore the pair after the guest scheduler reaches the authoritative actor.
+        local advancingGuestScheduler = setup.seat == 2 and ownSeat and state.schedule == nil
+          and not state.remote and nativeActor ~= steamActors[state.active].name
+        local aligned = takingHandoff or render(state, advancingGuestScheduler)
         if state.inventory and state.active == "0-0" and not aligned and os.time() >= inventoryDeadline then
           TSModTitlePvPFinish("Steam PvP: battle inventory initialization failed")
           break
@@ -2202,7 +2281,7 @@ if setup and setup.steam and TSModTitlePvPActive then
         if setup.seat == 2 and ownSeat and aligned and spectator and not waiting and state.winner == 0 then
           -- Cancelling the spectator's native selection can restore its reserved position.
           setSpectator(false)
-          aligned = render(state)
+          aligned = render(state, advancingGuestScheduler)
         end
         local syncing = setup.seat == 2 and ownSeat and not aligned and state.winner == 0
         setSpectator(waiting or syncing, canBrowse)

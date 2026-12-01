@@ -87,19 +87,27 @@ local step = upvalue(OnActiveUnitPlayer, "spectateStep")
 local inspect = upvalue(step, "inspectUnit")
 local readSnapshot = upvalue(inspect, "snapshot")
 local realOpen = io.open
-local function buffSnapshot(active, field)
+local function wireSnapshot(active, field, statuses)
   local raw = "abcdefabcdef 2 0 0 0 " .. active .. " 120 0 0 1 0 -1 1 1 1 " .. os.time()
-    .. "|11|-|1-1,9:10,110,110,2,0,north;2-1,8:9,40,40,2,0,south|-|-|-|" .. field .. "|-|-"
+    .. "|11|-|1-1,9:10,110,110,2,0,north;2-1,8:9,40,40,2,0,south|-|-|-|" .. field .. "|-|-|" .. (statuses or "")
   io.open = function() return {read=function() return raw end, close=function() end} end
   local result = readSnapshot()
   io.open = realOpen
   return result
 end
-assert(buffSnapshot("0-0", "V").buffRead)
-assert(not buffSnapshot("1-1", "V"))
+assert(wireSnapshot("0-0", "V").buffRead)
+assert(not wireSnapshot("1-1", "V"))
 local emptyBuffs = string.rep("0", #nativeBuffIds)
-assert(not buffSnapshot("1-1", "V1-1:0000,2-1:" .. emptyBuffs))
-assert(buffSnapshot("1-1", "V1-1:" .. emptyBuffs .. ",2-1:" .. emptyBuffs).buffRead)
+assert(not wireSnapshot("1-1", "V1-1:0000,2-1:" .. emptyBuffs))
+assert(wireSnapshot("1-1", "V1-1:" .. emptyBuffs .. ",2-1:" .. emptyBuffs).buffRead)
+local effects = wireSnapshot("1-1", "-", "1-1:k:3:1-1:o:o;2-1:z:2:1-1:0:s").statuses
+assert(not wireSnapshot("1-1", "-", "1-1:c:9:2-1:0:e"))
+local pairsWire = wireSnapshot("1-1", "-", "1-1:d:2:2-1:0:m;2-1:c:99:1-1:e:e").statuses
+assert(pairsWire["2-1"].c.turns == 99 and pairsWire["1-1"].d.turns == 2)
+assert(not wireSnapshot("1-1", "-", "1-1:k:30:1-1:o:o"))
+assert(effects["1-1"].k.origin == "o" and effects["2-1"].z.source == "1-1")
+assert(not wireSnapshot("1-1", "-", "1-1:k:3:1-1:o:s"))
+assert(not wireSnapshot("1-1", "-", "1-1:a:3:1-1:0:e"))
 local state = {revision = 4, units = {["1-1"] = {hp = 110, cell = "9:10"}, ["2-1"] = {hp = 40, cell = "8:9"}}}
 local reads = 0
 upvalue(inspect, "snapshot", function()
@@ -426,21 +434,29 @@ for _, slot in ipairs({{"V", "G", "STEALTH", 2, 701}, {"F", "V", "ABSORB_FIRE", 
                          {"N", "M", "REFLECT_ICE", 1, 705}, {"U", "p", "INVINCIBLE_COUNT_REFLECT_ICE", 1, 706},
                          {"O", "]", "AUTO_REVIVE", 1, 707}, {"A", "A", "PARALYSIS_1T", 1, 708, "W"},
                          {"Q", "F", "ANGRY_1T", 1, 709, "q"},
-                         {"i", "L", "INVINCIBLE_TURN_1", 1, 710}}) do
+                         {"i", "L", "INVINCIBLE_TURN_1", 1, 710},
+                         {"k", "c", "CHANGE_AROUND_UNIT_PARAM", 3, 713, "o", "o"},
+                         {"z", "i", "STOP", 2, 714, "s", "s"}}) do
   local kind, selector, row, turns, index = unpack(slot)
   local rowCode = slot[6] or kind
   local prefix = "@L" .. selector
-  state.statuses["2-1"] = {[kind]={turns=turns, origin="0", source="1-1", row=rowCode}}
+  local origin = kind == "k" and "o" or "0"
+  local source = origin == "0" and "!Serenoa" or "Serenoa"
+  state.statuses["2-1"] = {[kind]={turns=turns, origin=origin, source="1-1", row=rowCode}}
   local writes = 0
   function AddBuffDebuffToUnit(name, command)
     assert(name=="Roland")
     writes = writes + 1
-    if command=="@" .. rowCode .. turns .. ":!Serenoa" then
+    if command=="@" .. rowCode .. turns .. ":" .. source then
       liveSlots[prefix .. "0:Roland"], liveSlots[prefix .. "1:Roland"] = turns, index
       liveSlots["@F1:BATTLE_STATUSEFFECT_" .. row] = index
       liveSlots["@Q" .. selector .. ":Roland:Serenoa"] = 1
+      if origin == "o" then
+        liveSlots["@A" .. selector .. "1:Roland"] = 810
+        liveSlots["@N1:BATTLE_ABILITY_GUARDIAN"] = 810
+      end
     else
-      assert(command=="@" .. kind .. "0:")
+      assert(command=="@" .. (slot[7] or kind) .. "0:")
       liveSlots[prefix .. "0:Roland"] = 0
     end
   end
@@ -450,6 +466,55 @@ for _, slot in ipairs({{"V", "G", "STEALTH", 2, 701}, {"F", "V", "ABSORB_FIRE", 
   assert(render(state) and writes==2)
 end
 print("Guest aligns the protective rows by exact identity and clears them on host expiry.")
+statusTurns["@P:Serenoa"] = 0
+state.revision = state.revision + 1
+state.statuses = {
+  ["1-1"]={d={turns=2, origin="0", source="2-1", row="m"}},
+  ["2-1"]={c={turns=99, origin="e", source="1-1", row="e"}}
+}
+local pairWrites = {}
+local coverAttackNumber = 16777216
+function AddBuffDebuffToUnit(name, command)
+  pairWrites[#pairWrites + 1] = command
+  if command == "@e99:Serenoa" then
+    assert(name == "Roland")
+    liveSlots["@Ld0:Roland"], liveSlots["@Ld1:Roland"] = 99, 900
+    liveSlots["@F1:BATTLE_STATUSEFFECT_COVER"] = 900
+    liveSlots["@Qd:Roland:Serenoa"] = 1
+    liveSlots["@Ad1:Roland"], liveSlots["@N1:BATTLE_ABILITY_COVER_P001"] = 901, 901
+    liveSlots["@Ad2:Roland"] = coverAttackNumber
+    liveSlots["@Ll0:Serenoa"], liveSlots["@Ll1:Serenoa"] = 2, 902
+    liveSlots["@F1:BATTLE_STATUSEFFECT_COVER_MASTER"] = 902
+    liveSlots["@Ql:Serenoa:Roland"] = 1
+  elseif command == "@m1:Roland" then
+    assert(name == "Serenoa")
+    liveSlots["@Ll0:Serenoa"] = 1
+  else
+    assert(name == "Roland" and command == "@e0:")
+    liveSlots["@Ld0:Roland"], liveSlots["@Ll0:Serenoa"] = 0, 0
+  end
+end
+local master = state.statuses["1-1"].d
+state.statuses["1-1"].d = nil
+assert(not render(state) and #pairWrites == 0)
+state.statuses["1-1"].d = master
+assert(render(state, true) and #pairWrites == 0, "native guest scheduling must precede Cover alignment")
+assert(not render(state) and #pairWrites == 1)
+assert(not render(state) and #pairWrites == 1, "mismatched attack name triggered a second write")
+liveSlots["@Ad2:Roland"] = 0
+assert(render(state) and #pairWrites == 1, "delayed correct readback should release the input gate")
+coverAttackNumber = 0
+liveSlots["@Ld0:Roland"], liveSlots["@Ll0:Serenoa"] = 0, 0
+assert(render(state, true) and #pairWrites == 1, "early native expiry should give way to local turn advancement")
+assert(render(state) and #pairWrites == 2, "restore the host pair when the guest scheduler reaches its actor")
+assert(render(state) and #pairWrites == 2)
+state.revision = state.revision + 1
+state.statuses["1-1"].d.turns = 1
+assert(render(state) and #pairWrites == 3)
+state.revision = state.revision + 1
+state.statuses = {}
+assert(render(state) and #pairWrites == 4)
+print("Guest installs the protected row before checking the linked master and clears both on expiry.")
 state.statusBridge = false
 print("Guest observes same-duration poison variants and reads back cleared ailments before accepting the cure snapshot.")
 
@@ -550,7 +615,10 @@ simulationOpen = true
 upvalue(OnActiveUnitPlayer, "snapshot", function()
   return {active="2-1", ready="1,2", winner=0, revision=7, ack=9}
 end)
-upvalue(OnActiveUnitPlayer, "render", function() return true end)
+upvalue(OnActiveUnitPlayer, "render", function(_, advancingGuestScheduler)
+  assert(advancingGuestScheduler, "guest turn catch-up must defer Cover repair")
+  return true
+end)
 OnActiveUnitPlayer()
 assert(cleared)
 local facing = upvalue(upvalue(order, "standby"), "chooseFacing")

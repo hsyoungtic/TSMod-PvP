@@ -1209,8 +1209,6 @@ def verify_native_status_triggers(folder):
 def verify_status_class_skills(folder):
     rules = json.loads((folder / "deployment.json").read_bytes())
     expected = (
-        ("p001", "BATTLE_ABILITY_COVER_P001", "c", 2),
-        ("p023", "BATTLE_ABILITY_COVER", "c", 2),
         ("p023", "BATTLE_ABILITY_GUARDIAN", "k", 4),
         ("p029", "BATTLE_ABILITY_TIME_BREAK", "z", 3),
     )
@@ -1248,25 +1246,46 @@ def verify_status_class_skills(folder):
         )
         return "east@" + rows + "@S:X;"
 
-    room, order = room_for("p001", 2)
-    order(1, "native_begin", "BATTLE_ABILITY_COVER_P001@8:11")
-    receipt = report(room) + "1-1:d2h011;1-2:c9e011;2-1:-;2-2:-"
-    order(1, "native_result", receipt)
-    assert room.statuses["1-2"]["c"] == (9, "1-1", "0", "e")
-    assert room.statuses["1-1"]["d"] == (2, "1-1", "0", "h")
-
-    room, order = room_for("p023", 2)
-    order(1, "native_begin", "BATTLE_ABILITY_COVER@8:11")
-    order(1, "native_result", report(room) + "1-1:d2h011;1-2:c9e011;2-1:-;2-2:-")
-    assert room.statuses["1-2"]["c"] == (9, "1-1", "0", "e")
+    for unit, ability, origin in (("p001", "COVER_P001", "e"), ("p023", "COVER", "h")):
+        room, order = room_for(unit, 2)
+        skill = "BATTLE_ABILITY_" + ability
+        assert room.stats["1-1"]["native_moves"][skill]["status"] == "c"
+        order(1, "native_begin", f"{skill}@8:11")
+        receipt = report(room)
+        revision = room.revision
+        for invalid in (
+            f"1-1:-;1-2:c99e{origin}11;2-1:-;2-2:-",
+            "1-1:d2m012;1-2:c99e011;2-1:-;2-2:-",
+            f"1-1:d2m012;1-2:c99e{origin}11;2-1:c99e{origin}11;2-2:-",
+        ):
+            try:
+                order(1, "native_result", receipt + invalid)
+            except ValueError:
+                assert room.revision == revision and not room.statuses["1-2"]
+            else:
+                raise AssertionError("Invalid Cover pair was accepted")
+        order(1, "native_result", receipt + f"1-1:d2m012;1-2:c99e{origin}11;2-1:-;2-2:-")
+        assert room.statuses["1-1"]["d"] == (2, "1-2", "0", "m")
+        assert room.statuses["1-2"]["c"] == (99, "1-1", origin, "e")
+        guest = state_line("abcdefabcdef", room.view(2), 0, 0)
+        assert f"1-2:c:99:1-1:{origin}:e" in guest
+        order(1, "wait")
+        handoff = ";".join(
+            f"{key}:{unit['hp']}:{int(unit['tp'])}:{unit['cell']}:{unit['facing']}"
+            for key, unit in room.units.items()
+        )
+        order(1, "engine_next", "2-1@" + handoff + "@S:X;1-1:-;1-2:-;2-1:-;2-2:-")
+        assert room.active == "2-1" and not any(room.statuses.values())
 
     room, order = room_for("p023", 4)
     order(1, "native_begin", "BATTLE_ABILITY_GUARDIAN@9:11")
-    order(1, "native_result", report(room) + "1-1:k3o011;1-2:-;2-1:-;2-2:-")
-    assert room.statuses["1-1"]["k"] == (3, "1-1", "0", "o")
+    order(1, "native_result", report(room) + "1-1:k3oo11;1-2:-;2-1:-;2-2:-")
+    assert room.statuses["1-1"]["k"] == (3, "1-1", "o", "o")
 
     room, order = room_for("p029", 3)
     order(1, "native_begin", "BATTLE_ABILITY_TIME_BREAK@9:11")
+    assert set(room.native_pending[2]) == {key for key, unit in room.units.items()
+                                         if key != room.active and unit["hp"] > 0}
     stops = ";".join(f"{key}:{'z2s011' if key != '1-1' else '-'}"
                      for key, unit in room.units.items() if unit["hp"] > 0)
     order(1, "native_result", report(room) + stops)
@@ -1274,7 +1293,7 @@ def verify_status_class_skills(folder):
                for key in room.units if key != "1-1" and room.units[key]["hp"] > 0)
     assert "z" not in room.statuses.get("1-1", {})
     assert room.active == "1-1"
-    print("Cover, Guardian and Time Break route through the exact status bridge.")
+    print("Guardian, Time Break and both Cover variants reuse the exact status bridge.")
 
 
 if __name__ == "__main__":

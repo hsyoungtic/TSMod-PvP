@@ -12,7 +12,7 @@
 [逐单位技能 CSV](skill-coverage.csv) 包含 30 名角色和 6 个士兵模板。普攻按单位计。开放项包含专项实验和有附加启动参数的条目。
 
 <!-- skill-coverage:begin -->
-技能目录共 203 条，已开放 183 条，其中 34 条有实机证据、149 条通过自动回归、0 条已有代码，另有 20 条关闭。
+技能目录共 203 条，已开放 173 条，其中 38 条有实机证据、135 条通过自动回归、0 条已有代码，另有 30 条关闭。
 <!-- skill-coverage:end -->
 
 更新覆盖时编辑 [技能证据记录](skill-evidence.json)，再从新的常规构建目录生成 CSV 和两份状态文档的统计。运行 `py docs/research/skill_matrix.py build/title_pvp_next/deployment.json`。自动回归使用 `automated`，已核实的实机结果使用 `live`。机制表用于解释跨技能行为和证据边界。

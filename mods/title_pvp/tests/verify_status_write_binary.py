@@ -7,7 +7,8 @@ import struct
 import sys
 import tempfile
 
-from capstone import CS_ARCH_X86, CS_MODE_64, Cs
+from capstone import CS_AC_WRITE, CS_ARCH_X86, CS_MODE_64, Cs
+from capstone.x86 import X86_OP_MEM, X86_REG_RSP
 
 
 MOD = Path(__file__).resolve().parents[1]
@@ -23,7 +24,7 @@ import terrain_lab as terrain
 def verify(stock):
     source = stock.read_bytes()
     terrain.verify_stock(source)
-    binding, stub = status.patches()
+    binding, stub, context_stub = status.patches()
     for address, expected, _ in (binding, stub, *duration.patches()):
         offset = host.file_offset(source, address)
         assert source[offset:offset + len(expected)] == expected
@@ -34,9 +35,16 @@ def verify(stock):
     assert code[selector_lea:selector_lea + 3] == b"\x4c\x8d\x15"
     selector_target = start + selector_lea + 7 + struct.unpack_from("<i", code, selector_lea + 3)[0]
     assert selector_target == status.SELECTOR_DATA
-    instructions = list(Cs(CS_ARCH_X86, CS_MODE_64).disasm(code, start))
+    disassembler = Cs(CS_ARCH_X86, CS_MODE_64)
+    disassembler.detail = True
+    instructions = list(disassembler.disasm(code, start))
     assert sum(i.size for i in instructions) == len(code)
-    selectors = "PSBTKGMDRIVFAEYJLXZHNUOWQgcqiehos"
+    context_start, _, context_code = context_stub
+    context = list(disassembler.disasm(context_code, context_start))
+    assert sum(i.size for i in context) == len(context_code)
+    assert context_start + len(context_code) <= status.CONTEXT_LIMIT
+    selectors = "PSBTKGMDRIVFAEYJLXZHNUOWQgcqiosehm"
+    assert len(set(selectors)) == len(selectors)
     expected_rows = (
         (2, b"POISON", b"POISON_THROW"),
         (3, b"SLEEP", b"SLEEPY_DAGGER"),
@@ -67,10 +75,11 @@ def verify(stock):
         (31, b"TEMPTATION_1T", b""),
         (6, b"ANGRY_1T", b""),
         (12, b"INVINCIBLE_TURN_1", b""),
-        (36, b"COVER", b""),
-        (44, b"COVER_MASTER", b""),
-        (35, b"CHANGE_AROUND_UNIT_PARAM", b""),
+        (35, b"CHANGE_AROUND_UNIT_PARAM", b"GUARDIAN"),
         (41, b"STOP", b""),
+        (36, b"COVER", b"COVER_P001"),
+        (36, b"COVER", b"COVER"),
+        (44, b"COVER_MASTER", b""),
     )
     data = status.selector_layout()[0]
     data_start = status.SELECTOR_DATA
@@ -79,10 +88,10 @@ def verify(stock):
     assert [(i.mnemonic, i.op_str) for i in instructions[7:14] if i.mnemonic in ("cmp", "add", "dec")] == [
         ("cmp", "al, byte ptr [r10]"), ("add", "r10, 8"), ("dec", "r8d"),
     ]
-    assert int(instructions[8].op_str, 16) == instructions[13].address
+    assert int(instructions[8].op_str, 16) == instructions[14].address
     assert int(instructions[11].op_str, 16) == instructions[7].address
-    assert instructions[13].op_str == "r8d, byte ptr [r10 + 1]"
-    assert [i.op_str for i in instructions[14:19]] == [
+    assert instructions[14].op_str == "r8d, byte ptr [r10 + 1]"
+    assert [i.op_str for i in instructions[15:20]] == [
         "r11d, byte ptr [r10 + 2]", "rax, word ptr [r10 + 4]", "rax, r10",
         "r9, word ptr [r10 + 6]", "r10, r9",
     ]
@@ -90,7 +99,7 @@ def verify(stock):
     def name_at(pointer):
         return data[pointer - data_start:].split(b"\0", 1)[0]
 
-    for index, (prefix, (enum, effect, attack)) in enumerate(zip(selectors, expected_rows)):
+    for index, (prefix, (enum, effect, attack)) in enumerate(zip(selectors, expected_rows, strict=True)):
         entry = 8 * index
         tag, effect_enum, base_field, relative_row, relative_attack = struct.unpack_from("<BBBxhh", data, entry)
         assert (tag, effect_enum, base_field) == (ord(prefix), enum, 0x34 if prefix in "HNUO" else 0x30)
@@ -100,27 +109,54 @@ def verify(stock):
     lua = (MOD / "src" / "steam_match.lua").read_text(encoding="utf-8")
     slots = dict(re.findall(r'(\w+)\s*=\s*"([^"]*)"', re.search(
         r"local statusSlotSelectors = \{([^}]*)\}", lua).group(1)))
-    for kind, enum in (("c", 36), ("d", 44), ("k", 35), ("z", 41)):
-        assert slots[kind] == chr(enum + 0x40), (kind, enum, slots.get(kind))
-    calls = [int(i.op_str, 16) for i in instructions if i.mnemonic == "call"]
+    rows = dict(re.findall(r'(\w+)\s*=\s*"([^"]*)"', re.search(
+        r"local statusRowCodes = \{([^}]*)\}", lua).group(1)))
+    kinds = dict(re.findall(r'(\w+)\s*=\s*"([^"]*)"', re.search(
+        r"local statusSlotByRow = \{([^}]*)\}", lua).group(1)))
+    for prefix, enum, row, _ in status.ORIGINS[-5:]:
+        if prefix != "h":
+            assert rows[row] == prefix
+        assert slots[kinds[rows[row]]] == chr(enum + 0x40)
+        assert enum in duration.NONSTACKING_ENUMS
+    calls = [int(i.op_str, 16) for i in instructions
+             if i.mnemonic == "call" and not context_start <= int(i.op_str, 16) < status.CONTEXT_LIMIT]
     assert calls == [duration.FIND_ACTOR, duration.FIND_ACTOR, status.TO_FNAME,
                      status.FIND_EFFECT_ROW, status.TO_FNAME, status.REMOVE_EFFECT, status.APPLY_EFFECT]
     stock_fallback = instructions[12]
     assert stock_fallback.mnemonic == "jmp" and int(stock_fallback.op_str, 16) == status.STOCK_ADD
     assert sum(i.mnemonic in ("je", "jne", "ja") and int(i.op_str, 16) == stock_fallback.address
-               for i in instructions) == 4
+               for i in instructions) == 2
     assert any(i.mnemonic == "sub" and i.op_str == "eax, dword ptr [rcx + rdx]" for i in instructions)
-    assert [(i.mnemonic, i.op_str) for i in instructions[-9:]] == [
-        ("mov", "qword ptr [rsp + 0x30], rax"),
-        ("mov", "r9, qword ptr [rsp + 0x50]"),
-        ("mov", "r8, qword ptr [rsp + 0x48]"),
-        ("mov", "rdx, qword ptr [rsp + 0x40]"),
-        ("mov", "rcx, qword ptr [r8]"),
-        ("add", "rcx, 0x180"),
-        ("call", hex(status.APPLY_EFFECT)),
-        ("add", "rsp, 0x78"),
-        ("ret", ""),
+    assert any(i.mnemonic == "imul" and i.op_str == "r9d, r9d, 0xa" for i in instructions)
+    assert [i.op_str for i in instructions if i.mnemonic == "movups"] == [
+        "xmm0, xmmword ptr [rcx + 0x110]", "xmmword ptr [rsp + 0x90], xmm0",
+        "xmm0, xmmword ptr [rsp + 0x80]", "xmmword ptr [rcx + 0x110], xmm0",
+        "xmm0, xmmword ptr [rsp + 0x90]", "xmmword ptr [rcx + 0x110], xmm0",
     ]
+    context_calls = [i.op_str for i in context if i.mnemonic == "call"]
+    assert [int(name, 16) for name in context_calls
+            if name.startswith("0x") and not context_start <= int(name, 16) < status.CONTEXT_LIMIT] == [
+        status.FIND_ABILITY_INDEX, status.GET_BATTLE_CONTROLLER, status.CREATE_ABILITY_ATTACK,
+        duration.FIND_ACTOR, duration.PIN_SOURCE,
+    ]
+    assert "qword ptr [rax + 0x120]" in context_calls
+    assert [(i.mnemonic, i.op_str) for i in context if i.op_str.startswith("dword ptr [rcx + 0x40]")] == [
+        ("mov", "dword ptr [rcx + 0x40], eax"),
+    ]
+    # The FName argument is two dwords. A byte store at +0x5F silently changes
+    # its number from zero to 0x01000000 even if the factory reported a match.
+    attack_arg = [(i.mnemonic, i.op_str) for i in instructions
+                  if i.op_str in ("rax, [rsp + 0x58]", "qword ptr [rsp + 0x30], rax")]
+    assert attack_arg == [("lea", "rax, [rsp + 0x58]"), ("mov", "qword ptr [rsp + 0x30], rax")]
+    attack_writes = [(i.mnemonic, i.op_str) for i in (*instructions, *context) for operand in i.operands
+                     if operand.type == X86_OP_MEM and operand.access & CS_AC_WRITE
+                     and operand.mem.base == X86_REG_RSP and operand.mem.disp < 0x60
+                     and operand.mem.disp + operand.size > 0x58]
+    assert attack_writes == [("mov", "qword ptr [rsp + 0x58], 0")]
+    targets = {i.address for i in (*instructions, *context)}
+    for instruction in (*instructions, *context):
+        if instruction.mnemonic.startswith("j") and instruction.op_str != hex(status.STOCK_ADD):
+            assert int(instruction.op_str, 16) in targets
 
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
@@ -150,6 +186,9 @@ def verify(stock):
                     buff.patch_lab_copy(exe, write=True, status_bridge=True)
                 status.patch_lab_copy(exe, terrain_bridge=with_terrain, buff_read=with_buffs)
                 status.verify_status_write_bridge(exe, terrain_bridge=with_terrain, buff_read=with_buffs)
+                patched = exe.read_bytes()
+                offset = host.file_offset(patched, context_start)
+                assert patched[offset:offset + len(context_code)] == context_code
         for mode in ("title-pvp", "title-pvp-peer"):
             exe = (root / "inventory" / "pvp_lab" / mode / "runtime"
                    / "TRIANGLE_STRATEGY" / "Binaries" / "Win64" / terrain.EXE)

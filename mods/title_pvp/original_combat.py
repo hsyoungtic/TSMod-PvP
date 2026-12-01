@@ -106,7 +106,6 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             ("BATTLE_ATTACKPARAM_ABILITY_KOT", "BATTLE_STATUSEFFECTATK_APLLY_TEMPTATION_1T"): "g",
             ("BATTLE_ATTACKPARAM_ABILITY_GOLD_RUSH", "BATTLE_STATUSEFFECTATK_APLLY_TEMPTATION_1T"): "g",
             ("BATTLE_ATTACKPARAM_ABILITY_SUCKER", "BATTLE_STATUSEFFECTATK_APLLY_TEMPTATION_II"): "g",
-            ("BATTLE_ATTACKPARAM_ABILITY_WHISPER", "BATTLE_STATUSEFFECTATK_APLLY_TEMPTATION"): "g",
             ("BATTLE_ATTACKPARAM_ABILITY_COVER_P001", "BATTLE_STATUSEFFECTATK_APLLY_COVER"): "c",
             ("BATTLE_ATTACKPARAM_ABILITY_COVER", "BATTLE_STATUSEFFECTATK_APLLY_COVER"): "c",
             ("BATTLE_ATTACKPARAM_ABILITY_GUARDIAN", "BATTLE_STATUSEFFECTATK_APLLY_GUARDIAN"): "k",
@@ -341,10 +340,11 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
               and (target, shape, impact) == ("FOR_ENEMY", "POINT", "DEBUFF")
               and delays_turn):
             impact = "DELAY_TURN"
-        multi_target = data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_TIME_BREAK"
+        global_status = (ailment(data) == "z" and (target, shape, impact) == ("FOR_ALL", "EXISTS_UNIT", "STATUS_EFFECT")
+                         and enum(data["eAttackableRangeType"]) == "EVERY" and not data["bFriendlyFire"])
         if ((target not in {"FOR_ENEMY", "FOR_FRIEND", "NONE"}
              and impact not in {"SWAP_POSITION", "MIXED_HP_LINE"} and not ball_throw
-             and not multi_target)
+             and not global_status)
                 or (target == "NONE" and impact not in {"POSITIONING", "FIELD_WALL"})
                 or (impact not in {"DAMAGE", "HEAL", "POSITIONING", "TURN_ORDER", "EXTRA_SERIES", "BULWARK",
                                    "SWAP_POSITION", "DELAY_TURN", "MIXED_HP_LINE", "STAT_BUFF", "FIELD_WALL"}
@@ -356,6 +356,7 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             "parameter": data["SelfId"],
             "delays_turn": delays_turn,
             "target": target, "shape": shape, "impact": impact,
+            "global_status": global_status,
             "minimum": data["iMinTargetRange"], "maximum": data["iMaxTargetRange"],
             "native_range": enum(data["eAttackableRangeType"]) == "THROW_PARABOLA"
                             and (impact in {"DELAY_TURN", "TURN_ORDER"} or ailment(data) == "M"),
@@ -495,7 +496,7 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
                 reasons.append("special_target")
             elif (command and "item_cost" not in reasons
                   and (command["target"] != "FOR_ALL"
-                       or command["parameter"] == "BATTLE_ATTACKPARAM_ABILITY_TIME_BREAK")
+                       or command["global_status"])
                   and not native_condition(data, definition)):
                 moves[key] = command
             if reasons:
