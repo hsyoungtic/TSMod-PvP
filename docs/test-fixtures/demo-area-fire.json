@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "map": "mine",
+  "teams": [
+    [
+      {"unit": "p018", "cell": "10:2", "facing": "south"},
+      {"unit": "sword", "cell": "12:2", "facing": "south"}
+    ],
+    [
+      {"unit": "p004", "cell": "10:19", "facing": "north"},
+      {"unit": "sword", "cell": "12:19", "facing": "north"}
+    ]
+  ]
+}

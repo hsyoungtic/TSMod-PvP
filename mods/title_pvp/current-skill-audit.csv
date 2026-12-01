@@ -1,0 +1,236 @@
+﻿Roster ID,角色,技能 ID,原版英文名,原版说明,当前处理,行为类型,额外操作,异常状态,增益状态,即时执行
+sword,剑兵,BATTLE_ABILITY_CHARGE_STRIKE,Mighty Strike,Deal physical damage to a single enemy.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+bow,弓兵,BATTLE_ABILITY_ICE_ARROW,Ice Arrow,Deal ice-type physical damage to a single enemy and freeze the ground.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+bow,弓兵,BATTLE_ABILITY_ICE_UNIT,Blessing of Ice,[Passive Skill] Increases your ice resistance while decreasing your fire resistance.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+spear,枪兵,BATTLE_ABILITY_SHIELD_SLAM,Shield Slam,Deal physical damage to a single enemy and knock them back 3 squares.,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+mage,法兵,BATTLE_ABILITY_HEAL_MAGIC,Cure Wounds,Grant HP to an ally.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+rogue,匕首兵,BATTLE_ABILITY_KNIFE_THROW,Throwing Knife,Deal physical damage to a single enemy.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+rogue,匕首兵,BATTLE_ABILITY_SUPER_JUMP,Wall Jump,"Move to an adjacent square with a height difference within 15 units, then gain the use of 1 more command. However, you can only move once.",未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+rider,骑兵,BATTLE_ABILITY_FALCONRY,Rapid Descent,Deal physical damage to a single enemy.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+rider,骑兵,BATTLE_ABILITY_WEAK_FLY,Hawk's Bane,[Passive Skill] Increases damage inflicted to you by arrows.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p001,瑟雷诺亚,BATTLE_ABILITY_ABILITY_DAMAGE_UP_INTIMIDATION_SWORD,Delaying Strike Damage Up,Increases damage dealt by Delaying Strike.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_ABILITY_DAMAGE,EOptionalEffect::NONE,,,
+p001,瑟雷诺亚,BATTLE_ABILITY_AROUND_BREAK,Sweeping Slash,Deal physical damage to all enemies within range.,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p001,瑟雷诺亚,BATTLE_ABILITY_ASSAULT,Hawk Dive,Deal physical damage to a single enemy.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p001,瑟雷诺亚,BATTLE_ABILITY_COUNTER_FORM,Counter Stance,[Passive Skill] Chance to deal a counterattack when attacked by an adjacent enemy.,未接入或仅由本地原版被动处理,EAbilityClassType::SET_STATUS_EFFECT,EOptionalEffect::NONE,,,
+p001,瑟雷诺亚,BATTLE_ABILITY_COVER_P001,Shielding Stance,Take 50% of damage for a selected ally for 2 turns. You can only take damage when within 3 squares of the target.,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_COVER,None,True
+p001,瑟雷诺亚,BATTLE_ABILITY_DEFEAT,Pursuit Stance,[Passive Skill] Increases accuracy of and damage dealt by follow-up attacks.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_PURSUIT_DAMAGE,EOptionalEffect::NONE,,,
+p001,瑟雷诺亚,BATTLE_ABILITY_HP_BONUS,Rout and Recover,[Passive Skill] Recover HP when you defeat an enemy.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM_KILL_ENEMY,EOptionalEffect::NONE,,,
+p001,瑟雷诺亚,BATTLE_ABILITY_INTIMIDATION_SWORD,Delaying Strike,Deal physical damage to a single enemy and delay its turn.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p001,瑟雷诺亚,BATTLE_ABILITY_READINESS_OF_MASTER,Strength in Numbers,[Passive Skill] Increases your strength when allies are nearby.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM_ALLIES_AROUND_THERE,EOptionalEffect::NONE,None,None,True
+p001,瑟雷诺亚,BATTLE_ABILITY_SEL_FLAG,Under Conviction's Banner,Grant 1 TP to all allies within range.,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p001,瑟雷诺亚,BATTLE_ABILITY_WEAPON_BONUS_DEF_UP,Physical Defense Up I,Increases physical defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p001,瑟雷诺亚,BATTLE_ABILITY_WEAPON_BONUS_HP_UP,HP Up I,Increases max HP by 10.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p001,瑟雷诺亚,BATTLE_ABILITY_WEAPON_BONUS_HP_UP_II,HP Up II,Increases max HP by 15.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p001,瑟雷诺亚,BATTLE_ABILITY_WEAPON_BONUS_LUK_UP,Luck Up I,Increases luck by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p001,瑟雷诺亚,BATTLE_ABILITY_WEAPON_BONUS_LUK_UP_II,Luck Up II,Increases luck by 2.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p001,瑟雷诺亚,BATTLE_ABILITY_WEAPON_BONUS_MDF_UP,Magic Defense Up I,Increases magic defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p001,瑟雷诺亚,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p001,瑟雷诺亚,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_II,Weapon Damage Up II,Increases weapon potency by 10 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p001,瑟雷诺亚,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_RANK2,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p002,罗兰,BATTLE_ABILITY_CLEAR_VIEW,Spring in Your Step,[Passive Skill] Increases your movement by 1 with clear weather.,未接入或仅由本地原版被动处理,EAbilityClassType::POWER_UP_MOV_PARAM_BY_WEATHER,EOptionalEffect::NONE,,,
+p002,罗兰,BATTLE_ABILITY_DRAGON_FLASH,Flash of Steel,Deal physical damage to any enemies in a straight line of 5 squares.,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p002,罗兰,BATTLE_ABILITY_HPMAX_LUK_UP,Fit and Fortuitous,[Passive Skill] Increases your luck at max HP.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM_HP_HIGH,EOptionalEffect::NONE,,,
+p002,罗兰,BATTLE_ABILITY_INCIDENTALLY_STAB,Opportune Attack,[Passive Skill] Deals physical damage to a single adjacent enemy when moving 5 squares or more.,未接入或仅由本地原版被动处理,EAbilityClassType::INTERRUPT_ATTACK_MOVE_AFTER,EOptionalEffect::NONE,,,
+p002,罗兰,BATTLE_ABILITY_RUN_THROUGH,Rush,"Move 4 squares in a straight line, dealing physical damage to any enemies in 3 squares along the way.",未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p002,罗兰,BATTLE_ABILITY_STABBER,Four Dragons,"Deal physical damage to a single enemy, ignoring their defense.",行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p002,罗兰,BATTLE_ABILITY_THRUST_AWAY,Pushback,Deal physical damage to an enemy and knock them back 3 squares.,原版数据近似,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p002,罗兰,BATTLE_ABILITY_TP_REDUCTION_TWO_STAGE_THRUST,Double Thrust TP -1,Decreases TP cost of Double Thrust by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::REDUCE_CONSUME_TP,EOptionalEffect::NONE,,,
+p002,罗兰,BATTLE_ABILITY_TWO_STAGE_THRUST,Double Thrust,Deal physical damage to a single enemy.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p002,罗兰,BATTLE_ABILITY_WEAK_RIDE,Knight's Bane,[Passive Skill] Increases damage inflicted to you by spears.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p002,罗兰,BATTLE_ABILITY_WEAPON_ABILITY_CRITICAL_UP,Critical Damage Up,[Passive Skill] Increases damage dealt by critical hits.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM_AT_CRITICAL,EOptionalEffect::NONE,,,
+p002,罗兰,BATTLE_ABILITY_WEAPON_BONUS_DEF_UP,Physical Defense Up I,Increases physical defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p002,罗兰,BATTLE_ABILITY_WEAPON_BONUS_HP_UP,HP Up I,Increases max HP by 10.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p002,罗兰,BATTLE_ABILITY_WEAPON_BONUS_HP_UP_II,HP Up II,Increases max HP by 15.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p002,罗兰,BATTLE_ABILITY_WEAPON_BONUS_LUK_UP_III,Luck Up III,Increases luck by 3.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p002,罗兰,BATTLE_ABILITY_WEAPON_BONUS_MDF_UP,Magic Defense Up I,Increases magic defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p002,罗兰,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p002,罗兰,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_II,Weapon Damage Up II,Increases weapon potency by 10 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p002,罗兰,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_RANK2,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p003,本尼迪克,BATTLE_ABILITY_ABILITY_EFFECT_UP_DEFFENCE_MEASURE,Bulwark Effect Up,Increases the effect of Bulwark.,未接入或仅由本地原版被动处理,EAbilityClassType::SWAP_BUFF_EFFECT,EOptionalEffect::NONE,,,
+p003,本尼迪克,BATTLE_ABILITY_ABILITY_EFFECT_UP_FIGHTING_SPIRIT,Raging Beast Effect Up,Increases the effect of Raging Beast.,未接入或仅由本地原版被动处理,EAbilityClassType::SWAP_BUFF_EFFECT,EOptionalEffect::NONE,,,
+p003,本尼迪克,BATTLE_ABILITY_ABILITY_EXTENSION_MOVE_UP_2,Bird of Prey Duration +1,Increases effect duration of Bird of Prey by 1 turn.,未接入或仅由本地原版被动处理,EAbilityClassType::ENHANCE_EFFECT_TURN,EOptionalEffect::NONE,,,
+p003,本尼迪克,BATTLE_ABILITY_CALM,Remain Calm,"[Passive Skill] Grants immunity to silence, fury, and temptation.",未接入或仅由本地原版被动处理,EAbilityClassType::RESIST,EOptionalEffect::NONE,,,
+p003,本尼迪克,BATTLE_ABILITY_DEFFENCE_MEASURE,Bulwark,Raise an ally's physical defense and magic defense for %_BUFF_EFFECT_TURN_% turn(s).,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,BATTLE_BUFFEFFECTATK_B_DEFFENCE_MEASURE,True
+p003,本尼迪克,BATTLE_ABILITY_FIGHTING_SPIRIT,Raging Beast,Raise an ally's strength and magic attack for %_BUFF_EFFECT_TURN_% turn(s).,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,BATTLE_BUFFEFFECTATK_B_FIGHTING_SPIRIT,True
+p003,本尼迪克,BATTLE_ABILITY_GLASS_SHIELD,Dragon Shield,Grant 1 instance of invincibility to all allies within range.,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_INVINCIBLE_COUNT,None,True
+p003,本尼迪克,BATTLE_ABILITY_MOVE_UP_2,Bird of Prey,Raise an ally's movement and jump by 1 for %_BUFF_EFFECT_TURN_% turn(s).,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,BATTLE_BUFFEFFECTATK_B_MOVE_UP_2,True
+p003,本尼迪克,BATTLE_ABILITY_MULTI_ACTION,Twofold Turn,Grant an ally the chance to act twice on their next turn.,未接入或仅由本地原版被动处理,EAbilityClassType::ACT_TWICE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_MULTI_ACTION,None,True
+p003,本尼迪克,BATTLE_ABILITY_TP_PLUS,Initial TP+,[Passive Skill] Grants 1 TP at the start of a battle.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM_BATTLE_START,EOptionalEffect::NONE,,,
+p003,本尼迪克,BATTLE_ABILITY_URGENT,Now...!,Move an ally's turn to directly after your own.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_CT,EOptionalEffect::NONE,None,None,True
+p003,本尼迪克,BATTLE_ABILITY_WEAPON_BONUS_DEF_UP,Physical Defense Up I,Increases physical defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p003,本尼迪克,BATTLE_ABILITY_WEAPON_BONUS_HP_UP,HP Up I,Increases max HP by 10.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p003,本尼迪克,BATTLE_ABILITY_WEAPON_BONUS_HP_UP_II,HP Up II,Increases max HP by 15.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p003,本尼迪克,BATTLE_ABILITY_WEAPON_BONUS_MDF_UP,Magic Defense Up I,Increases magic defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p003,本尼迪克,BATTLE_ABILITY_WEAPON_BONUS_SPD_UP,Speed Up I,Increases speed by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p003,本尼迪克,BATTLE_ABILITY_WEAPON_BONUS_SPD_UP_II,Speed Up II,Increases speed by 2.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p003,本尼迪克,BATTLE_ABILITY_WEAPON_BONUS_STR_UP,Strength Up I,Increases strength by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p003,本尼迪克,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p003,本尼迪克,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_RANK2,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p004,芙蕾德丽卡,BATTLE_ABILITY_ABILITY_DAMAGE_UP_FIRE_MAGIC,Scorch Damage Up,Increases damage dealt by Scorch.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_ABILITY_DAMAGE,EOptionalEffect::NONE,,,
+p004,芙蕾德丽卡,BATTLE_ABILITY_ABSORB_FIRE,Fire Eater,Grant an ally the ability to absorb fire for %_STATUS_EFFECT_TURN_% turn(s).,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_ABSORB_FIRE,None,True
+p004,芙蕾德丽卡,BATTLE_ABILITY_FIRE_001,Sunfall,"Cast for 1 turn. Use all TP to deal fire-type magic damage, setting the ground ablaze. The more TP consumed, the stronger the attack.",未接入或仅由本地原版被动处理,EAbilityClassType::EXPEND_ALL_TP,EOptionalEffect::NONE,None,None,False
+p004,芙蕾德丽卡,BATTLE_ABILITY_FIRE_CARNIVAL,Pillars of Fire,"Deal fire-type magic damage to enemies across 5 horizontal squares, and set the ground ablaze.",未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p004,芙蕾德丽卡,BATTLE_ABILITY_FIRE_MAGIC,Scorch,Deal fire-type magic damage to all enemies within range and set the ground ablaze.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p004,芙蕾德丽卡,BATTLE_ABILITY_FIRE_UNIT,Blessing of Fire,[Passive Skill] Increases your fire resistance while decreasing your ice resistance.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p004,芙蕾德丽卡,BATTLE_ABILITY_FLAME_CHAIN,Blazing Chains,"Deal fire-type magic damage to an enemy, slow their movement by 1 for %_BUFF_EFFECT_TURN_% turn(s), and set the ground ablaze.",原版数据近似,EAbilityClassType::NONE,EOptionalEffect::NONE,None,BATTLE_BUFFEFFECTATK_B_FLAME_CHAIN,True
+p004,芙蕾德丽卡,BATTLE_ABILITY_FLAME_CHILD,Magic Ablaze,[Passive Skill] Increases your magic attack when on a square that is set ablaze.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM_ON_FLAME,EOptionalEffect::NONE,,,
+p004,芙蕾德丽卡,BATTLE_ABILITY_REVENGE_FLAME,Flame Shield,"Raise an ally's fire resistance for %_BUFF_EFFECT_TURN_% turn(s), and grant them the ability to counter fire attacks.",未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_COUNTER_FIRE,BATTLE_BUFFEFFECTATK_B_VEIL_OF_PROTECTION_FIRE,True
+p004,芙蕾德丽卡,BATTLE_ABILITY_TP_BONUS,K.O. TP+,[Passive Skill] Grants 1 TP when you defeat an enemy.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM_KILL_ENEMY,EOptionalEffect::NONE,,,
+p004,芙蕾德丽卡,BATTLE_ABILITY_WEAPON_ABILITY_SUNNY_FIRE_UP,"Clear Skies, Fire Damage Up",[Passive Skill] Increases fire damage dealt with clear weather.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM_AT_TARGET_WEATHER,EOptionalEffect::NONE,,,
+p004,芙蕾德丽卡,BATTLE_ABILITY_WEAPON_BONUS_DEF_UP,Physical Defense Up I,Increases physical defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p004,芙蕾德丽卡,BATTLE_ABILITY_WEAPON_BONUS_HP_UP,HP Up I,Increases max HP by 10.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p004,芙蕾德丽卡,BATTLE_ABILITY_WEAPON_BONUS_INT_UP,Magic Up I,Increases magic attack by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p004,芙蕾德丽卡,BATTLE_ABILITY_WEAPON_BONUS_INT_UP_II,Magic Up II,Increases magic attack by 2.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p004,芙蕾德丽卡,BATTLE_ABILITY_WEAPON_BONUS_MDF_UP,Magic Defense Up I,Increases magic defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p004,芙蕾德丽卡,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p004,芙蕾德丽卡,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_RANK2,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p005,吉拉,BATTLE_ABILITY_ABILITY_EXTENSION_ACCELERATION,Haste Duration +1,Increases effect duration of Haste by 1 turn.,未接入或仅由本地原版被动处理,EAbilityClassType::ENHANCE_EFFECT_TURN,EOptionalEffect::NONE,,,
+p005,吉拉,BATTLE_ABILITY_ABILITY_RANGE_UPALL_ABILITY,Ability Range +1,Increases range of command abilities by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::RANGE_EXTEND,EOptionalEffect::NONE,,,
+p005,吉拉,BATTLE_ABILITY_ACCELERATION,Haste,Raise an ally's speed for %_BUFF_EFFECT_TURN_% turn(s).,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,BATTLE_BUFFEFFECTATK_B_ACCELERATION_MAGIC,True
+p005,吉拉,BATTLE_ABILITY_AREA_HEAL_MAGIC,Sanctuary,Grant HP to all allies within range.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p005,吉拉,BATTLE_ABILITY_AUTO_REVIVE,Miraculous Light,Grants an ally the ability to recover 1 time after falling in battle.,未接入或仅由本地原版被动处理,EAbilityClassType::AUTO_REVIVE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_AUTO_REVIVE,None,True
+p005,吉拉,BATTLE_ABILITY_GREAT_HEAL_MAGIC,Mend Wounds,Grant a large amount of HP to an ally.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p005,吉拉,BATTLE_ABILITY_HEAL_MAGIC_2,Cure Wounds,Grant HP to an ally.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p005,吉拉,BATTLE_ABILITY_PRIORITY_TO_SERIOUSLY,For Those in Need,[Passive Skill] Grants additional HP to allies at 50% or less of their maximum HP when using health-restoring commands.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_VALUE_BY_HP,EOptionalEffect::NONE,,,
+p005,吉拉,BATTLE_ABILITY_RUN_AWAY,Fight or Flight,[Passive Skill] Increases your movement by 1 when enemies are nearby.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM_ALLIES_AROUND_THERE,EOptionalEffect::NONE,None,None,True
+p005,吉拉,BATTLE_ABILITY_STATUS_CURE_MAGIC,Heal What Ails You,Heal an ally's status ailments.,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_REMOVE_ALL,None,True
+p005,吉拉,BATTLE_ABILITY_WEAPON_BONUS_AGI_UP,Evasion Up I,Increases evasion by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p005,吉拉,BATTLE_ABILITY_WEAPON_BONUS_DEF_UP,Physical Defense Up I,Increases physical defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p005,吉拉,BATTLE_ABILITY_WEAPON_BONUS_HP_UP,HP Up I,Increases max HP by 10.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p005,吉拉,BATTLE_ABILITY_WEAPON_BONUS_INT_UP,Magic Up I,Increases magic attack by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p005,吉拉,BATTLE_ABILITY_WEAPON_BONUS_INT_UP_II,Magic Up II,Increases magic attack by 2.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p005,吉拉,BATTLE_ABILITY_WEAPON_BONUS_JUMP_UP,Jump Up I,Increases jump by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p005,吉拉,BATTLE_ABILITY_WEAPON_BONUS_MDF_UP,Magic Defense Up I,Increases magic defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p005,吉拉,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_HEALER,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage and restore more HP.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p005,吉拉,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_HEALER_RANK2,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage and restore more HP.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p006,安娜,BATTLE_ABILITY_BREAKDOWN,Deadly Blaze,"Deal physical damage to a single enemy, and lower their physical defense and magic defense for %_BUFF_EFFECT_TURN_% turn(s).",原版数据近似,EAbilityClassType::NONE,EOptionalEffect::NONE,None,BATTLE_BUFFEFFECTATK_DB_BREAKDOWN,True
+p006,安娜,BATTLE_ABILITY_DOUBLE_ACTION,Act Twice,[Passive Skill] Grants 2 actions during a single turn. Can only move once.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_ACTION_COUNT,EOptionalEffect::NONE,,,
+p006,安娜,BATTLE_ABILITY_POISON_THROW,Throw Poison,"Deal physical damage to a single enemy, and have a chance to poison them for %_STATUS_EFFECT_TURN_% turn(s).",原版数据近似,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_POISON_II,None,True
+p006,安娜,BATTLE_ABILITY_PRESERVE_HP,Remain and Recover,[Passive Skill] Recover HP when not moving or using commands on your turn.,未接入或仅由本地原版被动处理,EAbilityClassType::RECOVER_TP_FROM_PRESERVE,EOptionalEffect::NONE,,,
+p006,安娜,BATTLE_ABILITY_SLEEPY_DAGGER,Slumber Stab,"Deal physical damage to an enemy, and have a chance to put them to sleep for %_STATUS_EFFECT_TURN_% turn(s).",原版数据近似,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_SLEEP_II,None,True
+p006,安娜,BATTLE_ABILITY_STEALTH,Take Cover,Become invisible for %_STATUS_EFFECT_TURN_% turn(s). Effect will be lost if you attack or stand directly in front of a foe.,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_STEALTH,None,True
+p006,安娜,BATTLE_ABILITY_SURPRISE_ATTACK,Surprise Attack,[Passive Skill] Increases damage dealt while taking cover.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM_STATUS_EFFECT,EOptionalEffect::NONE,,,
+p006,安娜,BATTLE_ABILITY_TP_REDUCTION_VERTICAL_JUMP,Surmount TP -1,Decreases TP cost of Surmount by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::REDUCE_CONSUME_TP,EOptionalEffect::NONE,,,
+p006,安娜,BATTLE_ABILITY_VERTICAL_JUMP,Surmount,Move to an adjacent square with a height difference within 15 units.,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p006,安娜,BATTLE_ABILITY_WEAPON_ABILITY_ADD_BACK_DAMAGE,Back Attack Damage Up,[Passive Skill] Increases damage dealt when attacking an enemy from behind.,未接入或仅由本地原版被动处理,EAbilityClassType::DAMAGE_ADD_AT_DIRECTION,EOptionalEffect::NONE,,,
+p006,安娜,BATTLE_ABILITY_WEAPON_BONUS_DEF_UP,Physical Defense Up I,Increases physical defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p006,安娜,BATTLE_ABILITY_WEAPON_BONUS_DEF_UP_II,Physical Defense Up II,Increases physical defense by 2.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p006,安娜,BATTLE_ABILITY_WEAPON_BONUS_DEX_UP,Accuracy Up I,Increases accuracy by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p006,安娜,BATTLE_ABILITY_WEAPON_BONUS_HP_UP,HP Up I,Increases max HP by 10.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p006,安娜,BATTLE_ABILITY_WEAPON_BONUS_SPD_UP,Speed Up I,Increases speed by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p006,安娜,BATTLE_ABILITY_WEAPON_BONUS_SPD_UP_II,Speed Up II,Increases speed by 2.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p006,安娜,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p006,安娜,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_II,Weapon Damage Up II,Increases weapon potency by 10 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p006,安娜,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_RANK2,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p007,修艾特,BATTLE_ABILITY_ABILITY_EXTENSION_STITCH_SHADOW,Shadowstitching Arrow Duration +1,Increases effect duration of Shadowstitching Arrow by 1 turn.,未接入或仅由本地原版被动处理,EAbilityClassType::ENHANCE_EFFECT_TURN,EOptionalEffect::NONE,,,
+p007,修艾特,BATTLE_ABILITY_AUTO_ATTACK_BOW,Sights Set,Deal physical damage to enemies within your weapon's range for %_STATUS_EFFECT_TURN_% turn(s).,未接入或仅由本地原版被动处理,EAbilityClassType::AUTO_ATTACK_BY_BOW,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_AMBUSH_BY_BOW,None,True
+p007,修艾特,BATTLE_ABILITY_BLIND_ARROW,Blinding Arrow,"Deal physical damage to an enemy, and have a chance to blind them for %_STATUS_EFFECT_TURN_% turn(s).",原版数据近似,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_BLIND_II,None,True
+p007,修艾特,BATTLE_ABILITY_CHILL,Insult to Injury,[Passive Skill] Increases your critical hit rate against enemies with 50% or less HP remaining.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_CRITICAL_RATE_BY_HP,EOptionalEffect::NONE,,,
+p007,修艾特,BATTLE_ABILITY_HAWK_SHOT,Fell Swoop,Deal physical damage to a single enemy.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p007,修艾特,BATTLE_ABILITY_JUDGEMENT_RAY,Shooting Star,"Soar up high on Flugie, then deal physical damage to a single enemy from above.",行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p007,修艾特,BATTLE_ABILITY_JUMPSTART,A Rise in Range,[Passive Skill] Increases the range of the first normal attack used after battle begins by 2.,未接入或仅由本地原版被动处理,EAbilityClassType::RANGE_EXTEND,EOptionalEffect::NONE,,,
+p007,修艾特,BATTLE_ABILITY_STITCH_SHADOW,Shadowstitching Arrow,"Deal physical damage to an enemy, and have a chance to immobilize them for %_STATUS_EFFECT_TURN_% turn(s).",未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_IMMOVABLE_II,None,True
+p007,修艾特,BATTLE_ABILITY_SUREHIT,Focus,"Raise your accuracy and luck, then gain the use of 1 more command. However, you can only move once.",未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,BATTLE_BUFFEFFECTATK_B_SUREHIT,True
+p007,修艾特,BATTLE_ABILITY_WEAK_FLY,Hawk's Bane,[Passive Skill] Increases damage inflicted to you by arrows.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p007,修艾特,BATTLE_ABILITY_WEAPON_BONUS_DEF_UP,Physical Defense Up I,Increases physical defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p007,修艾特,BATTLE_ABILITY_WEAPON_BONUS_DEX_UP,Accuracy Up I,Increases accuracy by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p007,修艾特,BATTLE_ABILITY_WEAPON_BONUS_DEX_UP_II,Accuracy Up II,Increases accuracy by 2.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p007,修艾特,BATTLE_ABILITY_WEAPON_BONUS_DEX_UP_III,Accuracy Up III,Increases accuracy by 3.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p007,修艾特,BATTLE_ABILITY_WEAPON_BONUS_HP_UP,HP Up I,Increases max HP by 10.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p007,修艾特,BATTLE_ABILITY_WEAPON_BONUS_LUK_UP,Luck Up I,Increases luck by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p007,修艾特,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p007,修艾特,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_RANK2,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p007,修艾特,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_RANGE,Normal Attack Range +1,Increases range of normal attacks by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::RANGE_EXTEND,EOptionalEffect::NONE,,,
+p008,艾拉德尔,BATTLE_ABILITY_ATTACK_FORM,On the Attack,"Raise your strength, but lower your physical defense for %_BUFF_EFFECT_TURN_% turn(s).",未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,BATTLE_BUFFEFFECTATK_B_ATTACK_FORM,True
+p008,艾拉德尔,BATTLE_ABILITY_IRONBACK,Steelback,[Passive Skill] Decreases damage when being hit from behind.,未接入或仅由本地原版被动处理,EAbilityClassType::DAMAGE_REDUCTION_AT_DIRECTION,EOptionalEffect::NONE,,,
+p008,艾拉德尔,BATTLE_ABILITY_LEAVE_IT,King's Shield,Become invincible and infuriate all enemies within range for 1 turn.,未接入或仅由本地原版被动处理,EAbilityClassType::INVINCIBLE_ENEMY_PROVOCATE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_ANGRY_1T_100,None,True
+p008,艾拉德尔,BATTLE_ABILITY_MOV_UP_P008,Sprint,Raise your movement by 1 for %_BUFF_EFFECT_TURN_% turn(s).,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,BATTLE_BUFFEFFECTATK_B_MOV_UP,True
+p008,艾拉德尔,BATTLE_ABILITY_PHYSICS_COUNTER,Physical Counter,[Passive Skill] Always counterattack upon taking physical damage from an adjacent enemy.,未接入或仅由本地原版被动处理,EAbilityClassType::SET_STATUS_EFFECT,EOptionalEffect::NONE,,,
+p008,艾拉德尔,BATTLE_ABILITY_PINCH_DEF_UP,Desperate Defense,[Passive Skill] Decreases damage taken when HP is at 50% or below.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM_HP_LOW,EOptionalEffect::NONE,,,
+p008,艾拉德尔,BATTLE_ABILITY_PROVOCATION,Provoke,Chance to infuriate all enemies within range for %_STATUS_EFFECT_TURN_% turn(s).,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_ANGRY,None,True
+p008,艾拉德尔,BATTLE_ABILITY_TACKLE,Ram Foe,"Deal physical damage to a single enemy, knock them back 5 squares, and move forward 1 square.",未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p008,艾拉德尔,BATTLE_ABILITY_TP_REDUCTION_PHYSICS_COUNTER,Provoke TP -1,Decreases TP cost of Provoke by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::REDUCE_CONSUME_TP,EOptionalEffect::NONE,,,
+p008,艾拉德尔,BATTLE_ABILITY_WEAPON_BONUS_DEF_UP,Physical Defense Up I,Increases physical defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p008,艾拉德尔,BATTLE_ABILITY_WEAPON_BONUS_DEF_UP_II,Physical Defense Up II,Increases physical defense by 2.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p008,艾拉德尔,BATTLE_ABILITY_WEAPON_BONUS_DEF_UP_III,Physical Defense Up III,Increases physical defense by 3.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p008,艾拉德尔,BATTLE_ABILITY_WEAPON_BONUS_HP_UP,HP Up I,Increases max HP by 10.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p008,艾拉德尔,BATTLE_ABILITY_WEAPON_BONUS_MDF_UP,Magic Defense Up I,Increases magic defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p008,艾拉德尔,BATTLE_ABILITY_WEAPON_BONUS_MDF_UP_II,Magic Defense Up II,Increases magic defense by 2.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p008,艾拉德尔,BATTLE_ABILITY_WEAPON_BONUS_PHYSICS_DAMAGE_UP,Physical Damage Up,Increases physical damage dealt.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p008,艾拉德尔,BATTLE_ABILITY_WEAPON_BONUS_STR_UP,Strength Up I,Increases strength by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p008,艾拉德尔,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p008,艾拉德尔,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_RANK2,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p009,路德鲁夫,BATTLE_ABILITY_AIMSHOT,Those Who Wait,[Passive Skill] Increases your accuracy and luck on your next turn when you finish your current turn without moving.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM_AT_NO_MOVE,EOptionalEffect::NONE,,,
+p009,路德鲁夫,BATTLE_ABILITY_BOOBY_TRAP,Steel Trap,Set a trap on a selected square that will deal physical damage and end the turn of anyone who steps on it. Up to 3 traps can be set.,未接入或仅由本地原版被动处理,EAbilityClassType::SET_TRAP,EOptionalEffect::NONE,None,None,True
+p009,路德鲁夫,BATTLE_ABILITY_KB_ARROW_2,Staggering Arrow,Deal physical damage to a single enemy and knock them back 2 squares.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p009,路德鲁夫,BATTLE_ABILITY_PIERCING_ARROW,Straight Shot,Deal physical damage to a single enemy.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p009,路德鲁夫,BATTLE_ABILITY_RUN_AWAY,Fight or Flight,[Passive Skill] Increases your movement by 1 when enemies are nearby.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM_ALLIES_AROUND_THERE,EOptionalEffect::NONE,None,None,True
+p009,路德鲁夫,BATTLE_ABILITY_SAMIDARE_ARROW,Rain of Arrows,Deal physical damage to all enemies within range.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p009,路德鲁夫,BATTLE_ABILITY_SHOOTERS_HIGH,Thrill of the Hunt,[Passive Skill] Increases your speed for 1 turn when you defeat an enemy.,未接入或仅由本地原版被动处理,EAbilityClassType::KILL_ADD_BUFF,EOptionalEffect::NONE,,,
+p009,路德鲁夫,BATTLE_ABILITY_TRANQUILIZER,Slumber Shot,Deal physical damage to a single enemy and have a chance to put them to sleep for %_STATUS_EFFECT_TURN_% turn(s).,原版数据近似,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_SLEEP_II,None,True
+p009,路德鲁夫,BATTLE_ABILITY_WEAPON_BONUS_DEX_UP,Accuracy Up I,Increases accuracy by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p009,路德鲁夫,BATTLE_ABILITY_WEAPON_BONUS_HP_UP,HP Up I,Increases max HP by 10.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p009,路德鲁夫,BATTLE_ABILITY_WEAPON_BONUS_HP_UP_II,HP Up II,Increases max HP by 15.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p009,路德鲁夫,BATTLE_ABILITY_WEAPON_BONUS_LUK_UP,Luck Up I,Increases luck by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p009,路德鲁夫,BATTLE_ABILITY_WEAPON_BONUS_LUK_UP_II,Luck Up II,Increases luck by 2.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p009,路德鲁夫,BATTLE_ABILITY_WEAPON_BONUS_SPD_UP,Speed Up I,Increases speed by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p009,路德鲁夫,BATTLE_ABILITY_WEAPON_BONUS_STR_UP,Strength Up I,Increases strength by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p009,路德鲁夫,BATTLE_ABILITY_WEAPON_BONUS_STR_UP_RANK2,Strength Up I,Increases strength by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p009,路德鲁夫,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p009,路德鲁夫,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_II,Weapon Damage Up II,Increases weapon potency by 10 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p009,路德鲁夫,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_RANK2,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p010,克伦蒂,BATTLE_ABILITY_ABILITY_DAMAGE_UP_ICE_MAGIC,Icy Breath Damage Up,Increases damage dealt by Icy Breath.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_ABILITY_DAMAGE,EOptionalEffect::NONE,,,
+p010,克伦蒂,BATTLE_ABILITY_ICE_MAGIC,Icy Breath,Deal ice-type magic damage to all enemies within range and freeze the ground.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p010,克伦蒂,BATTLE_ABILITY_ICE_SPECIAL,Glacial Moon,"Deal ice-type magic damage to all enemies within range, and freeze the ground. Reaches further and deals greater damage than Icy Breath.",原版数据近似,EAbilityClassType::NONE,EOptionalEffect::NONE,None,BATTLE_BUFFEFFECTATK_DB_UN_BUFF,True
+p010,克伦蒂,BATTLE_ABILITY_ICE_SPIKE,Icy Tomb,"Deal ice-type magic damage to all enemies standing on icy squares within range, and unfreeze the target squares.",未接入或仅由本地原版被动处理,EAbilityClassType::REMOVE_FROZEN_FLOOR,EOptionalEffect::NONE,None,None,True
+p010,克伦蒂,BATTLE_ABILITY_ICE_UNIT,Blessing of Ice,[Passive Skill] Increases your ice resistance while decreasing your fire resistance.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p010,克伦蒂,BATTLE_ABILITY_ICE_WALL,Wall of Ice,Create an obstacle across 3 horizontal squares. The obstacle will disappear over time.,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p010,克伦蒂,BATTLE_ABILITY_ICY,Frosty Fetters,"Deal ice-type magic damage to a single enemy, have a chance to silence them for %_STATUS_EFFECT_TURN_% turn(s), and freeze the ground.",原版数据近似,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_SILENCE_II,None,True
+p010,克伦蒂,BATTLE_ABILITY_I_LIKE_COLD,TP+ on Ice,[Passive Skill] Grants 1 TP at the start of your turn when standing on an icy square.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM_ON_ICE,EOptionalEffect::NONE,,,
+p010,克伦蒂,BATTLE_ABILITY_REFLECT_ICE,Shield of Ice,Grant an ally a barrier that prevents them from taking damage once and counters when attacked.,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_REFLECT_ICE,None,True
+p010,克伦蒂,BATTLE_ABILITY_WEAPON_BONUS_AGI_UP,Evasion Up I,Increases evasion by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p010,克伦蒂,BATTLE_ABILITY_WEAPON_BONUS_DEF_UP,Physical Defense Up I,Increases physical defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p010,克伦蒂,BATTLE_ABILITY_WEAPON_BONUS_HP_UP,HP Up I,Increases max HP by 10.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p010,克伦蒂,BATTLE_ABILITY_WEAPON_BONUS_ICE_RESIST_UP,Ice Resistance I,Increases ice resistance by 15%.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p010,克伦蒂,BATTLE_ABILITY_WEAPON_BONUS_INT_UP,Magic Up I,Increases magic attack by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p010,克伦蒂,BATTLE_ABILITY_WEAPON_BONUS_INT_UP_II,Magic Up II,Increases magic attack by 2.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p010,克伦蒂,BATTLE_ABILITY_WEAPON_BONUS_MOV_UP,Movement Up I,Increases movement by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p010,克伦蒂,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p010,克伦蒂,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_RANK2,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p011,尤里欧,BATTLE_ABILITY_DOMINATE,Intimidation,Deal physical damage to all enemies within range and lower their TP by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p011,尤里欧,BATTLE_ABILITY_FINISH_IT,Finish Them!,Grant 2 TP to an ally.,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p011,尤里欧,BATTLE_ABILITY_MOTIVATION,Moment of Truth,Grant 1 TP to an ally and raise their strength and magic attack for %_BUFF_EFFECT_TURN_% turn(s).,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,BATTLE_BUFFEFFECTATK_B_MOTIVATION,True
+p011,尤里欧,BATTLE_ABILITY_NONATTRIBUTE_MAGIC,Best Regards,Deal non-elemental magic damage to a single enemy.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p011,尤里欧,BATTLE_ABILITY_SUCCESSOR,Inheritor,Gift all of your TP to an ally.,未接入或仅由本地原版被动处理,EAbilityClassType::EXPEND_ALL_TP,EOptionalEffect::NONE,None,None,True
+p011,尤里欧,BATTLE_ABILITY_SUPPRESS,Not on My Watch,Deal physical damage to a single enemy and decrease their TP by 1.,行动端候选，未逐招实测,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p011,尤里欧,BATTLE_ABILITY_TP_BARRIER,TP Barrier,"[Passive Skill] Decreases damage taken. The greater your TP, the greater the damage reduction.",未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM_AT_CURRENT_TP,EOptionalEffect::NONE,,,
+p011,尤里欧,BATTLE_ABILITY_TP_BONUS,K.O. TP+,[Passive Skill] Grants 1 TP when you defeat an enemy.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM_KILL_ENEMY,EOptionalEffect::NONE,,,
+p011,尤里欧,BATTLE_ABILITY_TP_REDUCTION_FINISH_IT,Moment of Truth TP -1,Decreases TP cost of Moment of Truth by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::REDUCE_CONSUME_TP,EOptionalEffect::NONE,,,
+p011,尤里欧,BATTLE_ABILITY_WEAPON_BONUS_DEF_UP,Physical Defense Up I,Increases physical defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p011,尤里欧,BATTLE_ABILITY_WEAPON_BONUS_DEX_UP,Accuracy Up I,Increases accuracy by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p011,尤里欧,BATTLE_ABILITY_WEAPON_BONUS_HP_UP,HP Up I,Increases max HP by 10.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p011,尤里欧,BATTLE_ABILITY_WEAPON_BONUS_HP_UP_II,HP Up II,Increases max HP by 15.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p011,尤里欧,BATTLE_ABILITY_WEAPON_BONUS_LUK_UP,Luck Up I,Increases luck by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p011,尤里欧,BATTLE_ABILITY_WEAPON_BONUS_MDF_UP,Magic Defense Up I,Increases magic defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p011,尤里欧,BATTLE_ABILITY_WEAPON_BONUS_SPD_UP,Speed Up I,Increases speed by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p011,尤里欧,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p011,尤里欧,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_II,Weapon Damage Up II,Increases weapon potency by 10 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p011,尤里欧,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_RANK2,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p012,蜜萝,BATTLE_ABILITY_ABILITY_EXTENSION_CHARM,Heart Stealer Success Rate Up,Increases the success rate of Heart Stealer.,未接入或仅由本地原版被动处理,EAbilityClassType::ENHANCE_STATUS_EFFECT,EOptionalEffect::NONE,,,
+p012,蜜萝,BATTLE_ABILITY_ABILITY_EXTENSION_POISON_DANCE,Green Mist Duration +1,Increases effect duration of Green Mist by 1 turn.,未接入或仅由本地原版被动处理,EAbilityClassType::ENHANCE_EFFECT_TURN,EOptionalEffect::NONE,,,
+p012,蜜萝,BATTLE_ABILITY_AGIUP_AROUND_ENEMY,Instinct,[Passive Skill] Increases your evasion when enemies are nearby.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM_ALLIES_AROUND_THERE,EOptionalEffect::NONE,None,None,True
+p012,蜜萝,BATTLE_ABILITY_KOT,Power of Love,Tempt all enemies within range for %_STATUS_EFFECT_TURN_% turn(s).,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_TEMPTATION_1T,None,True
+p012,蜜萝,BATTLE_ABILITY_MOON_JUMP,Moon Jump,"Move to a selected square, then gain the use of 1 more command. However, you can only move once.",未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,None,None,True
+p012,蜜萝,BATTLE_ABILITY_POISON_DANCE,Green Mist,"Deal non-elemental magic damage to a single enemy, and have a chance to poison them for %_STATUS_EFFECT_TURN_% turn(s).",未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_POISON_II,None,True
+p012,蜜萝,BATTLE_ABILITY_STARDUST,Stardust,Chance to paralyze all enemies within range for %_STATUS_EFFECT_TURN_% turn(s).,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_PARALYSIS_II,None,True
+p012,蜜萝,BATTLE_ABILITY_SUCKER,Heart Stealer,Chance to tempt a single enemy for %_STATUS_EFFECT_TURN_% turn(s).,未接入或仅由本地原版被动处理,EAbilityClassType::NONE,EOptionalEffect::NONE,BATTLE_STATUSEFFECTATK_APLLY_TEMPTATION_II,None,True
+p012,蜜萝,BATTLE_ABILITY_UNDERCOVER_P012,Evade Detection,[Passive Skill] Allows you to slip past enemies and obstacles.,未接入或仅由本地原版被动处理,EAbilityClassType::UNDERCOVER,EOptionalEffect::NONE,,,
+p012,蜜萝,BATTLE_ABILITY_WEAKEN_DANCE,Blue Night,"Lower an enemy's strength and magic attack for %_BUFF_EFFECT_TURN_% turn(s), and steal 1 TP.",未接入或仅由本地原版被动处理,EAbilityClassType::DRAIN_TP,EOptionalEffect::NONE,None,BATTLE_BUFFEFFECTATK_DB_WEAKEN_DANCE,True
+p012,蜜萝,BATTLE_ABILITY_WEAPON_BONUS_AGI_UP,Evasion Up I,Increases evasion by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p012,蜜萝,BATTLE_ABILITY_WEAPON_BONUS_AGI_UP_II,Evasion Up II,Increases evasion by 2.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p012,蜜萝,BATTLE_ABILITY_WEAPON_BONUS_DEF_UP,Physical Defense Up I,Increases physical defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p012,蜜萝,BATTLE_ABILITY_WEAPON_BONUS_MDF_UP,Magic Defense Up I,Increases magic defense by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p012,蜜萝,BATTLE_ABILITY_WEAPON_BONUS_SPD_UP,Speed Up I,Increases speed by 1.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p012,蜜萝,BATTLE_ABILITY_WEAPON_BONUS_SPD_UP_II,Speed Up II,Increases speed by 2.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p012,蜜萝,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,
+p012,蜜萝,BATTLE_ABILITY_WEAPON_POWER_CORRECTION_DAMAGE_UP_RANK2,Weapon Damage Up I,Increases weapon potency by 5 to deal greater damage.,未接入或仅由本地原版被动处理,EAbilityClassType::CHANGE_UNIT_PARAM,EOptionalEffect::NONE,,,

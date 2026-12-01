@@ -1,0 +1,509 @@
+"""Check the experimental engine handoff and terrain receipt against exported data."""
+import json
+from pathlib import Path
+import sys
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from buff_schema import BUFF_IDS
+import build
+from steam_game import state_line
+from sync_match import Match
+
+
+def verify_buff_catalog():
+    def export_with(change):
+        rules = json.loads((build.MOD / "rules.json").read_bytes())
+        original = build.data_table
+
+        def replace_row(pak, name):
+            table = original(pak, name)
+            change(name, table)
+            return table
+
+        with patch.object(build, "data_table", replace_row):
+            build.prepare_rules(rules)
+        return rules["units"]
+
+    def uncovered_replacement(name, table):
+        if name == "GOP_Battle_BuffEffectAtk":
+            table["BATTLE_BUFFEFFECTATK_B_FIGHTING_SPIRIT_II"]["BuffEffect1"]["v"] = "BATTLE_BUFFEFFECT_B_LUK_UP_I"
+
+    units = export_with(uncovered_replacement)
+    assert "unsupported_buff_upgrade" in units["p003"]["combat"]["native_blocked"][
+        "BATTLE_ABILITY_FIGHTING_SPIRIT"]
+    def long_extension(name, table):
+        if name == "GOP_Battle_Ability":
+            table["BATTLE_ABILITY_ABILITY_EXTENSION_ACCELERATION"]["iParam1"]["v"] = 7
+
+    units = export_with(long_extension)
+    assert "unsupported_buff_upgrade" in units["p005"]["combat"]["native_blocked"][
+        "BATTLE_ABILITY_ACCELERATION"]
+    def different_attack_id(name, table):
+        if name == "GOP_Battle_AttackParam":
+            table["BATTLE_ATTACKPARAM_ABILITY_ACCELERATION"]["SelfId"]["v"] = "BATTLE_ATTACKPARAM_TEST_SHARED_BUFF"
+
+    units = export_with(different_attack_id)
+    assert units["p005"]["combat"]["native_moves"]["BATTLE_ABILITY_ACCELERATION"]["buff_sync"]
+    print("Shared buff admission depends on effect support and duration, independent of the attack ID.")
+
+
+def verify(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    setup = json.loads((folder / "demo-effects.json").read_bytes())
+    clock = [100]
+    room = Match(rules, setup, 60, clock=lambda: clock[0], original=True, native=True,
+                 engine_order=True, ice_test=True)
+
+    def order(seat, action, target=None):
+        room.command(seat, dict(revision=room.revision, action=action, target=target))
+
+    def reject(seat, action, target):
+        before = room.revision
+        try:
+            order(seat, action, target)
+        except ValueError:
+            assert room.revision == before
+            return
+        raise AssertionError(f"{action}: invalid command accepted")
+
+    order(1, "ready")
+    order(2, "ready")
+    assert room.active is None and room.view(2)["schedule"] == -1
+    reject(2, "engine_next", "2-2")
+    order(1, "engine_next", "2-2")
+    assert room.active == "2-2" and room.turn_preview() == ["2-2"]
+
+    order(2, "move", "21:11")
+    order(2, "native_begin", "BATTLE_ABILITY_ICE_ARROW@18:11")
+    report = "west@" + ";".join(
+        f"{key}:{unit['hp']}:{unit['hp']}:{int(unit['tp'])}:"
+        f"{int(unit['tp']) - (2 if key == '2-2' else 0)}:{unit['cell']}:{unit['facing']}"
+        for key, unit in room.units.items())
+    reject(2, "native_result", report)
+    assert not room.frozen
+    order(2, "native_result", report + "@ice")
+    assert room.frozen == {"18:11"} and room.view(1)["schedule"] == 3
+    assert "|18:11|" in state_line("abcdefabcdef", room.view(1), 0, 0)
+    reject(2, "wait", None)
+    reject(1, "engine_next", "9-9")
+    order(1, "engine_next", "1-3")
+    assert room.frozen == {"18:11"} and room.turn_preview() == ["1-3"]
+    order(1, "wait")
+    assert room.view(1)["schedule"] == 0
+    clock[0] = room.deadline
+    room.tick()
+    assert room.winner == 3 and room.schedule is None
+    print("Engine callback authority, action bits, ice receipt, wire snapshot, and handoff timeout verified")
+
+    room = Match(rules, setup, 60, original=True, native=True, ice_test=True)
+    room.begin_turn("1-1")
+    target = "1-2"
+    skill = "BATTLE_ABILITY_DEFFENCE_MEASURE"
+    reject(1, "native_begin", f"{skill}@2:10")
+    order(1, "native_begin", f"{skill}@2:11")
+    rows = []
+    for key, unit in room.units.items():
+        hp, tp = unit["hp"], int(unit["tp"])
+        rows.append(f"{key}:{hp}:{hp}:{tp}:{tp - int(key == '1-1')}:{unit['cell']}:{unit['facing']}")
+    order(1, "native_result", "east@" + ";".join(rows))
+    cast = room.bulwark[target]["cast"]
+    assert room.bulwark[target]["turns"] == 3
+    assert f"|1-2:{cast}:3|" in state_line("abcdefabcdef", room.view(2), 0, 0)
+    order(1, "wait")
+    assert room.bulwark == {target: {"cast": cast, "turns": 3}}
+    for turns_left in (2, 1, 0):
+        room.begin_turn(target)
+        order(1, "wait")
+        if turns_left:
+            assert room.bulwark[target] == {"cast": cast, "turns": turns_left}
+    assert target not in room.bulwark
+    print("Bulwark confirmed in the room for three recipient turns, then removed from both snapshots")
+
+    room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                 ice_test=True, buff_read=True)
+    order(1, "ready")
+    order(2, "ready")
+
+    empty_buffs = "0" * len(BUFF_IDS)
+
+    def buff_receipt(target_turns, recipient=target):
+        return "@V:" + ";".join(f"{key}:{target_turns if key == recipient else empty_buffs}"
+                               for key in sorted(room.units))
+
+    def buff_handoff(actor, target_turns):
+        rows = ";".join(f"{key}:{unit['hp']}:{int(unit['tp'])}:{unit['cell']}:{unit['facing']}"
+                        for key, unit in room.units.items())
+        return f"{actor}@{rows}" + buff_receipt(target_turns)
+
+    reject(1, "engine_next", buff_handoff("1-1", "x" + empty_buffs[1:]))
+    reject(1, "engine_next", buff_handoff("1-1", "0000"))
+    order(1, "engine_next", buff_handoff("1-1", empty_buffs))
+    order(1, "native_begin", f"{skill}@2:11")
+    report = "east@" + ";".join(
+        f"{key}:{unit['hp']}:{unit['hp']}:{int(unit['tp'])}:"
+        f"{int(unit['tp']) - (key == '1-1')}:{unit['cell']}:{unit['facing']}"
+        for key, unit in room.units.items()
+    )
+    other_stats = empty_buffs[4:]
+    reject(2, "native_result", report + buff_receipt("0033" + other_stats))
+    reject(1, "native_result", report)
+    order(1, "native_result", report + buff_receipt("0033" + other_stats))
+    assert not room.bulwark
+    for expected in ("0033", "0022", "0011", "0000"):
+        assert f"{target}:{expected + other_stats}" in state_line("abcdefabcdef", room.view(2), 0, 0)
+        if expected != "0000":
+            order(1, "wait")
+            assert room.buff_durations[target] == expected + other_stats
+            remaining = str(int(expected[-1]) - 1)
+            order(1, "engine_next", buff_handoff(target, "00" + remaining * 2 + other_stats))
+    print("Bulwark variants and expiry come from host receipts at cast and handoff.")
+
+    setup = json.loads((folder / "demo-buff-readback.json").read_bytes())
+    for seat, skill, cost, initial_stats, settled_stats in (
+        (1, "FIGHTING_SPIRIT", 2, "0022001100", "0022003300"),
+        (2, "ACCELERATION", 1, "0000003301", "0000003304"),
+    ):
+        actor, recipient = f"{seat}-1", f"{seat}-2"
+        command = f"BATTLE_ABILITY_{skill}@{setup['teams'][seat - 1][1]['cell']}"
+        for bridge in (False, True):
+            room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                         ice_test=True, buff_read=bridge)
+            order(1, "ready")
+            order(2, "ready")
+            handoff = buff_handoff(actor, empty_buffs).partition("@V:")[0]
+            if bridge:
+                handoff += buff_receipt(initial_stats.ljust(len(BUFF_IDS), "0"), recipient)
+            order(1, "engine_next", handoff)
+            if not bridge:
+                reject(seat, "native_begin", command)
+                continue
+            order(seat, "native_begin", command)
+            assert bool(room.remote_order) == (seat == 2)
+            settled_stats = settled_stats.ljust(len(BUFF_IDS), "0")
+            settlement = "east@" + ";".join(
+                f"{key}:{unit['hp']}:{unit['hp']}:{int(unit['tp'])}:"
+                f"{int(unit['tp']) - (cost if key == actor else 0)}:{unit['cell']}:{unit['facing']}"
+                for key, unit in room.units.items()
+            ) + buff_receipt(settled_stats, recipient)
+            reject(2, "native_result", settlement)
+            initial_tp = room.units[actor]["tp"]
+            order(1, "native_result", settlement)
+            assert room.units[actor]["tp"] == initial_tp - cost and not room.remote_order
+            assert room.buff_durations[recipient] == settled_stats
+            handoff = buff_handoff(recipient, empty_buffs).partition("@V:")[0]
+            expired_stats = ("0000003300" if seat == 2 else "0022000000").ljust(len(BUFF_IDS), "0")
+            order(seat, "wait")
+            order(1, "engine_next", handoff + buff_receipt(expired_stats, recipient))
+            assert room.active == recipient and room.buff_durations[recipient] == expired_stats
+    print("Raging Beast and Haste preserve coexisting effects and settle from host receipts.")
+
+    for actor_unit, skill, target, cost, damage, tp_gain, stats in (
+        ("p011", "MOTIVATION", "1-2", 1, 0, 1, "00330000003300"),
+        ("p006", "BREAKDOWN", "2-1", 4, 100, 0, "00330000000055"),
+        ("p006", "BREAKDOWN", "2-1", 4, 0, 0, "00330000000000"),
+        ("p007", "SUREHIT", "1-1", 1, 0, 0, "00330000000000110"),
+        ("p008", "ATTACK_FORM", "1-1", 1, 0, 0, "00333000000000003"),
+        ("p013", "BLINK", "1-2", 1, 0, 0, "003300000000000004"),
+        ("p016", "SERIOUSLY", "1-1", 1, 0, 0, "0033300000000000033"),
+        ("p025", "CLOTHES_OFF", "2-1", 1, 25, 0, "0033000000000000000033"),
+        ("p029", "GREAT_ACCELERATION", "1-2", 1, 0, 0, "003300000000000000000004"),
+        ("p022", "STICKY_BOMB", "2-1", 1, 0, 0, "0033" + "0" * 20 + "3"),
+        ("p012", "WEAKEN_DANCE", "2-1", 1, 0, -1, "0033" + "0" * 25 + "44"),
+    ):
+        setup["teams"][0][0]["unit"] = actor_unit
+        room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                     ice_test=True, buff_read=True)
+        order(1, "ready")
+        order(2, "ready")
+        if target == "2-1":
+            room.units[target]["cell"] = "9:13" if skill == "STICKY_BOMB" else "9:14"
+        room.units["1-1"]["tp"] = cost
+        initial_buffs = "0033" + other_stats
+        handoff = buff_handoff("1-1", empty_buffs).partition("@V:")[0]
+        order(1, "engine_next", handoff + buff_receipt(initial_buffs, target))
+        order(1, "native_begin", f"BATTLE_ABILITY_{skill}@{room.units[target]['cell']}")
+        before_tp = room.units["1-1"]["tp"]
+        target_before = room.units[target].copy()
+        actor_gain = -tp_gain if skill == "WEAKEN_DANCE" else 0
+        tp_deltas = {"1-1": actor_gain - cost}
+        if target != "1-1":
+            tp_deltas[target] = tp_gain
+        settlement = "east@" + ";".join(
+            f"{key}:{unit['hp']}:{unit['hp'] - (damage if key == target else 0)}:{int(unit['tp'])}:"
+            f"{int(unit['tp']) + tp_deltas.get(key, 0)}:"
+            f"{unit['cell']}:{unit['facing']}" for key, unit in room.units.items()
+        )
+        reject(1, "native_result", settlement)
+        stats = stats.ljust(len(BUFF_IDS), "0")
+        order(1, "native_result", settlement + buff_receipt(stats, target))
+        assert room.units["1-1"]["tp"] == before_tp - cost + actor_gain
+        assert room.units[target]["hp"] == target_before["hp"] - damage
+        assert room.units[target]["tp"] == target_before["tp"] + tp_deltas.get(target, 0)
+        assert room.buff_durations[target] == stats
+    print("Single-target and conditional attribute skills use host TP, HP, and effect receipts.")
+
+    setup = json.loads((folder / "demo-stat-conditions.json").read_bytes())
+    room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                 ice_test=True, buff_read=True)
+    order(1, "ready")
+    order(2, "ready")
+    order(1, "engine_next", buff_handoff("1-2", empty_buffs))
+    command = "BATTLE_ABILITY_INCREASE_LUCK@10:15"
+    order(1, "native_begin", command)
+    units = ";".join(
+        f"{key}:{unit['hp']}:{unit['hp']}:{int(unit['tp'])}:"
+        f"{int(unit['tp']) - (key == '1-2')}:{unit['cell']}:{unit['facing']}"
+        for key, unit in room.units.items()
+    )
+    luck = empty_buffs[:-1] + "3"
+    durations = {key: luck if unit["seat"] == 1 else empty_buffs for key, unit in room.units.items()}
+    report = "west@" + units + "@V:" + ";".join(f"{key}:{turns}" for key, turns in durations.items())
+    reject(2, "native_result", report)
+    order(1, "native_result", report)
+    assert room.buff_durations == durations
+    guest = state_line("abcdefabcdef", room.view(2), 0, 0)
+    assert all(f"{key}:{turns}" in guest for key, turns in durations.items())
+    print("Increase Luck mirrors all three allies and no enemies from a self-cell cast.")
+
+    room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                 ice_test=True, buff_read=True)
+    order(1, "ready")
+    order(2, "ready")
+    room.units["1-2"]["tp"] = 0
+    order(1, "engine_next", buff_handoff("1-1", empty_buffs))
+    assert room.units["1-2"]["tp"] == 0 and room.units["1-3"]["tp"] > 0
+    order(1, "native_begin", "BATTLE_ABILITY_TP3_TIGHTEN@9:15")
+    units = ";".join(
+        f"{key}:{unit['hp']}:{unit['hp']}:{int(unit['tp'])}:"
+        f"{int(unit['tp']) - (2 if key == '1-1' else 0)}:{unit['cell']}:{unit['facing']}"
+        for key, unit in room.units.items()
+    )
+    effects = list(empty_buffs)
+    for effect in ("STR_UP_II_L", "INT_UP_II_L"):
+        effects[BUFF_IDS.index("BATTLE_BUFFEFFECT_B_" + effect)] = "3"
+    buffs = "".join(effects)
+    order(1, "native_result", "west@" + units + buff_receipt(buffs, "1-2"))
+    assert room.buff_durations["1-2"] == buffs
+    assert all(value == empty_buffs for key, value in room.buff_durations.items() if key != "1-2")
+    print("Assist [TP0] mirrors the host's TP-zero ally result from a group cast.")
+
+    setup = json.loads((folder / "demo-teleport.json").read_bytes())
+    for element in ("FIRE", "ICE"):
+        extended = rules["units"]["p018"]["combat"]["native_moves"][f"BATTLE_ABILITY_{element}_MAGIC_P018"]
+        assert extended["maximum"] == 5 and not extended.get("native_range")
+    assert rules["units"]["p004"]["combat"]["native_moves"]["BATTLE_ABILITY_FIRE_MAGIC"]["maximum"] == 4
+    for hero, skill in (("p010", "ICE_MAGIC"), ("p018", "ICE_MAGIC_P018")):
+        setup["teams"][1][0]["unit"] = hero
+        room = Match(rules, setup, 60, original=True, native=True, host_actions=True, ice_test=True)
+        order(1, "ready")
+        order(2, "ready")
+        order(1, "engine_next", "2-1")
+        room.units["2-1"]["tp"] = 5
+        order(2, "native_begin", f"BATTLE_ABILITY_{skill}@9:9")
+        rows = [
+            f"{key}:{unit['hp']}:{unit['hp']}:{int(unit['tp'])}:{int(unit['tp'])}:"
+            f"{unit['cell']}:{unit['facing']}"
+            for key, unit in room.units.items()
+        ]
+        report = "south@" + ";".join(rows)
+        reject(1, "native_result", report)
+        reject(1, "native_result", report + "@9:9;9:9")
+        reject(1, "native_result", report + "@8:7")
+        assert not room.frozen
+        order(1, "native_result", report + "@8:9;9:9;9:10")
+        assert room.frozen == {"8:9", "9:9", "9:10"}
+        assert "|8:9,9:10,9:9|" in state_line("abcdefabcdef", room.view(2), 0, 0)
+    print("Both area-ice skills carry only the host-reported tiles to the guest snapshot.")
+
+    for hero, skill in (("p004", "FIRE_MAGIC"), ("p018", "FIRE_MAGIC_P018")):
+        setup["teams"][1][0]["unit"] = hero
+        room = Match(rules, setup, 60, original=True, native=True, host_actions=True, ice_test=True,
+                     terrain_bridge=True)
+        order(1, "ready")
+        order(2, "ready")
+        order(1, "engine_next", "2-1")
+        room.units["2-1"]["tp"] = 3
+        room.frozen.add("9:9")
+        command = f"BATTLE_ABILITY_{skill}@9:9"
+        room.terrain_bridge = False
+        reject(2, "native_begin", command)
+        room.terrain_bridge = True
+        room.frozen = {"9:12", "8:8"}
+        order(2, "native_begin", command)
+        rows = [
+            f"{key}:{unit['hp']}:{unit['hp']}:{int(unit['tp'])}:"
+            f"{int(unit['tp']) - 2 * (key == '2-1')}:{unit['cell']}:{unit['facing']}"
+            for key, unit in room.units.items()
+        ]
+        report = "south@" + ";".join(rows)
+        reject(2, "native_result", report + "@9:9")
+        reject(1, "native_result", report)
+        reject(1, "native_result", report + "@9:9;9:9")
+        reject(1, "native_result", report + "@9:12")
+        reject(1, "native_result", report + "@8:8")
+        reject(1, "native_result", report + "@dry@8:8")
+        reject(1, "native_result", report + "@dry@9:8;9:8")
+        room.terrain_bridge = False
+        reject(1, "native_result", report + "@dry@9:8")
+        room.terrain_bridge = True
+        assert not room.burning
+        assert not room.snow_melt
+        order(1, "native_result", report + "@8:9;9:9;9:10@9:8")
+        assert room.frozen == {"9:12", "8:8"}
+        assert room.burning == {"8:9", "9:9", "9:10"}
+        assert room.units["2-1"]["tp"] == 1
+        receipt = room.snow_melt["9:8"]
+        assert f"|8:8,9:12/8:9,9:10,9:9/9:8:{receipt}|" in state_line("abcdefabcdef", room.view(2), 0, 0)
+        order(2, "wait")
+        handoff = "1-1@" + ";".join(
+            f"{key}:{unit['hp']}:{int(unit['tp'])}:{unit['cell']}:{unit['facing']}"
+            for key, unit in room.units.items()
+        )
+        reject(1, "engine_next", handoff + "@F:9:8")
+        reject(1, "engine_next", handoff + "@F:8:9;8:9")
+        order(1, "engine_next", handoff + "@F:8:9")
+        assert room.burning == {"9:9", "9:10"} and room.expired_fire == {"8:9"}
+        assert f"|8:8,9:12/9:10,9:9/9:8:{receipt}/8:9|" in state_line("abcdefabcdef", room.view(2), 0, 0)
+    print("Both area-fire skills confirm host authority, terrain conflicts, and separate ice/fire snapshots.")
+
+    setup["teams"][1][0]["unit"] = "p015"
+    room = Match(rules, setup, 60, original=True, native=True, host_actions=True, ice_test=True)
+    order(1, "ready")
+    order(2, "ready")
+    order(1, "engine_next", "2-1")
+    ability = "BATTLE_ABILITY_LONG_FIRE_ARROW"
+    move = room.stats["2-1"]["native_moves"][ability]
+    assert move["terrain"] == "fire_point" and move["radius"] == 0
+    cost = int(move["tp"])
+    room.units["2-1"].update(cell="9:7", tp=cost + 1)
+    room.units["1-1"]["cell"] = "9:9"
+    reject(2, "native_begin", ability + "@9:10")
+    order(2, "native_begin", ability + "@9:9")
+    rows = []
+    for key, unit in room.units.items():
+        hp, tp = unit["hp"], int(unit["tp"])
+        rows.append(f"{key}:{hp}:{hp - 20 * (key == '1-1')}:{tp}:"
+                    f"{tp - cost * (key == '2-1')}:{unit['cell']}:{unit['facing']}")
+    report = "south@" + ";".join(rows)
+    reject(1, "native_result", report + "@9:10")
+    order(1, "native_result", report + "@9:9")
+    assert room.burning == {"9:9"} and room.units["2-1"]["tp"] == 1
+    print("Long Fire Arrow rejects an empty target and mirrors only the confirmed impact tile.")
+
+    setup["teams"][1][0]["unit"] = "p004"
+    for origin, center, footprint, outside in (
+        ("9:13", "9:10", {"7:10", "8:10", "9:10", "10:10", "11:10"}, "9:11"),
+        ("9:11", "11:11", {"11:9", "11:10", "11:11", "11:12", "11:13"}, "10:11"),
+    ):
+        room = Match(rules, setup, 60, original=True, native=True, host_actions=True, ice_test=True)
+        order(1, "ready")
+        order(2, "ready")
+        order(1, "engine_next", "2-1")
+        ability = "BATTLE_ABILITY_FIRE_CARNIVAL"
+        move = room.stats["2-1"]["native_moves"][ability]
+        assert move["terrain"] == "fire_front5"
+        cost = int(move["tp"])
+        room.units["2-1"].update(cell=origin, tp=cost + 1)
+        room.units["1-1"]["cell"] = center
+        assert room.terrain_footprint(move, origin, center) == footprint
+        room.frozen.add(sorted(footprint)[0])
+        reject(2, "native_begin", ability + "@" + center)
+        room.frozen.clear()
+        order(2, "native_begin", ability + "@" + center)
+        assert room.native_pending[2] == ["1-1"]
+        rows = []
+        for key, unit in room.units.items():
+            hp, tp = unit["hp"], int(unit["tp"])
+            rows.append(f"{key}:{hp}:{hp - 20 * (key == '1-1')}:{tp}:"
+                        f"{tp - cost * (key == '2-1')}:{unit['cell']}:{unit['facing']}")
+        report = "south@" + ";".join(rows)
+        reject(1, "native_result", report + "@" + outside)
+        burnable = footprint - {center}
+        order(1, "native_result", report + "@" + ";".join(sorted(burnable)))
+        assert room.burning == burnable and room.units["2-1"]["tp"] == 1
+        assert room.view(2)["burning"] == sorted(burnable)
+    print("Pillars of Fire accepts native subsets of each line and rejects nearby off-axis terrain.")
+
+    for hero, ability, existing, reaction in (
+        ("p004", "FIRE_MAGIC", "frozen", "@R:I9:9;W9:9"),
+        ("p010", "ICE_MAGIC", "burning", "@F:9:9@R:W9:9"),
+    ):
+        setup["teams"][1][0]["unit"] = hero
+        room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                     ice_test=True, terrain_bridge=True)
+        order(1, "ready")
+        order(2, "ready")
+        order(1, "engine_next", "2-1")
+        room.units["2-1"]["tp"] = 3
+        getattr(room, existing).add("9:9")
+        order(2, "native_begin", f"BATTLE_ABILITY_{ability}@9:9")
+        receipt = "south@" + ";".join(
+            f"{key}:{unit['hp']}:{unit['hp']}:{int(unit['tp'])}:{int(unit['tp']) - 2 * (key == '2-1')}:"
+            f"{unit['cell']}:{unit['facing']}" for key, unit in room.units.items())
+        reject(1, "native_result", receipt + "@9:9" + reaction)
+        reject(1, "native_result", receipt + "@dry@R:W99:99")
+        order(1, "native_result", receipt + "@dry" + reaction)
+        assert not room.frozen and not room.burning and room.puddles == {"9:9"}
+        assert "W9:9" in state_line("abcdefabcdef", room.view(2), 0, 0)
+        order(2, "wait")
+        handoff = "1-1@" + ";".join(
+            f"{key}:{unit['hp']}:{int(unit['tp'])}:{unit['cell']}:{unit['facing']}"
+            for key, unit in room.units.items())
+        order(1, "engine_next", handoff + "@R:D9:9")
+        assert not room.puddles and room.drained == {"9:9"}
+    print("Fire and ice transition to host-reported puddles, with removal reflected on handoff.")
+
+    setup["teams"][1][0]["unit"] = "p010"
+    room = Match(rules, setup, 60, original=True, native=True, host_actions=True, ice_test=True)
+    order(1, "ready")
+    order(2, "ready")
+    order(1, "engine_next", "2-1")
+    ability = "BATTLE_ABILITY_ICE_SPIKE"
+    cost = int(room.stats["2-1"]["native_moves"][ability]["tp"])
+    room.units["2-1"]["tp"] = cost + 1
+    room.units["1-1"]["cell"] = "9:9"
+    room.frozen = {"9:9", "9:10"}
+    reject(2, "native_begin", ability + "@9:9")
+    room.terrain_bridge = True
+    order(2, "native_begin", ability + "@9:9")
+    receipt = "south@" + ";".join(
+        f"{key}:{unit['hp']}:{unit['hp'] - 30 * (key == '1-1')}:{int(unit['tp'])}:"
+        f"{int(unit['tp']) - cost * (key == '2-1')}:{unit['cell']}:{unit['facing']}"
+        for key, unit in room.units.items())
+    reject(1, "native_result", receipt + "@R:I9:10")
+    order(1, "native_result", receipt + "@R:I9:9")
+    assert room.frozen == {"9:10"} and room.thawed == {"9:9"} and not room.puddles
+    assert room.units["2-1"]["tp"] == 1
+    print("Icy Tomb clears enemy ice while leaving neighboring empty ice in place.")
+
+    setup["teams"][1][0]["unit"] = "p030"
+    room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                 ice_test=True, terrain_bridge=True)
+    order(1, "ready")
+    order(2, "ready")
+    order(1, "engine_next", "2-1")
+    ability = "BATTLE_ABILITY_ICE_IMPALE"
+    move = room.stats["2-1"]["native_moves"][ability]
+    room.units["2-1"]["tp"] = int(move["tp"]) + 1
+    room.units["1-1"]["cell"] = "9:12"
+    room.burning.add("9:11")
+    reject(2, "native_begin", ability + "@10:8")
+    order(2, "native_begin", ability + "@9:8")
+    assert "1-1" in room.native_pending[2]
+    receipt = "south@" + ";".join(
+        f"{key}:{unit['hp']}:{unit['hp'] - 30 * (key == '1-1')}:{int(unit['tp'])}:"
+        f"{int(unit['tp']) - int(move['tp']) * (key == '2-1')}:{unit['cell']}:{unit['facing']}"
+        for key, unit in room.units.items())
+    reject(1, "native_result", receipt + "@10:8")
+    reject(1, "native_result", receipt + "@9:8@R:N10:8")
+    order(1, "native_result", receipt + "@9:8;9:12;9:13@F:9:11@R:N9:12")
+    assert room.frozen == {"9:8", "9:12", "9:13"} and room.expired_fire == {"9:11"}
+    assert room.units["2-1"]["tp"] == 1 and room.view(2)["frozen"] == ["9:12", "9:13", "9:8"]
+    assert room.view(2)["cleared_snow"] == ["9:12"]
+    print("Gelid Barrage settles the chosen direction past its cursor and mirrors ice and extinguished fire.")
+
+
+if __name__ == "__main__":
+    verify_buff_catalog()
+    verify(Path(sys.argv[1]))

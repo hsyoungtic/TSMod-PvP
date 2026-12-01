@@ -1,0 +1,219 @@
+"""File IPC between the Steam bridge and Lua in an isolated game runtime."""
+import re
+import time
+
+from match_rules import game_profile
+
+EXE = "TRIANGLE_STRATEGY-Win64-Shipping.exe"
+PROFILE = "TSMod_TitlePvP.online"
+STATE = "TSMod_TitlePvP.steam-state"
+COMMAND = "TSMod_TitlePvP.steam-command"
+ORDER = re.compile(r"([0-9a-f]{12}) ([1-9][0-9]{0,7}) ([0-9]{1,8}) (ready|move|undo_move|move_wait|cast|native_begin|native_result|native_abort|native_reject|engine_next|wait|withdraw) ([A-Za-z0-9_@:;-]{1,512})\n")
+
+
+def atomic(path, value):
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(value, encoding="ascii")
+    temporary.replace(path)
+
+
+def state_line(session, state, ack, failed):
+    active = state["active"] or "0-0"
+    winner = state["winner"] or 0
+    remain = state["remaining"] if state["remaining"] is not None else 0
+    schedule = "-" if state["schedule"] is None else state["schedule"]
+    header = (f"{session} {state['revision']} {ack} {failed} {winner} {active} {remain} "
+              f"{int(state['moved'])} {int(state.get('undo_move', False))} {state.get('actions_left', 1)} "
+              f"{int(state.get('free_action_used', False))} {schedule} {int(state['ice_test'])} "
+              f"{int(state['host_actions'])} {int(state['engine_order'])} {int(time.time())}")
+    if state.get("overheal_bridge"):
+        header += f" {int(state['optional_targets'])} {int(state['terrain_bridge'])} 1"
+    elif state.get("terrain_bridge"):
+        header += f" {int(state['optional_targets'])} 1"
+    elif state.get("optional_targets"):
+        header += " 1"
+    reach = ",".join(state["reachable"]) or "-"
+    ready = ",".join(map(str, state["ready"])) or "-"
+    units = ";".join(f"{key},{u['cell']},{u['hp']},{u['max_hp']},{int(u['tp'])},{int(u['skill'])},{u['facing']}"
+                     for key, u in state["units"].items())
+    def atom(value):
+        return value if value != "None" and re.fullmatch(r"[A-Za-z0-9_]+", value) else "-"
+
+    events = []
+    for impact in state.get("replays", ()):
+        if impact["native_seat"] == state["seat"]:
+            continue
+        tp_changes = impact.get("tp_units", {})
+        affected = ",".join(f"{key}:{delta}:{tp_changes.get(key, 0)}:{int(key == impact.get('priority_unit'))}"
+                            for key, delta in impact["units"].items()) or "-"
+        events.append(f'{impact["revision"]},{impact["actor"]},{impact["facing"]},'
+                      f'{atom(impact["effect"])},{atom(impact["sound"])},{affected}')
+    visual = ";".join(events) or "-"
+    turn_preview = ",".join(state["turn_preview"]) or "-"
+    frozen = ",".join(state["frozen"]) or "-"
+    burning = state.get("burning", ())
+    snow = state.get("snow_melt", {})
+    expired = state.get("expired_fire", ())
+    if burning or snow or expired:
+        frozen += "/" + (",".join(burning) or "-")
+    if snow or expired:
+        frozen += "/" + (",".join(f"{cell}:{revision}" for cell, revision in sorted(snow.items())) or "-")
+    if expired:
+        frozen += "/" + ",".join(expired)
+    reactions = [kind + cell for kind, field in (("I", "thawed"), ("N", "cleared_snow"), ("D", "drained"), ("W", "puddles"))
+                 for cell in state.get(field, ())]
+    if reactions:
+        frozen = "/".join((frozen.split("/") + ["-"] * 4)[:4]) + "/" + ",".join(reactions)
+    bulwark = ",".join(f"{key}:{effect['cast']}:{effect['turns']}"
+                       for key, effect in sorted(state["bulwark"].items())) or "-"
+    if state.get("buff_read"):
+        bulwark = "V" + ",".join(f"{key}:{turns}" for key, turns in sorted(state["buff_durations"].items()))
+    order = state["remote_order"]
+    remote = f"{order['skill']}@{order['cell']}" if order else "-"
+    if order and order.get("destination"):
+        remote += "@" + order["destination"]
+    completed = ",".join(state["completed_turns"]) or "-"
+    if state.get("status_bridge"):
+        effects = ";".join(f"{unit}:{kind}:{turns}:{source}:{origin}"
+                           for unit, records in sorted(state["statuses"].items())
+                           for kind, (turns, source, origin) in sorted(records.items()))
+        visual += "|" + (effects or "-")
+    return f"{header}|{ready}|{reach}|{units}|{turn_preview}|{completed}|{frozen}|{bulwark}|{remote}|{visual}\n"
+
+
+
+class GameBridge:
+    def __init__(self, path, rules, setup, lobby, seat, backend, native=False):
+        if not (path / EXE).is_file():
+            raise ValueError("--game-dir must be the game's isolated Binaries/Win64 directory")
+        self.path, self.backend = path, backend
+        self.number = seat
+        self.session = f"{lobby & ((1 << 48) - 1):012x}"
+        self.ack, self.failed, self.next_snapshot = 0, 0, 0
+        self.last = None
+        for name in (STATE, COMMAND):
+            (path / name).unlink(missing_ok=True)
+        mode = "steam-native" if native else "steam"
+        atomic(path / PROFILE, f"{mode} {self.session} {seat} " + game_profile(rules, setup))
+
+    def pump(self):
+        try:
+            with (self.path / COMMAND).open(encoding="ascii") as file:
+                order = ORDER.fullmatch(file.read(576))
+        except (OSError, UnicodeError):
+            order = None
+        if order and order[1] == self.session and int(order[2]) > self.ack:
+            self.ack, self.failed = int(order[2]), 0
+            try:
+                self.backend.command(self.number, dict(revision=int(order[3]),
+                    action=order[4], target=None if order[5] == "none" else order[5]))
+            except (ValueError, OSError) as error:
+                self.failed = 1
+                print(f"Game command rejected: seat={self.number} rev={order[3]} {order[4]} {order[5]} | {error}", flush=True)
+            self.next_snapshot = 0
+        now = time.monotonic()
+        if now >= self.next_snapshot:
+            self.next_snapshot = now + 0.35
+            try:
+                state = self.backend.view(self.number)
+                value = state_line(self.session, state, self.ack, self.failed)
+                if value != self.last:
+                    atomic(self.path / STATE, value)
+                    self.last = value
+            except OSError:
+                pass
+
+def main():
+    """Run the same in-game file bridge for two isolated local instances."""
+    import argparse
+    import json
+    from pathlib import Path
+    import secrets
+
+    from sync_match import Match
+
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("match", type=Path)
+    parser.add_argument("host", type=Path)
+    parser.add_argument("guest", type=Path)
+    parser.add_argument("--native-attack", action="store_true")
+    parser.add_argument("--engine-order", action="store_true")
+    parser.add_argument("--host-actions", action="store_true")
+    parser.add_argument("--optional-targets", action="store_true")
+    parser.add_argument("--terrain-bridge", action="store_true", help="verify both isolated snow melt bridges")
+    parser.add_argument("--overheal-bridge", action="store_true", help="verify the isolated guest overheal bridge")
+    parser.add_argument("--status-bridge", action="store_true", help="verify isolated status read and write functions")
+    parser.add_argument("--buff-read", action="store_true", help="verify both isolated buff readers")
+    parser.add_argument("--move-read", action="store_true", help="verify both isolated movement observers")
+    parser.add_argument("--lab-timers", action="store_true",
+                        help="allow extra time for manual testing across two local windows")
+    parser.add_argument("--effects-test", "--ice-test", dest="ice_test", action="store_true")
+    args = parser.parse_args()
+    if args.host.resolve() == args.guest.resolve():
+        parser.error("host and guest must use separate game directories")
+    if (args.engine_order or args.ice_test or args.host_actions) and not args.native_attack:
+        parser.error("experimental options require --native-attack")
+    if args.optional_targets and not args.host_actions:
+        parser.error("--optional-targets requires --host-actions")
+    if args.terrain_bridge and not (args.host_actions and args.ice_test):
+        parser.error("--terrain-bridge requires --host-actions and --effects-test")
+    if args.overheal_bridge and not args.host_actions:
+        parser.error("--overheal-bridge requires --host-actions")
+    if args.status_bridge and (not args.host_actions or args.terrain_bridge or args.overheal_bridge):
+        parser.error("--status-bridge currently requires a dedicated host-actions lab")
+    if args.buff_read and (not args.host_actions or not args.ice_test
+                          or args.status_bridge or args.terrain_bridge or args.overheal_bridge):
+        parser.error("--buff-read requires a dedicated host-actions effects lab")
+    if args.move_read and (not args.host_actions or args.status_bridge
+                           or args.terrain_bridge or args.overheal_bridge):
+        parser.error("--move-read requires a dedicated host-actions lab")
+    try:
+        if args.move_read:
+            from move_read_lab import verify_move_read_bridge
+            verify_move_read_bridge(args.host / EXE, optional_host=args.optional_targets, buff_read=args.buff_read)
+            verify_move_read_bridge(args.guest / EXE, buff_read=args.buff_read)
+        elif args.buff_read:
+            from buff_read_lab import verify_buff_read_bridge
+            verify_buff_read_bridge(args.host / EXE, optional_host=args.optional_targets)
+            verify_buff_read_bridge(args.guest / EXE, write=True)
+        elif args.status_bridge:
+            from status_duration_lab import verify_status_duration_bridge
+            from status_write_lab import verify_status_write_bridge
+            verify_status_duration_bridge(args.host / EXE, optional_host=args.optional_targets)
+            verify_status_write_bridge(args.guest / EXE)
+        elif args.terrain_bridge:
+            from terrain_lab import verify_terrain_bridge
+            verify_terrain_bridge(args.host / EXE, optional_host=args.optional_targets)
+            if not args.overheal_bridge:
+                verify_terrain_bridge(args.guest / EXE)
+        elif args.optional_targets:
+            from optional_host import verify_host_bridge
+            verify_host_bridge(args.host / EXE)
+        if args.overheal_bridge:
+            from overheal_lab import verify_overheal_bridge
+            verify_overheal_bridge(args.guest / EXE, terrain_bridge=args.terrain_bridge)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    rules = json.loads(Path(__file__).with_name("deployment.json").read_bytes())
+    setup = json.loads(args.match.read_bytes())
+    match = Match(rules, setup, 240 if args.lab_timers else 60, original=True, native=args.native_attack,
+                  engine_order=args.engine_order, ice_test=args.ice_test, host_actions=args.host_actions,
+                  optional_targets=args.optional_targets, handoff_seconds=120 if args.lab_timers else 20,
+                  native_seconds=120 if args.lab_timers else 45, terrain_bridge=args.terrain_bridge,
+                  overheal_bridge=args.overheal_bridge, status_bridge=args.status_bridge, buff_read=args.buff_read)
+    lobby = secrets.randbits(48)
+    bridges = [GameBridge(path, rules, setup, lobby, seat, match, native=args.native_attack)
+               for seat, path in enumerate((args.host, args.guest), 1)]
+    print("Both game profiles ready. Choose Play PvP in each window.", flush=True)
+    try:
+        while True:
+            match.tick()
+            for bridge in bridges:
+                bridge.pump()
+            time.sleep(0.025)
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,1058 @@
+"""Single-authority tactical match using the Mod's deployment export."""
+import argparse
+from collections import deque
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from ipaddress import ip_address
+import json
+import math
+from pathlib import Path
+import re
+import secrets
+import ssl
+from threading import BoundedSemaphore, Lock
+import time
+
+from buff_schema import BUFF_IDS
+from match_rules import validate_match
+
+HERE = Path(__file__).resolve().parent
+FACINGS = {"north", "east", "south", "west"}
+FIRE_TERRAIN = {"fire_area", "fire_point", "fire_front5"}
+NATIVE_UNIT = re.compile(r"([12]-[1-3]):([0-9]{1,5}):([0-9]{1,5}):([0-9]{1,3}):([0-9]{1,3}):([0-9]{1,4}:[0-9]{1,4}):(north|east|south|west|none)")
+HANDOFF_UNIT = re.compile(r"([12]-[1-3]):([0-9]{1,5}):([0-9]{1,3}):([0-9]{1,4}:[0-9]{1,4}):(north|east|south|west|none)")
+STATUS_UNIT = re.compile(r"([12]-[1-3]):([0-9]):([0-9]):([0-9])")
+BUFF_UNIT = re.compile(rf"([12]-[1-3]):([0-9]{{{len(BUFF_IDS)}}})")
+STATUS_KIND = {"P": "P", "B": "B", "S": "S", "T": "S", "K": "S", "G": "P"}
+
+
+class Match:
+    def __init__(self, rules, setup, seconds, clock=time.monotonic, original=False, native=False,
+                 engine_order=False, ice_test=False, host_actions=False, optional_targets=False,
+                 handoff_seconds=20, native_seconds=45, terrain_bridge=False, overheal_bridge=False,
+                 status_bridge=False, buff_read=False):
+        validate_match(rules, setup)
+        self.clock, self.seconds = clock, seconds
+        self.handoff_seconds, self.native_seconds = handoff_seconds, native_seconds
+        self.board = rules["battlefield"][setup["map"]]
+        self.title = rules["arenas"][setup["map"]]["name"]
+        if native and not original:
+            raise ValueError("Native attack testing requires a game match")
+        if (engine_order or ice_test or host_actions) and not native:
+            raise ValueError("Experimental game features require --native-attack")
+        if optional_targets and not host_actions:
+            raise ValueError("Optional targeting requires host-owned native actions")
+        if terrain_bridge and not (host_actions and ice_test):
+            raise ValueError("Snow melt requires host-owned native actions and effects testing")
+        if overheal_bridge and not host_actions:
+            raise ValueError("Overheal requires host-owned native actions")
+        if status_bridge and not host_actions:
+            raise ValueError("Status synchronization requires host-owned native actions")
+        if buff_read and (not host_actions or not ice_test or status_bridge or terrain_bridge or overheal_bridge):
+            raise ValueError("Buff synchronization requires a dedicated host-actions effects lab")
+        self.original = original
+        self.native = native
+        self.engine_order = engine_order or host_actions
+        self.host_actions = host_actions
+        self.optional_targets = optional_targets
+        self.remote_order = None
+        self.ice_test = ice_test
+        self.terrain_bridge = terrain_bridge
+        self.overheal_bridge = overheal_bridge
+        self.status_bridge = status_bridge
+        self.buff_read = buff_read
+        self.buff_durations = {}
+        self.statuses = {}
+        self.schedule = None
+        self.acted = False
+        self.completed_move = False
+        self.frozen = set()
+        self.burning = set()
+        self.expired_fire = set()
+        self.thawed = set()
+        self.puddles = set()
+        self.drained = set()
+        self.cleared_snow = set()
+        self.snow_melt = {}
+        self.bulwark = {}
+        self.native_pending = None
+        self.impact = None
+        self.replays = []
+        self.stats = {}
+        self.units = {}
+        for seat, team in enumerate(setup["teams"], 1):
+            for slot, placement in enumerate(team, 1):
+                key = placement["unit"]
+                fighter = rules["units"][key]
+                hero = fighter["kind"] == "hero"
+                stats = fighter["combat"] if original else None
+                hp = stats["hp"] if stats else (100 if hero else 85)
+                self.stats[f"{seat}-{slot}"] = stats
+                self.units[f"{seat}-{slot}"] = dict(
+                    seat=seat, name=fighter["name"], hp=hp, max_hp=hp, tp=2,
+                    cell=placement["cell"], facing=placement["facing"],
+                    range=3 if key in {"bow", "mage", "p004", "p007"} else 1,
+                    power=34 if hero else 28, skill=hero,
+                )
+        self.code = secrets.token_hex(4).upper()
+        self.invites = {seat: secrets.token_hex(12).upper() for seat in (1, 2)}
+        self.tokens = {}
+        self.ready = set()
+        self.revision = 0
+        self.winner = None
+        self.active = None
+        self.deadline = None
+        self.moved = False
+        self.move_origin = None
+        self.actions_left = 1
+        self.free_action_used = False
+        self.order = sorted(self.units, key=lambda key: (key.split("-")[1], key))
+        if original:
+            self.order.sort(key=lambda key: (-self.stats[key]["speed"], key))
+        self.upcoming = None
+        self.extra_series = set()
+        self.repeat_active = False
+        self.history = []
+        self.completed_turns = deque(maxlen=5)
+
+    def record(self, event):
+        self.history = (self.history + [event])[-20:]
+        self.revision += 1
+
+    def join(self, code, allow_shared=True):
+        supplied = code.upper().encode("utf-8")
+        for seat, invite in self.invites.items():
+            if secrets.compare_digest(supplied, invite.encode("ascii")):
+                self.tokens[seat] = secrets.token_hex(24)
+                return self.tokens[seat], seat
+        if not allow_shared or not secrets.compare_digest(supplied, self.code.encode("ascii")):
+            raise ValueError("邀请码错误")
+        for seat in (1, 2):
+            if seat not in self.tokens:
+                self.tokens[seat] = secrets.token_hex(24)
+                return self.tokens[seat], seat
+        raise ValueError("房间已满，请使用原标签页或席位邀请码恢复")
+    def seat(self, token):
+        for seat, key in self.tokens.items():
+            if secrets.compare_digest(token.encode("utf-8"), key.encode("ascii")):
+                return seat
+        raise PermissionError("请先加入房间")
+
+    def begin_turn(self, actor, resumed=False):
+        if self.native and self.upcoming is None:
+            self.upcoming = deque(self.order[self.order.index(actor) + 1:])
+        self.active = actor
+        self.moved = False
+        self.move_origin = None
+        self.deadline = self.clock() + self.seconds
+        unit = self.units[actor]
+        stats = self.stats[actor]
+        self.actions_left = stats.get("actions_per_turn", 1) if self.native else 1
+        self.free_action_used = False
+        if not resumed:
+            self.acted = False
+            self.completed_move = False
+            self.repeat_active = actor in self.extra_series
+            self.extra_series.discard(actor)
+            unit["tp"] = (min(stats["max_tp"], unit["tp"] + stats["gain_tp"])
+                          if stats else min(5, unit["tp"] + 1))
+        self.record(f'玩家 {unit["seat"]} · {unit["name"]} {"追加行动" if resumed else "行动"}')
+
+    def finish_turn(self):
+        if self.winner is not None:
+            return
+        if self.native:
+            if self.repeat_active and self.units[self.active]["hp"] > 0:
+                self.repeat_active = False
+                self.completed_move |= self.moved
+                self.begin_turn(self.active, resumed=True)
+                return
+            if self.active in self.bulwark:
+                effect = self.bulwark[self.active]
+                effect["turns"] -= 1
+                if not effect["turns"]:
+                    del self.bulwark[self.active]
+
+        if self.engine_order:
+            self.await_engine(int(self.moved or self.completed_move) + 2 * int(self.acted))
+            return
+
+        if self.native:
+            self.upcoming = deque(key for key in self.upcoming if self.units[key]["hp"] > 0)
+            if not self.upcoming:
+                self.upcoming.extend(key for key in self.order if self.units[key]["hp"] > 0)
+            if self.upcoming:
+                self.begin_turn(self.upcoming.popleft())
+            return
+        start = self.order.index(self.active)
+        for offset in range(1, len(self.order) + 1):
+            next_actor = self.order[(start + offset) % len(self.order)]
+            if self.units[next_actor]["hp"] > 0:
+                self.begin_turn(next_actor)
+                return
+
+    def await_engine(self, behaviour):
+        self.schedule = behaviour
+        self.deadline = self.clock() + self.handoff_seconds
+        self.record("等待主机引擎确定行动单位")
+
+    def accept_engine_turn(self, target):
+        if not isinstance(target, str) or len(target) > 512:
+            raise ValueError("主机引擎返回了无效行动单位")
+        target, statuses, buffs = self.split_effect_receipts(target)
+        target, reactions = self.split_reactions(target)
+        target, expired_fire = self.split_fire_expiry(target)
+        actor, separator, receipt = target.partition("@")
+        updated = {}
+        if self.host_actions and (self.schedule != -1 or separator):
+            living = {key for key, unit in self.units.items() if unit["hp"] > 0}
+            occupied = set()
+            if not separator:
+                raise ValueError("主机引擎未返回交接时的单位状态")
+            for entry in receipt.split(";"):
+                match = HANDOFF_UNIT.fullmatch(entry)
+                if not match:
+                    raise ValueError("主机引擎交接格式无效")
+                key, raw_hp, raw_tp, cell, facing = match.groups()
+                if key not in living or key in updated or cell not in self.board:
+                    raise ValueError("主机引擎交接单位或坐标无效")
+                unit = self.units[key]
+                hp, tp = int(raw_hp), int(raw_tp)
+                if hp > max(unit["max_hp"], unit["hp"]) or tp > self.stats[key]["max_tp"]:
+                    raise ValueError("主机引擎交接数值越界")
+                if hp and (cell in occupied or facing not in FACINGS):
+                    raise ValueError("主机引擎交接落点或朝向无效")
+                if hp:
+                    occupied.add(cell)
+                updated[key] = dict(unit, hp=hp, tp=tp, cell=cell,
+                                    facing=facing if facing in FACINGS else unit["facing"])
+            if updated.keys() != living:
+                raise ValueError("主机引擎交接缺少存活单位")
+        elif separator:
+            raise ValueError("此交接阶段不接受单位状态")
+        resolved = updated or self.units
+        sides = {unit["seat"] for unit in resolved.values() if unit["hp"] > 0}
+        if actor == "0-0" and (not updated or len(sides) > 1):
+            raise ValueError("终局交接仍有双方存活单位")
+        if len(sides) > 1 and (actor not in resolved or resolved[actor]["hp"] <= 0):
+            raise ValueError("主机引擎返回了无效行动单位")
+        status_snapshot = self.read_status_receipt(statuses, resolved)
+        buff_snapshot = self.read_buff_receipt(buffs, resolved)
+        remaining_water = (self.puddles | self.snow_melt.keys() | reactions["W"]) - reactions["D"]
+        if remaining_water & ((self.burning - expired_fire) | (self.frozen - reactions["I"])):
+            raise ValueError("原版地形反应结果重叠")
+        self.apply_native_state(updated, status_snapshot, buff_snapshot, expired_fire, reactions)
+        for key in updated:
+            if not updated[key]["hp"]:
+                self.bulwark.pop(key, None)
+        if self.schedule != -1:
+            self.completed_turns.append(self.active)
+        self.schedule = None
+        if len(sides) <= 1:
+            self.winner = next(iter(sides), 3)
+            self.record("原版交接结算战斗结果")
+        else:
+            self.begin_turn(actor)
+
+    def tick(self):
+        if self.winner is None and self.deadline is not None and self.clock() >= self.deadline:
+            if self.schedule is not None:
+                self.schedule = None
+                self.winner = 3
+                self.record("主机引擎未返回行动单位，本局结束")
+                return
+            if self.native_pending:
+                self.native_pending = None
+                self.remote_order = None
+                self.winner = 3
+                self.record("原版攻击执行未返回，本局结束")
+                return
+            self.record("行动超时，自动待机")
+            self.finish_turn()
+
+    @staticmethod
+    def xy(cell):
+        return tuple(int(n) for n in cell.split(":"))
+
+    def reachable(self):
+        origin = self.units[self.active]["cell"]
+        active_seat = self.units[self.active]["seat"]
+        occupied = {unit["cell"]: unit["seat"] for unit in self.units.values() if unit["hp"] > 0}
+        queue = deque([(origin, 0)])
+        visited = {origin}
+        while queue:
+            cell, distance = queue.popleft()
+            stats = self.stats[self.active]
+            if distance >= (stats["move"] if stats else 4):
+                continue
+            x, y = self.xy(cell)
+            for col, row in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                neighbor = f"{col}:{row}"
+                if neighbor in visited or neighbor not in self.board:
+                    continue
+                if neighbor in occupied and (not self.original or occupied[neighbor] != active_seat):
+                    continue
+                difference = self.board[neighbor] - self.board[cell]
+                if difference > (stats["jump_up"] if stats else 2) or -difference > (stats["jump_down"] if stats else 2):
+                    continue
+                visited.add(neighbor)
+                queue.append((neighbor, distance + 1))
+        return visited - occupied.keys()
+
+    def view(self, seat):
+        self.tick()
+        current = self.units.get(self.active)
+        own_turn = (self.winner is None and self.schedule is None and self.native_pending is None
+                    and current and current["seat"] == seat)
+        return dict(seat=seat, title=self.title, units=self.units, board=self.board,
+                    active=self.active, winner=self.winner, revision=self.revision,
+                    ready=sorted(self.ready), moved=self.moved, undo_move=self.move_origin is not None,
+                    actions_left=self.actions_left, free_action_used=self.free_action_used,
+                    engine_order=self.engine_order, schedule=self.schedule, ice_test=self.ice_test,
+                    completed_turns=list(self.completed_turns),
+                    host_actions=self.host_actions, optional_targets=self.optional_targets, remote_order=self.remote_order,
+                    frozen=sorted(self.frozen), burning=sorted(self.burning), expired_fire=sorted(self.expired_fire),
+                    snow_melt=dict(self.snow_melt), thawed=sorted(self.thawed), puddles=sorted(self.puddles),
+                    drained=sorted(self.drained), cleared_snow=sorted(self.cleared_snow),
+                    terrain_bridge=self.terrain_bridge, bulwark=self.bulwark,
+                    overheal_bridge=self.overheal_bridge,
+                    status_bridge=self.status_bridge, statuses=self.statuses,
+                    buff_read=self.buff_read, buff_durations=self.buff_durations,
+                    turn_preview=self.turn_preview(),
+                    history=self.history, impact=self.impact, replays=self.replays,
+                    remaining=max(0, math.ceil(self.deadline - self.clock()))
+                    if self.deadline is not None and self.winner is None else None,
+                    reachable=sorted(self.reachable()) if own_turn and not self.moved else [])
+
+    def turn_preview(self):
+        if not self.active or self.winner is not None:
+            return []
+        if self.engine_order:
+            return [] if self.schedule is not None else [self.active]
+        pivot = self.order.index(self.active)
+        planned = list(self.upcoming) if self.native else self.order[pivot + 1:]
+        pending_bonus = self.extra_series.copy()
+        preview = [self.active]
+        if self.repeat_active:
+            preview.append(self.active)
+        for key in planned + self.order * 6:
+            if self.units[key]["hp"] <= 0:
+                continue
+            preview.append(key)
+            if key in pending_bonus:
+                pending_bonus.remove(key)
+                preview.append(key)
+            if len(preview) >= 6:
+                break
+        return preview[:6]
+
+    def record_impact(self, actor, attack, affected, native_seat=None, facing=None, tp_changes=None,
+                      priority_unit=None):
+        visual = {"revision": self.revision, "actor": actor, "effect": attack["effect"],
+                  "sound": attack.get("sound", ""), "units": affected, "native_seat": native_seat,
+                  "facing": facing or self.units[actor]["facing"], "tp_units": tp_changes or {},
+                  "priority_unit": priority_unit}
+        self.impact = visual
+        self.replays = (self.replays + [visual])[-12:]
+
+    def cast(self, target):
+        if not isinstance(target, str) or target.count("@") != 1:
+            raise ValueError("招式或目标格式无效")
+        key, cell = target.split("@")
+        actor = self.units[self.active]
+        stats = self.stats[self.active]
+        attack = stats["moves"].get(key)
+        if attack is None or cell not in self.board:
+            raise ValueError("此招式或目标格尚不支持")
+        if actor["tp"] < attack["tp"]:
+            raise ValueError("TP 不足")
+
+        def distance(left, right):
+            return sum(abs(a - b) for a, b in zip(self.xy(left), self.xy(right)))
+
+        minimum, maximum = attack["minimum"], attack["maximum"]
+        if attack["weapon_range"] and "basic" in stats["moves"]:
+            basic = stats["moves"]["basic"]
+            minimum, maximum = basic["minimum"], basic["maximum"]
+        height = self.board[cell] - self.board[actor["cell"]]
+        if not minimum <= distance(actor["cell"], cell) <= maximum or not -attack["drop"] <= height <= attack["rise"]:
+            raise ValueError("目标超出原版招式射程或高度差")
+        heal = attack["impact"] == "HEAL"
+        radius = attack["radius"] if attack["shape"] == "CIRCLE" else 0
+        affected = {}
+        attack_stat = stats["magic"] if attack["magic"] or heal else stats["strength"]
+        for unit_id, unit in self.units.items():
+            if unit["hp"] <= 0 or distance(unit["cell"], cell) > radius:
+                continue
+            same_side = actor["seat"] == unit["seat"]
+            if same_side != (attack["target"] == "FOR_FRIEND") and (heal or not attack["friendly_fire"]):
+                continue
+            defense = self.stats[unit_id]["resist" if attack["magic"] else "defense"]
+            power = attack["power"]
+            if key == "basic":
+                score = attack_stat + power
+            else:
+                score = attack_stat * power if 0 < power <= 5 else attack_stat + power
+            amount = max(1, round(score if heal else score - defense * 0.55))
+            old_hp = unit["hp"]
+            unit["hp"] = min(unit["max_hp"], old_hp + amount) if heal else max(0, old_hp - amount)
+            affected[unit_id] = unit["hp"] - old_hp
+        if not affected:
+            raise ValueError("作用范围没有可用目标")
+        actor["tp"] -= attack["tp"]
+        self.record(f'{actor["name"]} · {key} · {cell}')
+        self.record_impact(self.active, attack, affected)
+        living_sides = {unit["seat"] for unit in self.units.values() if unit["hp"] > 0}
+        if len(living_sides) <= 1:
+            self.winner = next(iter(living_sides), 3)
+            self.record("双方全灭，平局" if self.winner == 3 else f"玩家 {self.winner} 获胜")
+
+    def terrain_footprint(self, attack, origin, target):
+        x, y = self.xy(target)
+        if attack.get("terrain") == "ice_line":
+            sx, sy = self.xy(origin)
+            if (x == sx) == (y == sy):
+                return set()
+            dx, dy = (x > sx) - (x < sx), (y > sy) - (y < sy)
+            return {f"{sx + distance * dx}:{sy + distance * dy}"
+                    for distance in range(1, attack["maximum"] + 1)} & self.board.keys()
+        if attack.get("terrain") == "fire_front5":
+            sx, sy = self.xy(origin)
+            if (x == sx) == (y == sy):
+                return set()
+            return {f"{x + offset * (x == sx)}:{y + offset * (y == sy)}"
+                    for offset in range(-2, 3)} & self.board.keys()
+        radius = attack["radius"]
+        return {f"{x + dx}:{y + dy}" for dx in range(-radius, radius + 1)
+                for dy in range(-radius, radius + 1) if abs(dx) + abs(dy) <= radius} & self.board.keys()
+
+    def begin_native(self, seat, order):
+        if self.actions_left <= 0:
+            raise ValueError("本回合的攻击指令已用完")
+        key, _, cell = order.partition("@")
+        if not cell:
+            key, cell = "basic", key
+        cell, separator, destination = cell.partition("@")
+        actor = self.units[self.active]
+        stats = self.stats[self.active]
+        attack = stats["native_moves"].get(key)
+        if not attack or cell not in self.board:
+            raise ValueError("此原版招式或目标尚不支持")
+        if attack.get("overheal") and not self.overheal_bridge:
+            raise ValueError("超量治疗需要隔离实验补丁")
+        if attack.get("status") and not self.status_bridge:
+            raise ValueError("此异常状态技能需要隔离实验补丁")
+        if attack.get("secondary") == "move":
+            if not self.optional_targets or not separator or destination not in self.board:
+                raise ValueError("此技能需要有效的第二落点")
+            if any(u["hp"] > 0 and u["cell"] == destination for u in self.units.values()):
+                raise ValueError("第二落点已有单位")
+        elif separator:
+            raise ValueError("此技能无需第二落点")
+        swap = attack.get("impact") == "SWAP_POSITION"
+        mixed_hp_line = attack.get("impact") == "MIXED_HP_LINE"
+        if attack.get("delayed") and not (self.host_actions and self.ice_test):
+            raise ValueError("蓄力技能需要主机结算和效果实验模式")
+        if swap and not self.host_actions:
+            raise ValueError("交换位置需要主机执行原版技能")
+        if mixed_hp_line and not self.host_actions:
+            raise ValueError("双阵营招式需要主机执行原版技能")
+        self_landing = attack.get("self_landing")
+        if (self.host_actions and seat == 2 and not swap
+                and (attack.get("optional_move", "NONE") != "NONE" or attack.get("impact_move"))):
+            if not ((self_landing or attack.get("impact_move")) and self.optional_targets):
+                raise ValueError("此位移技能需要原版选格实验模式")
+        if self_landing and any(unit["hp"] > 0 and unit["cell"] == cell for unit in self.units.values()):
+            raise ValueError("位移落点已有单位")
+        if self.engine_order and not self.host_actions and attack.get("impact") in {"TURN_ORDER", "EXTRA_SERIES"}:
+            raise ValueError("此技能需要同步原版的行动顺序状态")
+        if (attack.get("delays_turn") or attack.get("impact") == "DELAY_TURN") and not self.host_actions:
+            raise ValueError("推迟行动需要主机原版行动顺序")
+        terrain = attack.get("terrain")
+        if terrain in {"ice_tomb", "ice_line"} and not self.terrain_bridge:
+            raise ValueError("此冰系招式需要隔离地形桥")
+        if attack.get("impact") == "BULWARK" and not self.ice_test:
+            raise ValueError("Bulwark 仅在效果实验模式开放")
+        if attack.get("buff_sync") and not self.buff_read:
+            raise ValueError("此属性增益需要隔离原版增益桥")
+        if terrain and not self.ice_test:
+            raise ValueError("此招式仅在地形实验模式开放")
+        if attack.get("continues") and self.free_action_used:
+            raise ValueError("本回合已使用过一次不结束行动的技能")
+        if actor["tp"] < attack["tp"]:
+            raise ValueError("TP 不足")
+        cx, cy = self.xy(cell)
+        if mixed_hp_line:
+            ax, ay = self.xy(actor["cell"])
+            if (cx == ax) == (cy == ay):
+                raise ValueError("直线招式需要选择同轴方向")
+        if terrain and terrain != "ice_tomb":
+            opposite = self.frozen if terrain in FIRE_TERRAIN else self.burning
+            footprint = self.terrain_footprint(attack, actor["cell"], cell)
+            if not footprint:
+                raise ValueError("地形技能目标方向无效")
+            if opposite & footprint and not self.terrain_bridge:
+                raise ValueError("此实验暂不支持火与冰相互转化")
+        radius = attack["radius"] if attack["shape"] == "CIRCLE" else 0
+        targets = []
+        for unit_id, unit in self.units.items():
+            if (attack["target"] == "NONE" or unit["hp"] <= 0
+                    or (swap and unit_id == self.active)
+                    or (attack["target"] != "FOR_ALL"
+                        and (unit["seat"] == seat) != (attack["target"] == "FOR_FRIEND"))):
+                continue
+            tx, ty = self.xy(unit["cell"])
+            if terrain == "ice_tomb":
+                if unit["cell"] in self.frozen:
+                    targets.append(unit_id)
+            elif (unit["cell"] in footprint if terrain in {"fire_front5", "ice_line"}
+                    else abs(tx - cx) + abs(ty - cy) <= radius):
+                targets.append(unit_id)
+        simple_shape = attack["shape"] in {"POINT", "CIRCLE"}
+        if simple_shape and attack["target"] != "NONE" and not targets and terrain in {None, "", "fire_point"}:
+            raise ValueError("原版招式范围内没有目标")
+        if attack.get("impact") in {"EXTRA_SERIES", "BULWARK"} and targets[0] == self.active:
+            raise ValueError("此技能暂时只支持施加给队友")
+        a, b = self.xy(actor["cell"]), self.xy(cell)
+        distance = sum(abs(x - y) for x, y in zip(a, b))
+        height = self.board[cell] - self.board[actor["cell"]]
+        reach = stats["native_moves"].get("basic", attack) if attack["weapon_range"] else attack
+        if ((simple_shape or terrain in {"fire_front5", "ice_line"}) and not (self.host_actions and attack.get("native_range"))
+                and (not reach["minimum"] <= distance <= reach["maximum"]
+                     or not -attack["drop"] <= height <= attack["rise"])):
+            raise ValueError("原版招式目标超出射程")
+        remaining = max(0, self.deadline - self.clock())
+        self.native_pending = (seat, self.active, targets, attack, remaining, cell, destination)
+        if self.host_actions and seat == 2:
+            self.remote_order = {"skill": key, "cell": cell}
+            if destination:
+                self.remote_order["destination"] = destination
+        self.deadline = self.clock() + self.native_seconds
+        self.record("等待行动端完成原版攻击")
+
+    @staticmethod
+    def split_effect_receipts(report):
+        report, _, buffs = report.partition("@V:")
+        report, _, statuses = report.partition("@S:")
+        return report, statuses, buffs
+
+    def read_status_receipt(self, receipt, units, actor=None, effect=None, targets=()):
+        if not self.status_bridge:
+            if receipt:
+                raise ValueError("此对局未开启异常状态同步")
+            return {}
+        living = {key for key, unit in units.items() if unit["hp"] > 0}
+        snapshot = {}
+        entries = [] if receipt == "-" else receipt.split(";")
+        for entry in entries:
+            row = STATUS_UNIT.fullmatch(entry)
+            if row is None or row[1] not in living or row[1] in snapshot:
+                raise ValueError("原版异常状态回报无效")
+            key = row[1]
+            effects = {}
+            for kind, raw_turns in zip(("P", "B", "S"), row.groups()[1:]):
+                turns = int(raw_turns)
+                previous = self.statuses.get(key, {}).get(kind)
+                if not turns:
+                    continue
+                if kind == STATUS_KIND.get(effect) and key in targets and (previous is None or turns > previous[0]):
+                    effects[kind] = (turns, actor, effect)
+                elif previous and turns <= previous[0]:
+                    effects[kind] = (turns, previous[1], previous[2])
+                else:
+                    raise ValueError("异常状态来源不在当前结算中")
+            snapshot[key] = effects
+        if snapshot.keys() != living:
+            raise ValueError("原版异常状态回报缺少存活单位")
+        return snapshot
+
+    def read_buff_receipt(self, receipt, units):
+        if not self.buff_read:
+            if receipt:
+                raise ValueError("此对局未开启原版增益同步")
+            return {}
+        living = {key for key, unit in units.items() if unit["hp"] > 0}
+        records = {}
+        for entry in ([] if receipt == "-" else receipt.split(";")):
+            row = BUFF_UNIT.fullmatch(entry)
+            if row is None or row[1] not in living or row[1] in records:
+                raise ValueError("原版增益回报无效")
+            records[row[1]] = row[2]
+        if records.keys() != living:
+            raise ValueError("原版增益回报缺少存活单位")
+        return records
+
+    def split_fire_expiry(self, report):
+        report, separator, cells = report.partition("@F:")
+        if not separator:
+            return report, set()
+        expired = cells.split(";")
+        if not self.terrain_bridge or len(set(expired)) != len(expired) or not set(expired) <= self.burning:
+            raise ValueError("原版熄火回报无效")
+        return report, set(expired)
+
+    def split_reactions(self, report, footprint=()):
+        report, separator, payload = report.partition("@R:")
+        changes = {"I": set(), "W": set(), "D": set(), "N": set()}
+        if separator:
+            for entry in payload.split(";"):
+                kind, cell = entry[:1], entry[1:]
+                if not self.terrain_bridge or kind not in changes or cell in changes[kind]:
+                    raise ValueError("原版地形反应回报无效")
+                changes[kind].add(cell)
+        if (not changes["I"] <= self.frozen
+                or not changes["W"] <= set(footprint) | self.frozen | self.burning
+                or not changes["D"] <= self.puddles | self.snow_melt.keys()
+                or not changes["N"] <= set(footprint) - self.cleared_snow
+                or changes["W"] & changes["D"]):
+            raise ValueError("原版地形反应与当前战场不一致")
+        return report, changes
+
+    def apply_reactions(self, changes):
+        self.frozen.difference_update(changes["I"])
+        self.thawed.update(changes["I"])
+        self.puddles.difference_update(changes["D"])
+        self.puddles.update(changes["W"])
+        self.drained.difference_update(changes["W"])
+        self.drained.update(changes["D"])
+        self.cleared_snow.update(changes["N"])
+        for cell in changes["D"]:
+            self.snow_melt.pop(cell, None)
+
+    def apply_native_state(self, units, statuses, buffs, expired_fire, reactions):
+        self.units.update(units)
+        self.statuses = statuses
+        self.buff_durations = buffs
+        self.burning.difference_update(expired_fire)
+        self.expired_fire.update(expired_fire)
+        self.apply_reactions(reactions)
+
+    def finish_native(self, seat, report):
+        owner, actor, targets, attack, remaining, target_cell, destination = self.native_pending
+        executor = 1 if self.host_actions else owner
+        if seat != executor:
+            raise ValueError("只有原版执行端可提交原版结果")
+        if report is None:
+            self.native_pending = None
+            self.remote_order = None
+            self.winner = 3
+            self.record("原版行动结果无法同步，本局结束")
+            return
+        if not isinstance(report, str):
+            raise ValueError("原版结算格式无效")
+        if len(report) > 512:
+            raise ValueError("原版结算格式无效")
+        report, statuses, buffs = self.split_effect_receipts(report)
+        effect = attack.get("terrain")
+        footprint = self.terrain_footprint(attack, self.units[actor]["cell"], target_cell) if effect and effect != "ice_tomb" else set()
+        report, reactions = self.split_reactions(report, footprint)
+        if effect == "ice_tomb" and not reactions["I"] <= {self.units[key]["cell"] for key in targets}:
+            raise ValueError("冰棺回报消除了非敌军所在的冰格")
+        report, expired_fire = self.split_fire_expiry(report)
+        facing, separator, units = report.partition("@")
+        if not separator or facing not in FACINGS | {"none"} or len(report) > 512:
+            raise ValueError("原版结算格式无效")
+        units, terrain_separator, terrain = units.partition("@")
+        terrain, melt_separator, melted = terrain.partition("@")
+        terrain_cells = set()
+        melted_cells = set()
+        if melt_separator:
+            if effect not in FIRE_TERRAIN or not self.terrain_bridge:
+                raise ValueError("此招式没有融雪回报")
+            for cell in melted.split(";"):
+                if cell in melted_cells:
+                    raise ValueError("融雪回报出现无效格")
+                if cell not in footprint:
+                    raise ValueError("融雪回报超出选中区域")
+                melted_cells.add(cell)
+        if attack.get("terrain") == "ice":
+            if not terrain_separator or terrain not in {"ice", "dry"}:
+                raise ValueError("Ice Arrow 缺少原版格状态")
+            if terrain == "dry" and target_cell in self.frozen - reactions["I"]:
+                raise ValueError("冰面发生实验模式尚未支持的消退")
+            if terrain == "ice":
+                terrain_cells.add(target_cell)
+        elif effect in {"ice_area", "ice_line"} or effect in FIRE_TERRAIN:
+            if not terrain_separator:
+                raise ValueError("缺少原版范围地形回报")
+            cells = [] if terrain == "dry" else terrain.split(";")
+            for cell in cells:
+                if cell in terrain_cells:
+                    raise ValueError("地形回报出现无效格")
+                if cell not in footprint:
+                    raise ValueError("地形回报超出选中区域")
+                terrain_cells.add(cell)
+            known = self.burning if effect in FIRE_TERRAIN else self.frozen
+            if effect in FIRE_TERRAIN and terrain_cells & expired_fire:
+                raise ValueError("同一格不能同时燃烧和熄灭")
+            if (known & footprint) - terrain_cells - (expired_fire if effect in FIRE_TERRAIN else reactions["I"]):
+                raise ValueError("地形发生实验模式尚未支持的消退")
+        elif terrain_separator:
+            raise ValueError("此招式没有地形回报")
+        remaining_fire = self.burning - expired_fire
+        remaining_ice = self.frozen - reactions["I"]
+        if effect in FIRE_TERRAIN:
+            remaining_fire |= terrain_cells
+        else:
+            remaining_ice |= terrain_cells
+        remaining_water = (self.puddles | self.snow_melt.keys() | reactions["W"] | melted_cells) - reactions["D"]
+        if remaining_fire & remaining_ice or (remaining_ice | remaining_fire) & remaining_water:
+            raise ValueError("原版地形反应结果重叠")
+        alive = {key for key, unit in self.units.items() if unit["hp"] > 0}
+        updated, occupied = {}, set()
+        affected = dict.fromkeys(targets, 0)
+        tp_changes = {}
+        for entry in units.split(";"):
+            data = NATIVE_UNIT.fullmatch(entry)
+            if not data or data[1] not in alive or data[1] in updated or int(data[2]) == 0:
+                raise ValueError("原版结算的单位记录无效")
+            key, _, _, _, _, cell, direction = data.groups()
+            before_hp, after_hp, before_tp, after_tp = map(int, data.groups()[1:5])
+            unit = self.units[key]
+            max_tp = self.stats[key]["max_tp"]
+            if before_tp > max_tp or after_tp > max_tp or cell not in self.board:
+                raise ValueError("原版结算的 TP 或坐标无效")
+            spends_all_tp = attack.get("all_tp") and key == actor
+            if spends_all_tp and (before_tp < 1 or after_tp != 0):
+                raise ValueError("原版技能未完整交付施术者的 TP")
+            if self.host_actions and attack.get("overheal") and key in targets:
+                # The host's native result supplies the actual excess, including any native cap.
+                hp = after_hp
+            else:
+                hp_limit = max(unit["max_hp"], unit["hp"])
+                hp = min(hp_limit, max(1, unit["hp"] + after_hp - before_hp)) if after_hp else 0
+            if hp and (cell in occupied or direction == "none"):
+                raise ValueError("原版结算的落点或朝向无效")
+            if hp:
+                occupied.add(cell)
+            tp = 0 if spends_all_tp else min(max_tp, max(0, unit["tp"] + after_tp - before_tp))
+            updated[key] = dict(unit, hp=hp, tp=tp, cell=cell,
+                                facing=direction if direction in FACINGS else unit["facing"])
+            if hp != unit["hp"] or tp != unit["tp"] and key != actor or cell != unit["cell"]:
+                affected[key] = hp - unit["hp"]
+            if key != actor and tp != unit["tp"]:
+                tp_changes[key] = int(tp - unit["tp"])
+        if updated.keys() != alive:
+            raise ValueError("原版结算缺少存活单位")
+        status_snapshot = self.read_status_receipt(statuses, updated, actor, attack.get("status"), targets)
+        buff_snapshot = self.read_buff_receipt(buffs, updated)
+        if destination and updated[targets[0]]["hp"] > 0 and updated[targets[0]]["cell"] != destination:
+            raise ValueError("原版结算的落点与已提交的第二落点不一致")
+        if attack.get("self_landing") and updated[actor]["hp"] > 0 and updated[actor]["cell"] != target_cell:
+            raise ValueError("原版结算的落点与已提交的位移目标不一致")
+        if attack.get("impact") == "SWAP_POSITION":
+            target = targets[0]
+            if updated[actor]["cell"] != self.units[target]["cell"] or updated[target]["cell"] != self.units[actor]["cell"]:
+                raise ValueError("原版结算没有交换双方位置")
+        priority_unit = None
+        if attack.get("impact") == "TURN_ORDER":
+            target = targets[0]
+            if updated[target]["hp"] > 0:
+                priority_unit = target
+                # Pull the next already scheduled occurrence forward, even across a round boundary.
+                if not self.engine_order:
+                    if target not in self.upcoming:
+                        self.upcoming.extend(key for key in self.order if self.units[key]["hp"] > 0)
+                    self.upcoming.remove(target)
+                    self.upcoming.appendleft(target)
+        elif attack.get("impact") == "EXTRA_SERIES" and updated[targets[0]]["hp"] > 0:
+            self.extra_series.add(targets[0])
+        elif attack.get("impact") == "BULWARK" and not self.buff_read and updated[targets[0]]["hp"] > 0:
+            self.bulwark[targets[0]] = {"cast": self.revision + 1, "turns": attack["buff_turns"]}
+        self.apply_native_state(updated, status_snapshot, buff_snapshot, expired_fire, reactions)
+        for key in tuple(self.bulwark):
+            if self.units[key]["hp"] == 0:
+                del self.bulwark[key]
+        terrain_state = self.burning if effect in FIRE_TERRAIN else self.frozen
+        terrain_state.update(terrain_cells)
+        if effect in FIRE_TERRAIN:
+            self.expired_fire.difference_update(terrain_cells)
+        else:
+            self.thawed.difference_update(terrain_cells)
+        self.snow_melt.update(dict.fromkeys(melted_cells, self.revision + 1))
+        self.native_pending = None
+        self.remote_order = None
+        self.acted = True
+        self.move_origin = None
+        if attack.get("continues"):
+            self.free_action_used = True
+        else:
+            self.actions_left -= 1
+        self.record(f"原版结算 · 玩家 {owner}")
+        if not attack.get("delayed"):
+            self.record_impact(actor, attack, affected, native_seat=executor,
+                               facing=facing if facing in FACINGS else None, tp_changes=tp_changes,
+                               priority_unit=priority_unit)
+        sides = {unit["seat"] for unit in self.units.values() if unit["hp"] > 0}
+        if len(sides) <= 1:
+            self.winner = next(iter(sides), 3)
+            self.record("双方全灭，平局" if self.winner == 3 else f"玩家 {self.winner} 获胜")
+        elif attack.get("delayed"):
+            self.moved = True
+            self.finish_turn()
+        elif self.units[actor]["hp"] > 0 and (self.actions_left > 0 or not self.moved):
+            self.deadline = self.clock() + remaining
+        else:
+            self.finish_turn()
+
+    def command(self, seat, data):
+        self.tick()
+        if not isinstance(data, dict) or type(data.get("revision")) is not int:
+            raise ValueError("指令缺少版本号")
+        if data["revision"] != self.revision:
+            raise ValueError("状态已经更新，请重试")
+        action = data.get("action")
+        target = data.get("target")
+        if self.winner is not None:
+            raise ValueError("比赛已结束")
+        if self.schedule is not None:
+            if action != "engine_next" or seat != 1:
+                raise ValueError("等待主机引擎同步行动单位")
+            self.accept_engine_turn(target)
+            return
+        if self.native_pending:
+            if action == "native_reject":
+                owner, _, _, _, remaining, _, _ = self.native_pending
+                if seat != (1 if self.host_actions else owner):
+                    raise ValueError("只有原版执行端可撤回未执行的技能")
+                self.native_pending = self.remote_order = None
+                self.deadline = self.clock() + remaining
+                self.record("原版未确认目标，请重新选择")
+                return
+            if action not in ("native_result", "native_abort"):
+                raise ValueError("原版攻击正在执行")
+            self.finish_native(seat, target if action == "native_result" else None)
+            return
+        if action in ("native_result", "native_abort", "native_reject"):
+            raise ValueError("没有待结算的原版攻击")
+        if action == "ready" and self.active is None:
+            if seat in self.ready:
+                return
+            self.ready.add(seat)
+            if len(self.ready) == 2:
+                if self.engine_order:
+                    self.await_engine(-1)
+                else:
+                    self.begin_turn(self.order[0])
+            else:
+                self.record(f"玩家 {seat} 已准备")
+            return
+        if action == "withdraw" and self.active:
+            self.winner = 3 - seat
+            self.record(f"玩家 {seat} 撤退")
+            return
+        if not self.active or self.units[self.active]["seat"] != seat:
+            raise ValueError("当前是对方回合")
+        unit = self.units[self.active]
+        if action == "native_begin" and self.native:
+            if not isinstance(target, str):
+                raise ValueError("原版攻击目标无效")
+            self.begin_native(seat, target)
+            return
+        if action == "undo_move":
+            if not self.moved or self.move_origin is None:
+                raise ValueError("没有可撤销的移动")
+            origin, facing = self.move_origin
+            previous = unit["cell"]
+            unit["cell"], unit["facing"] = origin, facing
+            self.moved = False
+            self.move_origin = None
+            self.record(f'{unit["name"]} 撤销移动 {previous} → {origin}')
+            return
+        if action in ("move", "move_wait"):
+            facing = None
+            if action == "move_wait" and isinstance(target, str) and "@" in target:
+                target, facing = target.split("@", 1)
+                if facing not in FACINGS:
+                    raise ValueError("无效朝向")
+            if self.moved or not isinstance(target, str) or target not in self.reachable():
+                raise ValueError("目标格不可到达")
+            self.move_origin = (unit["cell"], unit["facing"])
+            unit["cell"] = target
+            self.moved = True
+            self.record(f'{unit["name"]} 移动 {self.move_origin[0]} → {target}')
+            if action == "move_wait":
+                if facing:
+                    unit["facing"] = facing
+                self.record(f'{unit["name"]} 待机')
+                self.finish_turn()
+            return
+        if action == "cast" and self.original:
+            if self.native and isinstance(target, str):
+                key = target.split("@", 1)[0]
+                if key in self.stats[self.active]["native_moves"]:
+                    raise ValueError("本房间的该招式必须提交原版结算")
+                raise ValueError("此招式影响尚未同步的状态，在原版实验中禁用")
+            self.cast(target)
+        elif action in ("attack", "skill") and not self.original:
+            enemy = self.units.get(target) if isinstance(target, str) else None
+            if not enemy or enemy["hp"] <= 0 or enemy["seat"] == seat:
+                raise ValueError("请选择存活的敌方单位")
+            distance = sum(abs(a - b) for a, b in zip(self.xy(unit["cell"]), self.xy(enemy["cell"])))
+            skill = action == "skill"
+            if distance > unit["range"] + int(skill) or abs(self.board[unit["cell"]] - self.board[enemy["cell"]]) > 4:
+                raise ValueError("目标超出攻击范围或高度差过大")
+            if skill and (not unit["skill"] or unit["tp"] < 2):
+                raise ValueError("该单位无法施放技能或 TP 不足")
+            if skill:
+                unit["tp"] -= 2
+            damage = unit["power"] + (18 if skill else 0)
+            enemy["hp"] = max(0, enemy["hp"] - damage)
+            self.record(f'{unit["name"]} {"施放技能" if skill else "攻击"} {enemy["name"]}，造成 {damage} 点伤害')
+            if not any(u["hp"] > 0 and u["seat"] != seat for u in self.units.values()):
+                self.winner = seat
+                self.record(f"玩家 {seat} 获胜")
+                return
+        elif action == "wait":
+            if target is not None:
+                if not isinstance(target, str) or target not in FACINGS:
+                    raise ValueError("无效朝向")
+                unit["facing"] = target
+            self.record(f'{unit["name"]} 待机')
+        else:
+            raise ValueError("未知指令")
+        self.finish_turn()
+
+
+class MatchServer(ThreadingHTTPServer):
+    def __init__(self, address, handler, context=None):
+        self.context = context
+        self.connections = BoundedSemaphore(16)
+        super().__init__(address, handler)
+
+    def process_request(self, request, address):
+        if not self.connections.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, address)
+        except Exception:
+            self.connections.release()
+            raise
+
+    def process_request_thread(self, request, address):
+        try:
+            request.settimeout(4)
+            if self.context is not None:
+                try:
+                    request = self.context.wrap_socket(request, server_side=True)
+                except OSError:
+                    self.shutdown_request(request)
+                    return
+            super().process_request_thread(request, address)
+        finally:
+            self.connections.release()
+
+
+def serve(match, port, listen="127.0.0.1", context=None, private=False,
+          state_lock=None, stop=None):
+    state_lock = state_lock or Lock()
+    page = (HERE / "sync_match.html").read_bytes()
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def reply(self, status, data, kind="application/json; charset=utf-8"):
+            body = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def session(self):
+            header = self.headers.get("Authorization", "")
+            return match.seat(header.removeprefix("Bearer ") if header.startswith("Bearer ") else "")
+
+        def do_GET(self):
+            if self.path == "/":
+                self.reply(200, page, "text/html; charset=utf-8")
+            elif self.path == "/state":
+                try:
+                    with state_lock:
+                        view = json.dumps(match.view(self.session()), ensure_ascii=False).encode()
+                    self.reply(200, view)
+                except PermissionError as error:
+                    self.reply(401, {"error": str(error)})
+                except OSError as error:
+                    self.reply(503, {"error": str(error)})
+            else:
+                self.reply(404, {"error": "页面不存在"})
+
+        def do_POST(self):
+            self.connection.settimeout(3)
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 1 <= length <= 1024:
+                    raise ValueError("请求大小无效")
+                data = json.loads(self.rfile.read(length))
+                if self.path == "/join" and isinstance(data, dict) and isinstance(data.get("code"), str):
+                    with state_lock:
+                        token, seat = match.join(data["code"].strip(), allow_shared=not private)
+                    self.reply(200, {"token": token, "seat": seat})
+                elif self.path == "/action":
+                    with state_lock:
+                        seat = self.session()
+                        match.command(seat, data)
+                        view = json.dumps(match.view(seat), ensure_ascii=False).encode()
+                    self.reply(200, view)
+                else:
+                    self.reply(404, {"error": "无效请求"})
+            except PermissionError as error:
+                self.reply(401, {"error": str(error)})
+            except ValueError as error:
+                self.reply(400, {"error": str(error)})
+            except OSError as error:
+                self.reply(503, {"error": str(error)})
+
+    with MatchServer((listen, port), Handler, context) as server:
+        server.timeout = 0.25
+        scheme = "https" if context else "http"
+        address = f"{scheme}://{listen}:{server.server_port}/"
+        print(address if private else f"{address}  {match.code}", flush=True)
+        for seat, invite in match.invites.items():
+            print(f"Player {seat}: {invite}", flush=True)
+        while stop is None or not stop.is_set():
+            server.handle_request()
+            with state_lock:
+                match.tick()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("match", type=Path)
+    parser.add_argument("--port", type=int, default=8766)
+    parser.add_argument("--seconds", type=int, default=60, choices=range(10, 301), metavar="10-300")
+    parser.add_argument("--listen", default="127.0.0.1", help="IPv4 interface for the HTTPS listener")
+    parser.add_argument("--cert", type=Path, help="PEM certificate chain")
+    parser.add_argument("--key", type=Path, help="PEM private key")
+    parser.add_argument("--private", action="store_true", help="require separate seat codes, including behind a proxy")
+    args = parser.parse_args()
+    try:
+        address = ip_address(args.listen)
+    except ValueError:
+        parser.error("--listen requires an IPv4 address")
+    if address.version != 4:
+        parser.error("--listen requires an IPv4 address")
+    if bool(args.cert) != bool(args.key) or (not address.is_loopback and not args.cert):
+        parser.error("provide --cert and --key together; both are required for non-loopback bind")
+    context = None
+    if args.cert:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(args.cert, args.key)
+    rules = json.loads((HERE / "deployment.json").read_text(encoding="utf-8"))
+    setup = json.loads(args.match.read_text(encoding="utf-8"))
+    try:
+        serve(Match(rules, setup, args.seconds), args.port, str(address), context,
+              private=args.private or not address.is_loopback)
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

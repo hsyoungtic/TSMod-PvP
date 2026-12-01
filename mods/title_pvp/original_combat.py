@@ -1,0 +1,398 @@
+"""Extract the supported PvP commands and stats from the installed game's tables."""
+
+from buff_schema import BUFF_IDS
+
+
+def values(row):
+    return {key: field["v"] for key, field in row.items()}
+
+
+def enum(value):
+    return value.rsplit("::", 1)[-1]
+
+
+def combat_catalog(rules, tables, buff_tables=None):
+    jobs, weapons, growth, abilities, attacks, params, corrections = tables
+
+    def teleport(data, definition):
+        return (definition is not None and data.get("SelfId") == "BATTLE_ATTACKPARAM_ABILITY_TELEPORT"
+                and enum(definition["eOptionalEffect"]) == "CHANGE_LOCATION"
+                and enum(data["eOptionalMoveTypeForDefender"]) == "TELEPORT"
+                and enum(data["eTargetCategory"]) == "FOR_FRIEND"
+                and enum(data["eEffectableRangeType"]) == "POINT")
+
+    def swaps_positions(data, definition):
+        return (definition is not None and data.get("SelfId") == "BATTLE_ATTACKPARAM_ABILITY_SWAP_UNIT"
+                and enum(definition["eAbilityClassType"]) == "SWAP_POSITION"
+                and enum(data["eTargetCategory"]) == "FOR_ALL"
+                and enum(data["eEffectableRangeType"]) == "POINT"
+                and enum(data["eOptionalMoveType"]) == "EXCHANGE"
+                and enum(data["eOptionalMoveTypeForDefender"]) == "EXCHANGE")
+
+    def restrictions(data, definition):
+        blocked = []
+        if not data:
+            return ["missing_attack_parameters"]
+        if not data["bActivateNow"] and not delayed_attack(data):
+            blocked.append("charge_time")
+        if data.get("bOverHeal") and (definition is None or definition["SelfId"] != "BATTLE_ABILITY_OVER_HEAL"):
+            blocked.append("overheal")
+        if (enum(data["eElementalType"]) != "NONE" and not terrain_effect(data)) or any(data[field] for field in (
+            "bSpread", "bSpreadFire", "bIsLandEffectForceTransitionToEndStatus",
+        )):
+            blocked.append("terrain")
+        if data["StatusEffectId"] != "None" and not grants_extra_series(data, definition) and not ailment(data):
+            blocked.append("status")
+        if data["BuffEffectId"] != "None" and not supported_buff(data)[0]:
+            blocked.append("buff")
+        swap = swaps_positions(data, definition)
+        if not swap and (enum(data["eOptionalMoveType"]) not in {"NONE", "JUMP", "TRY_THROUGH", "TACKLE"}
+                         or (enum(data["eOptionalMoveTypeForDefender"]) != "NONE"
+                             and not (teleport(data, definition) or backward_toss(data)))):
+            blocked.append("special_movement")
+        if definition and (definition["LuaEvent"] or
+                           (enum(definition["eAbilityClassType"]) != "NONE"
+                            and not transfers_all_tp(data, definition)
+                            and not advances_turn(data, definition)
+                            and not grants_extra_series(data, definition)
+                            and not decimal_hp_attack(data, definition)
+                            and not drains_tp(data, definition)
+                            and not mixed_hp_line(data, definition)
+                            and terrain_effect(data) not in {"ice_tomb", "ice_line"}
+                            and not native_point_condition(data, definition) and not swap)):
+            blocked.append("special_rule")
+        if not action(data, definition):
+            blocked.append("unsupported_effect")
+        return blocked
+
+    def ailment(data):
+        return {
+            ("BATTLE_ATTACKPARAM_ABILITY_POISON_THROW", "BATTLE_STATUSEFFECTATK_APLLY_POISON_II"): "P",
+            ("BATTLE_ATTACKPARAM_ABILITY_BLIND_ARROW", "BATTLE_STATUSEFFECTATK_APLLY_BLIND_II"): "B",
+            ("BATTLE_ATTACKPARAM_ABILITY_SLEEPY_DAGGER", "BATTLE_STATUSEFFECTATK_APLLY_SLEEP_II"): "S",
+            ("BATTLE_ATTACKPARAM_ABILITY_TRANQUILIZER", "BATTLE_STATUSEFFECTATK_APLLY_SLEEP_II"): "T",
+            ("BATTLE_ATTACKPARAM_ABILITY_BREAK_SKULL", "BATTLE_STATUSEFFECTATK_APLLY_SLEEP_II"): "K",
+            ("BATTLE_ATTACKPARAM_ABILITY_POISON_DANCE", "BATTLE_STATUSEFFECTATK_APLLY_POISON_II"): "G",
+            ("BATTLE_ATTACKPARAM_ABILITY_STATUS_CURE_MAGIC", "BATTLE_STATUSEFFECTATK_REMOVE_ALL"): "C",
+        }.get((data["SelfId"], data["StatusEffectId"]), "")
+
+    def backward_toss(data):
+        return (data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_THROW_AWAY"
+                and enum(data["eTargetCategory"]) == "FOR_ENEMY"
+                and enum(data["eEffectableRangeType"]) == "POINT"
+                and enum(data["eAttackEvaluationType"]) == "POSITIONING"
+                and enum(data["eOptionalMoveType"]) == "NONE"
+                and enum(data["eOptionalMoveTypeForDefender"]) == "THROW_AWAY")
+
+    def mixed_hp_line(data, definition):
+        return (definition is not None
+                and data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_DIV_BEAM"
+                and enum(definition["eAbilityClassType"]) == "DAMAGE_ENEMIES_RECOVER_ALLIES"
+                and enum(data["eTargetCategory"]) == "FOR_ALL"
+                and enum(data["eEffectableRangeType"]) == "STRAIGHT"
+                and enum(data["eAttackEvaluationType"]) == "DAMAGE"
+                and data["bIsDamageHeal"] and data["fRecoveryPower"] > 0)
+
+    def transfers_all_tp(data, definition):
+        return (enum(definition["eAbilityClassType"]) == "EXPEND_ALL_TP"
+                and data["bHealTP"] and data["fUseTP"] == -1
+                and enum(data["eTargetCategory"]) == "FOR_FRIEND"
+                and enum(data["eEffectableRangeType"]) == "POINT")
+
+    def drains_tp(data, definition):
+        return (data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_WEAKEN_DANCE"
+                and enum(definition["eAbilityClassType"]) == "DRAIN_TP"
+                and enum(data["eAttackEvaluationType"]) == "DEBUFF"
+                and supported_buff(data)[0] == "STAT_BUFF")
+
+    def decimal_hp_attack(data, definition):
+        target = enum(data["eTargetCategory"])
+        if target != "FOR_ENEMY" or enum(data["eAttackEvaluationType"]) != "DAMAGE":
+            return False
+        signature = (enum(definition["eAbilityClassType"]), enum(data["eEffectableRangeType"]))
+        return (
+            (data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_HP5_ATK"
+             and signature == ("HP5_ATTACK", "EXISTS_UNIT_HP5"))
+            or (data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_HP7_ATK"
+                and signature == ("EXPEND_ALL_TP", "EXISTS_UNIT_RUCKEY_NUM") and data["fUseTP"] == -1)
+        )
+
+    def native_point_condition(data, definition):
+        if definition is None or enum(data["eEffectableRangeType"]) != "POINT":
+            return False
+        allowed = {
+            "BATTLE_ATTACKPARAM_ABILITY_SELF_SAC": ("ACTIVATED_BY_HP_COST", "FOR_FRIEND"),
+            "BATTLE_ATTACKPARAM_ABILITY_LOD_SLASH": ("ACTIVATED_BY_HP_COST", "FOR_ENEMY"),
+            "BATTLE_ATTACKPARAM_ABILITY_QUAKE": ("DEPENDS_ON_GROUND", "FOR_ENEMY"),
+            "BATTLE_ATTACKPARAM_ABILITY_REFRESH_WATER": ("DEPENDS_ON_GROUND", "FOR_FRIEND"),
+        }
+        return allowed.get(data["SelfId"]) == (
+            enum(definition["eAbilityClassType"]), enum(data["eTargetCategory"]),
+        )
+
+    def advances_turn(data, definition):
+        return (definition is not None and enum(definition["eAbilityClassType"]) == "CHANGE_CT"
+                and data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_URGENT"
+                and data["bMustHit"] and enum(data["eTargetCategory"]) == "FOR_FRIEND"
+                and enum(data["eEffectableRangeType"]) == "POINT")
+
+    def grants_extra_series(data, definition):
+        return (definition is not None and enum(definition["eAbilityClassType"]) == "ACT_TWICE"
+                and data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_MULTI_ACTION"
+                and data["StatusEffectId"] == "BATTLE_STATUSEFFECTATK_APLLY_MULTI_ACTION"
+                and data["bMustHit"] and enum(data["eTargetCategory"]) == "FOR_FRIEND"
+                and enum(data["eEffectableRangeType"]) == "POINT")
+
+    def terrain_effect(data):
+        element = enum(data["eElementalType"])
+        key, shape = data["SelfId"], enum(data["eEffectableRangeType"])
+        if element == "ICE" and key == "BATTLE_ATTACKPARAM_ABILITY_ICE_SPIKE" and shape == "FROZEN_FLOOR":
+            return "ice_tomb"
+        if element == "ICE" and key == "BATTLE_ATTACKPARAM_ABILITY_ICE_IMPALE" and shape == "STRAIGHT":
+            return "ice_line"
+        if element == "ICE" and key == "BATTLE_ATTACKPARAM_ABILITY_ICE_ARROW" and shape == "POINT":
+            return "ice"
+        if element == "FIRE" and key == "BATTLE_ATTACKPARAM_ABILITY_LONG_FIRE_ARROW" and shape == "POINT":
+            return "fire_point"
+        if element == "FIRE" and key == "BATTLE_ATTACKPARAM_ABILITY_FIRE_CARNIVAL" and shape == "FRONT5":
+            return "fire_front5"
+        if shape == "CIRCLE" and data["fEffectiveRangeLevel"] == 1:
+            if element == "ICE" and key in {
+                "BATTLE_ATTACKPARAM_ABILITY_ICE_MAGIC", "BATTLE_ATTACKPARAM_ABILITY_ICE_MAGIC_P018",
+            }:
+                return "ice_area"
+            if element == "FIRE" and key in {
+                "BATTLE_ATTACKPARAM_ABILITY_FIRE_MAGIC", "BATTLE_ATTACKPARAM_ABILITY_FIRE_MAGIC_P018",
+            }:
+                return "fire_area"
+        return ""
+
+    def delayed_attack(data):
+        charge_sequences = {
+            "BATTLE_ATTACKPARAM_ABILITY_HEAVY_SMASH": "LS_ABILITY_HEAVY_SMASH",
+            "BATTLE_ATTACKPARAM_ABILITY_PENETRATE_ARROW_II": "LS_ABILITY_SILVER_ARROW_CAST",
+        }
+        sequence = charge_sequences.get(data["SelfId"])
+        return (sequence is not None and not data["bActivateNow"] and data["fActivateSpeed"] > 0
+                and enum(data["eBattleSequenceCTStart"]) == sequence)
+
+    def supported_buff(data):
+        if not buff_tables or data["BuffEffectId"] == "None":
+            return "", 0
+        target = enum(data["eTargetCategory"])
+        shape = enum(data["eEffectableRangeType"])
+        impact = enum(data["eAttackEvaluationType"])
+        if (target not in {"FOR_FRIEND", "FOR_ENEMY"}
+                or shape not in {"POINT", "EXISTS_UNIT_TP", "EXISTS_UNIT"}
+                or impact not in {"BUFF", "DEBUFF", "OTHER", "DAMAGE", "STATUS_EFFECT"}
+                or (target == "FOR_FRIEND" and not data["bMustHit"])):
+            return "", 0
+        durations = buff_durations(data["BuffEffectId"])
+        if not durations:
+            return "", 0
+        if data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_DEFFENCE_MEASURE":
+            return "BULWARK", min(durations)
+        return ("DAMAGE" if impact == "DAMAGE" else "STAT_BUFF"), min(durations)
+
+    def buff_durations(buff_id):
+        attacks, effects = buff_tables
+        buff = values(attacks.get(buff_id, {}))
+        if not buff.get("bApply") or buff["bRemoveBuffAll"] or buff["bRemoveDebuffAll"]:
+            return set()
+        effect_ids = [buff[f"BuffEffect{i}"] for i in range(1, 5) if buff[f"BuffEffect{i}"] != "None"]
+        if not effect_ids or any(key not in BUFF_IDS or key not in effects for key in effect_ids):
+            return set()
+        entries = [values(effects[key]) for key in effect_ids]
+        durations = {entry["iDurationTurn"] for entry in entries}
+        return durations if all(1 <= turns <= 9 for turns in durations) else set()
+
+    def action(data, definition=None):
+        target = enum(data["eTargetCategory"])
+        shape = enum(data["eEffectableRangeType"])
+        impact = enum(data["eAttackEvaluationType"])
+        buff_impact, buff_turns = supported_buff(data)
+        delays_turn = data["CorrectParamId"] == "BATTLE_CORRECTPARAM_ABILITY_ACTION_DELAY"
+        ball_throw = (data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_THROWING_STONE_P027"
+                      and (target, shape, impact) == ("FOR_ALL", "POINT", "DAMAGE")
+                      and data["bFriendlyFire"])
+        if impact in {"BUFF", "OTHER"} and data["bHealTP"] and not data["bHealHP"]:
+            # Buff and status IDs are filtered separately when selecting native moves.
+            impact = "HEAL"
+        if advances_turn(data, definition):
+            impact = "TURN_ORDER"
+        elif grants_extra_series(data, definition):
+            impact = "EXTRA_SERIES"
+        elif buff_impact:
+            impact = buff_impact
+        elif swaps_positions(data, definition):
+            impact = "SWAP_POSITION"
+        elif mixed_hp_line(data, definition):
+            impact = "MIXED_HP_LINE"
+        elif (data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_NET_LAUNCHER"
+              and (target, shape, impact) == ("FOR_ENEMY", "POINT", "DEBUFF")
+              and delays_turn):
+            impact = "DELAY_TURN"
+        if ((target not in {"FOR_ENEMY", "FOR_FRIEND", "NONE"}
+             and impact not in {"SWAP_POSITION", "MIXED_HP_LINE"} and not ball_throw)
+                or (target == "NONE" and impact != "POSITIONING")
+                or (impact not in {"DAMAGE", "HEAL", "POSITIONING", "TURN_ORDER", "EXTRA_SERIES", "BULWARK",
+                                   "SWAP_POSITION", "DELAY_TURN", "MIXED_HP_LINE", "STAT_BUFF"}
+                    and not (impact == "STATUS_EFFECT" and ailment(data) == "G"))
+                or not (data["bActivateNow"] or delayed_attack(data))
+                or (impact == "HEAL" and not (data["bHealHP"] or data.get("bHealTP") or ailment(data) == "C"))):
+            return None
+        return {
+            "parameter": data["SelfId"],
+            "delays_turn": delays_turn,
+            "target": target, "shape": shape, "impact": impact,
+            "minimum": data["iMinTargetRange"], "maximum": data["iMaxTargetRange"],
+            "native_range": impact == "DELAY_TURN" and enum(data["eAttackableRangeType"]) == "THROW_PARABOLA",
+            "rise": data["fMaxReachHeight"], "drop": data["fMinReachHeight"],
+            "radius": int(data["fEffectiveRangeLevel"]), "power": data["fPower"],
+            "tp": data["fUseTP"], "weapon_range": data["bDependOnWeaponRange"],
+            "magic": "MAGIC" in data["eDamageType"], "effect": data["HitEffect"],
+            "sound": data["HitSE"],
+            "heals_hp": data["bHealHP"] and data["fPower"] > 0,
+            "overheal": bool(data.get("bOverHeal")),
+            "friendly_fire": data["bFriendlyFire"],
+            "optional_move": enum(data["eOptionalMoveType"]),
+            "impact_move": backward_toss(data) or (
+                target == "FOR_ENEMY" and enum(data["eOptionalMoveTypeForDefender"]) == "NONE"
+                and (
+                    (data["SelfId"] in {
+                        "BATTLE_ATTACKPARAM_ABILITY_RUN_THROUGH", "BATTLE_ATTACKPARAM_ABILITY_STAB_THRU",
+                    } and (enum(data["eOptionalMoveType"]), shape) == ("TRY_THROUGH", "STRAIGHT"))
+                    or (data["SelfId"] in {
+                        "BATTLE_ATTACKPARAM_ABILITY_TACKLE", "BATTLE_ATTACKPARAM_ABILITY_PUSH",
+                    } and (enum(data["eOptionalMoveType"]), shape) == ("TACKLE", "POINT")
+                        and data["bKnockBack"])
+                )
+            ),
+            "self_landing": (
+                enum(data["eOptionalMoveType"]) == "JUMP"
+                and enum(data["eOptionalMoveTypeForDefender"]) == "NONE"
+                and (
+                    (data["SelfId"] in {
+                        "BATTLE_ATTACKPARAM_ABILITY_MINI_JUMP", "BATTLE_ATTACKPARAM_ABILITY_HOOK_MOVE",
+                        "BATTLE_ATTACKPARAM_ABILITY_SUPER_JUMP", "BATTLE_ATTACKPARAM_ABILITY_VERTICAL_JUMP",
+                        "BATTLE_ATTACKPARAM_ABILITY_MOON_JUMP",
+                    } and (target, shape, impact) == ("NONE", "POINT", "POSITIONING"))
+                    or (data["SelfId"] in {
+                        "BATTLE_ATTACKPARAM_ABILITY_HI_JUMP", "BATTLE_ATTACKPARAM_ABILITY_HAWK_SCREW",
+                    } and (target, shape, impact) == ("FOR_ENEMY", "CIRCLE", "DAMAGE"))
+                )
+            ),
+            "terrain": terrain_effect(data),
+            "status": ailment(data),
+            "buff_turns": buff_turns,
+            "buff_sync": bool(buff_impact and buff_impact != "BULWARK"),
+            "delayed": delayed_attack(data),
+        }
+
+    for unit in rules["units"].values():
+        param = values(params[unit["param"]])
+        hero = unit["kind"] == "hero"
+        level = unit["level"]
+        growth_id = param.get("UnitGrowthTable3") if hero else param.get("UnitGrowthTable")
+        stats = values(growth.get(f"{growth_id}_{level:02}", {})) or param
+        weapon = values(weapons[param["EquippedWeapon"]]) if param["EquippedWeapon"] in weapons else {}
+        for _ in range(2 if hero else unit["weapon_rank"] - 1):
+            next_rank = weapon.get("RankUpWeapon")
+            if next_rank in weapons:
+                weapon = values(weapons[next_rank])
+        basic_data = values(attacks.get(weapon.get("AttackParam"), {}))
+        moves = {}
+        blocked = {}
+        native_moves = {}
+        actions_per_turn = 1
+        basic = action(basic_data) if basic_data else None
+        if basic:
+            basic["command_id"] = weapon["SelfId"]
+            basic["native_range"] = enum(basic_data["eAttackableRangeType"]) == "THROW_PARABOLA"
+        if basic:
+            moves["basic"] = basic
+        if reasons := restrictions(basic_data, None):
+            blocked["basic"] = reasons
+        elif basic:
+            native_moves["basic"] = basic
+        learned = set(unit.get("weapon_abilities", ()))
+        if unit.get("weapon_skill"):
+            learned.add(unit["weapon_skill"])
+        entry = param.get("UnitClass")
+        visited = set()
+        while entry in jobs and entry not in visited:
+            visited.add(entry)
+            job = values(jobs[entry])
+            for i in range(1, 11):
+                if job.get(f"iLearnableLevel{i}", 0) <= level:
+                    learned.add(job.get(f"LearnableAbility{i}"))
+            entry = job.get("JobTypeAfter1")
+        discounts = {}
+        buff_swaps, buff_extensions = {}, {}
+        advanced_magic = values(abilities.get("BATTLE_ABILITY_ADVANCED_MAGIC", {}))
+        magic_extension = (advanced_magic["iParam1"]
+                           if "BATTLE_ABILITY_ADVANCED_MAGIC" in learned
+                           and enum(advanced_magic.get("eAbilityClassType", "")) == "RANGE_EXTEND" else 0)
+        move_force, jump_up, jump_down = (stats[field] for field in ("fMoveForce", "fJumpForceUp", "fJumpForceDown"))
+        for key in unit.get("weapon_abilities", ()):
+            node = values(abilities.get(key, {}))
+            node_class = enum(node.get("eAbilityClassType", ""))
+            if node_class == "REDUCE_CONSUME_TP":
+                skill = node["FNameParam1"]
+                discounts[skill] = discounts.get(skill, 0) + node["iParam1"]
+            elif node_class == "SWAP_BUFF_EFFECT":
+                buff_swaps.setdefault(node["FNameParam1"], set()).add(node["FNameParam2"])
+            elif node_class == "ENHANCE_EFFECT_TURN":
+                skill = node["FNameParam1"]
+                buff_extensions[skill] = buff_extensions.get(skill, 0) + node["iParam1"]
+            correction = values(corrections.get(node.get("CorrectParam"), {}))
+            if enum(correction.get("eCorrectParamType", "")) == "PERMANENT":
+                move_force += correction["fMoveForce"]
+                jump_up += correction["fJumpForceUp"]
+                jump_down += correction["fJumpForceDown"]
+        for key in sorted(k for k in learned if k in abilities):
+            definition = values(abilities[key])
+            if enum(definition["eAbilityCategory"]) != "COMMAND":
+                if enum(definition["eAbilityClassType"]) == "CHANGE_UNIT_ACTION_COUNT":
+                    actions_per_turn += definition["iParam2"]
+                continue
+            data = values(attacks.get(definition["AttackParam"], {}))
+            command = action(data, definition) if data else None
+            reasons = restrictions(data, definition)
+            if command and command["buff_turns"]:
+                variants = {data["BuffEffectId"]} | buff_swaps.get(key, set())
+                extension = buff_extensions.get(key, 0)
+                variant_durations = [buff_durations(variant) for variant in variants]
+                if (not all(variant_durations) or
+                        any(not 1 <= turns + extension <= 9 for group in variant_durations for turns in group)):
+                    reasons.append("unsupported_buff_upgrade")
+            if teleport(data, definition):
+                if command:
+                    command["secondary"] = "move"
+            elif enum(definition["eOptionalEffect"]) != "NONE":
+                reasons.append("special_target")
+            elif command and command["target"] != "FOR_ALL" and not native_point_condition(data, definition):
+                moves[key] = command
+            if reasons:
+                blocked[key] = reasons
+            elif command:
+                all_tp = (transfers_all_tp(data, definition)
+                          or decimal_hp_attack(data, definition) and data["fUseTP"] == -1)
+                cost = 1 if all_tp else max(0, command["tp"] - discounts.get(key, 0))
+                maximum = command["maximum"]
+                if key in {"BATTLE_ABILITY_FIRE_MAGIC_P018", "BATTLE_ABILITY_ICE_MAGIC_P018"} and not data["bDisableRangeExtend"]:
+                    maximum += magic_extension
+                native_moves[key] = dict(command, tp=cost, maximum=maximum, all_tp=all_tp,
+                                         continues=bool(definition["bIsNotEndAction"]))
+        unit["combat"] = {
+            "hp": max(1, round(stats["fMaxHitPoint"])), "move": max(1, round(move_force / 100)),
+            "jump_up": jump_up, "jump_down": jump_down,
+            "speed": stats["fUnitSpeed"], "max_tp": stats["fMaxTacticalPoint"],
+            "gain_tp": stats["fGainTacticalPoint"], "strength": stats["fStrength"],
+            "magic": stats["fIntelligence"], "defense": stats["fDefence"], "resist": stats["fMagicDefence"],
+            "moves": {key: move for key, move in moves.items()
+                      if move["shape"] in {"POINT", "CIRCLE"}
+                      and not (move["delayed"] or move["delays_turn"] or move["overheal"] or move["status"])
+                      and (move["impact"] == "DAMAGE" or move["heals_hp"])},
+            "native_moves": native_moves, "native_blocked": blocked, "actions_per_turn": actions_per_turn,
+        }

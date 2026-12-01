@@ -1,0 +1,232 @@
+"""Build the title-menu PvP prototype against the installed game."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+MOD = Path(__file__).resolve().parent
+ROOT = MOD.parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import build_mod
+import dtparse
+import tspak
+import wbmap
+from buff_schema import BUFF_IDS
+from original_combat import combat_catalog
+
+PREFIX = "Newera_Handling/"
+def battle_target(level):
+    chapter = level.split("_battle_", 1)[0]
+    return f"Scenario/Story/{chapter}/{level}"
+
+
+def data_table(pak, name):
+    base = f"TRIANGLE_STRATEGY/Content/Newera/Data/DataTables/{name}"
+    return dtparse.parse_bytes(pak.read(base + ".uasset"), pak.read(base + ".uexp"))[1]
+
+
+def weapon_upgrades(weapons, trees, initial):
+    nodes, special = [], None
+    weapon_id = initial
+    seen = set()
+    while weapon_id and weapon_id != "None":
+        if weapon_id in seen:
+            raise ValueError(f"Weapon rank cycle at {weapon_id}")
+        seen.add(weapon_id)
+        weapon = weapons[weapon_id]
+        tree = trees[weapon["WeaponAbilityTree"]["v"]]
+        if weapon["Ability"]["v"] != "None":
+            special = weapon["Ability"]["v"]
+        for slot in range(1, 6):
+            if slot in (2, 4) and tree[f"bExclusive{slot - 1}_{slot}"]["v"]:
+                continue
+            ability = tree[f"AbilityId{slot}"]["v"]
+            if ability != "None" and ability != special and ability not in nodes:
+                nodes.append(ability)
+        weapon_id = weapon["RankUpWeapon"]["v"]
+    if not special:
+        raise ValueError(f"No weapon skill for {initial}")
+    return nodes, special
+
+
+def prepare_rules(rules):
+    pak = tspak.Pak(build_mod.GAME_PAK)
+    try:
+        masters = data_table(pak, "GOP_Unit_Master")
+        params = data_table(pak, "GOP_Battle_UnitParam")
+        weapons = data_table(pak, "GOP_Battle_Weapon")
+        trees = data_table(pak, "GOP_Battle_WeaponAbilityTree")
+        names = data_table(pak, "Text/cn/GOP_Text_Common")
+        for unit in rules["units"].values():
+            unit.setdefault("master", "UNIT_MASTER_CH_" + unit["template"])
+            unit.setdefault("param", "BATTLE_UNITPARAM_CH_" + unit["template"])
+            master = masters[unit["master"]]
+            if unit["param"] not in params:
+                raise ValueError(f"Unknown unit parameter {unit['param']}")
+            if unit["kind"] == "hero":
+                initial = params[unit["param"]]["EquippedWeapon"]["v"]
+                unit["weapon_abilities"], unit["weapon_skill"] = weapon_upgrades(weapons, trees, initial)
+            if "name" not in unit:
+                unit["name"] = names[master["CharacterName"]["v"]]["Text"]["v"]
+            for field, default in rules["defaults"].items():
+                unit.setdefault(field, default)
+            if not 1 <= unit["level"] <= 50 or not 1 <= unit["weapon_rank"] <= 3:
+                raise ValueError(f"Invalid progression for {unit['name']}")
+
+        combat_catalog(rules, (
+            data_table(pak, "GOP_Battle_Job"), weapons,
+            data_table(pak, "GOP_Battle_UnitGrowth"), data_table(pak, "GOP_Battle_Ability"),
+            data_table(pak, "GOP_Battle_AttackParam"), params, data_table(pak, "GOP_Battle_CorrectParam"),
+        ), (data_table(pak, "GOP_Battle_BuffEffectAtk"), data_table(pak, "GOP_Battle_BuffEffect")))
+        rules["maps"] = {}
+        rules["battlefield"] = {}
+        for name, arena in rules["arenas"].items():
+            prefix = f"TRIANGLE_STRATEGY/Content/Newera/Map/Common/{arena['asset']}"
+            cells = wbmap.load_bytes(pak.read(prefix + ".umap"), pak.read(prefix + ".uexp"))
+            rules["battlefield"][name] = {
+                f"{cell[0]}:{cell[1]}": value[1]
+                for cell, value in cells.items()
+                if isinstance(cell, tuple) and value[0] in arena["terrain"]
+            }
+            zones = []
+            for bounds, starts in zip(arena["zones"], arena["positions"], strict=True):
+                x0, y0, x1, y1 = bounds
+                valid = [f"{x}:{y}" for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)
+                         if cells.get((x, y), (None,))[0] in arena["terrain"]]
+                if len(starts) != rules["max_units"] or len(set(map(tuple, starts))) != len(starts):
+                    raise ValueError(f"Invalid number of starting cells for {name}")
+                if not all(f"{x}:{y}" in valid for x, y in starts):
+                    raise ValueError(f"Invalid default deployment for {name}")
+                zones.append(valid)
+            if set(zones[0]) & set(zones[1]):
+                raise ValueError(f"Overlapping deployment zones for {name}")
+            rules["maps"][name] = zones
+    finally:
+        pak.f.close()
+
+
+def lua(value):
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"[{lua(key)}]={lua(item)}" for key, item in value.items()) + "}"
+    if isinstance(value, list):
+        return "{" + ", ".join(map(lua, value)) + "}"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return json.dumps(value, ensure_ascii=False)
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path, help="new build directory")
+    parser.add_argument("--effects-probe", action="store_true")
+    parser.add_argument("--grass-arena", action="store_true")
+    parser.add_argument("--keep-stage", action="store_true", help="keep the verified packing inputs")
+    options = parser.parse_args()
+    effects_probe = options.effects_probe
+    out = options.output.resolve()
+    out.mkdir(parents=True)
+    rules = json.loads((MOD / "rules.json").read_text(encoding="utf-8"))
+    if options.grass_arena:
+        rules["arenas"]["grass"] = {
+            "name": "Grass Field (PvP Lab)", "level": "ms19b_x43_battle_01",
+            "asset": "C0/C0_EX_Field/C0_EX_Field_WB",
+            "terrain": ["GRASS", "SOIL", "STONE", "PIER", "FLOORING"],
+            "directions": ["NORTH", "SOUTH"],
+            "positions": [[[12, 12], [13, 12], [14, 13]], [[7, 5], [5, 5], [7, 4]]],
+            "zones": [[11, 12, 14, 13], [4, 4, 8, 6]],
+        }
+    prepare_rules(rules)
+    (out / "deployment.json").write_text(json.dumps(rules, indent=2), encoding="utf-8")
+    for name in ("planner.py", "match_rules.py", "room.py", "battle_link.py", "sync_match.py", "sync_match.html",
+                 "steam_native.py", "steam_pvp.py", "steam_game.py", "optional_host.py", "terrain_lab.py",
+                 "overheal_lab.py", "status_duration_lab.py", "status_write_lab.py", "buff_read_lab.py",
+                 "buff_schema.py", "move_read_lab.py"):
+        (out / name).write_bytes((MOD / name).read_bytes())
+    (out / "demo-teleport.json").write_bytes((MOD / "tests/teleport-match.json").read_bytes())
+    valid = {name: [dict.fromkeys(cells, True) for cells in zones] for name, zones in rules["maps"].items()}
+    fighters = {}
+    for key, unit in rules["units"].items():
+        fighter = {"master": unit["master"], "param": unit["param"], "displayName": unit["name"],
+                   "level": unit["level"], "weaponRank": unit["weapon_rank"]}
+        if unit["kind"] == "hero":
+            fighter.update(weaponAbilities=unit["weapon_abilities"], weaponSkill=unit["weapon_skill"])
+        fighter["nativeSkills"] = {
+            name: {"continues": move.get("continues", False), "extraSeries": move["impact"] == "EXTRA_SERIES",
+                  "terrain": move.get("terrain", ""), "bulwark": move["impact"] == "BULWARK",
+                  "buffSync": move.get("buff_sync", False),
+                  "terrainReach": move["maximum"] if move.get("terrain") == "ice_line" else 0,
+                  "remote": (move["optional_move"] == "NONE" or move["impact"] == "SWAP_POSITION"
+                             or move.get("self_landing", False) or move.get("impact_move", False)),
+                  "nativeMoveTarget": move.get("self_landing", False) or move.get("impact_move", False),
+                  "swap": move["impact"] == "SWAP_POSITION",
+                  "delayed": move.get("delayed", False),
+                  "delaysTurn": move["delays_turn"],
+                  "overheal": move.get("overheal", False),
+                  "status": move.get("status", ""),
+                  "secondary": move.get("secondary", ""),
+                  "commandId": move.get("command_id", name),
+                  "parameter": move["parameter"]}
+            for name, move in unit["combat"]["native_moves"].items()
+        }
+        fighter["nativeSkills"].update({key: ",".join(reasons)
+                                        for key, reasons in unit["combat"]["native_blocked"].items()})
+        fighters[key] = fighter
+    maps = {key: {field: arena[field] for field in ("level", "directions", "positions")}
+            for key, arena in rules["arenas"].items()}
+    for key, arena in maps.items():
+        arena["battlefield"] = dict.fromkeys(rules["battlefield"][key], True)
+    prices = {key: unit["price"] for key, unit in rules["units"].items()}
+    config = (f"local validDeployment = {lua(valid)}\n"
+              f"local budget, maxUnits = {rules['budget']}, {rules['max_units']}\n"
+              f"local prices, fighters, maps = {lua(prices)}, {lua(fighters)}, {lua(maps)}\n"
+              f"local nativeBuffIds = {lua(list(BUFF_IDS))}\n"
+              + (MOD / "src/config.lua").read_text(encoding="utf-8"))
+    stage = out / "stage"
+    targets = {"Title/Title": "title", "Progress/Progress": "progress"}
+    targets.update({battle_target(arena["level"]): "arena" for arena in rules["arenas"].values()})
+    for short, hook in targets.items():
+        target = PREFIX + short
+        source = ROOT / "decompiled" / (target + ".lua")
+        if short == "Title/Title" and not source.exists():
+            source = ROOT / "build/Title.lua"
+        wrapped = out / (short.replace("/", "_") + "_append.lua")
+        code = config + "\n" + (MOD / f"src/{hook}.lua").read_text(encoding="utf-8")
+        if hook == "arena":
+            code += "\n" + (MOD / "src/match.lua").read_text(encoding="utf-8")
+            code += "\n" + (MOD / "src/steam_match.lua").read_text(encoding="utf-8")
+            if effects_probe:
+                boards = {name: sorted(board) for name, board in rules["battlefield"].items()}
+                code += "\nlocal effectProbeBoards = " + lua(boards) + "\n"
+                code += (MOD / "src/effects_probe.lua").read_text(encoding="utf-8")
+        wrapped.write_text("do\n" + code + "\nend\n", encoding="utf-8")
+        build_mod.build_lua(target, str(source), [str(wrapped)], str(out), str(stage))
+    battle = PREFIX + "Battle/BattleBase"
+    build_mod.build_lua(battle, str(ROOT / "decompiled" / (battle + ".lua")),
+                        [str(ROOT / "mods/tavern_pvp/src/battlebase_append.lua")], str(out), str(stage))
+    edits = [{
+        "table": f"Newera/Data/DataTables/Text/{language}/GOP_Text_Common",
+        "row": "TEXT_COMMON_WEATHER_CREDITS", "field": "Text", "value": label,
+    } for language, label in (("cn", "自定义对战 / 制作人员"), ("en", "Custom PvP / Credits"))]
+    build_mod.apply_dt_edits(edits, str(stage))
+    subprocess.run([sys.executable, ROOT / "tools/verify_stage.py", out], check=True)
+    pak = out / "TitlePvP_P.pak"
+    subprocess.run([build_mod.REPAK, "pack", "--version", "V11", "--mount-point", "../../../",
+                    stage, pak], check=True)
+    result = subprocess.run([build_mod.REPAK, "hash-list", pak], check=True,
+                            capture_output=True, encoding="utf-8")
+    packed = {}
+    for line in result.stdout.splitlines():
+        digest, path = line.split(" ", 1)
+        packed[path] = digest
+    staged = {path.relative_to(stage).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+              for path in stage.rglob("*") if path.is_file()}
+    if not staged or staged != packed:
+        raise SystemExit(f"Packed files differ from {stage}. Packing inputs were retained.")
+    print(f"Verified {len(staged)} packed files")
+    if not options.keep_stage:
+        shutil.rmtree(stage)
+
+if __name__ == "__main__":
+    main()

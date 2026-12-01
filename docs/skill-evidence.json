@@ -1,0 +1,519 @@
+{
+  "runs": {
+    "2026-12-01-hall-bulwark": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-buff-readback.json",
+      "pak": "build/title_pvp_buff_mirror/TitlePvP_P.pak",
+      "pak_sha256": "90ec59bffbed058c66e784054d915913ebee56b25c34bceb49115004bea438e4",
+      "launch_args": {
+        "host": [
+          "--optional-host",
+          "--buff-read"
+        ],
+        "guest": [
+          "--peer",
+          "--buff-read"
+        ],
+        "bridge": [
+          "--native-attack",
+          "--host-actions",
+          "--optional-targets",
+          "--effects-test",
+          "--buff-read",
+          "--lab-timers"
+        ]
+      },
+      "profiles": {
+        "host": "title-pvp",
+        "guest": "title-pvp-peer"
+      },
+      "logs": {
+        "host": "build/title_pvp_buff_mirror/run-hall-20261201-043817/host-final.log",
+        "guest": "build/title_pvp_buff_mirror/run-hall-20261201-043817/guest-final.log"
+      }
+    },
+    "2026-12-01-hall-raging-haste": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-buff-readback.json",
+      "pak": "build/title_pvp_stat_buffs_v2/TitlePvP_P.pak",
+      "pak_sha256": "111449a7cd48ca69a00b636e9bf7cb04c140a4f890a77dda8f6099b1f78acfb6",
+      "launch_args": {
+        "host": [
+          "--optional-host",
+          "--buff-read"
+        ],
+        "guest": [
+          "--peer",
+          "--buff-read"
+        ],
+        "bridge": [
+          "--native-attack",
+          "--host-actions",
+          "--optional-targets",
+          "--effects-test",
+          "--buff-read",
+          "--lab-timers"
+        ]
+      },
+      "profiles": {
+        "host": "title-pvp",
+        "guest": "title-pvp-peer"
+      },
+      "logs": {
+        "host": "build/title_pvp_stat_buffs_v2/run-hall-20261201-051554/host-observed.log",
+        "guest": "build/title_pvp_stat_buffs_v2/run-hall-20261201-051554/guest-observed.log"
+      }
+    },
+    "2026-12-01-hall-stat-target": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-buff-readback.json",
+      "pak": "build/title_pvp_stat_target_diag/TitlePvP_P.pak",
+      "pak_sha256": "1cf9fcf4a3b75e156e9212242fedc8ddda4306c99faa2ad3a3c86bc78c5591c5",
+      "launch_args": {
+        "host": [
+          "--optional-host",
+          "--buff-read"
+        ],
+        "guest": [
+          "--peer",
+          "--buff-read"
+        ],
+        "bridge": [
+          "--native-attack",
+          "--host-actions",
+          "--optional-targets",
+          "--effects-test",
+          "--buff-read",
+          "--lab-timers"
+        ]
+      },
+      "profiles": {
+        "host": "title-pvp",
+        "guest": "title-pvp-peer"
+      },
+      "logs": {
+        "host": "build/title_pvp_stat_target_diag/run-hall-20261201-052521/host-observed.log",
+        "guest": "build/title_pvp_stat_target_diag/run-hall-20261201-052521/guest-observed.log"
+      }
+    },
+    "2026-12-01-hall-haste-action-start": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-buff-readback.json",
+      "pak": "build/title_pvp_haste_action_start/TitlePvP_P.pak",
+      "pak_sha256": "e839357198cdb0388779eea1c95d3f9b740fb583a217fbf31042a38a2a41e429",
+      "launch_args": {
+        "host": [
+          "--optional-host",
+          "--buff-read"
+        ],
+        "guest": [
+          "--peer",
+          "--buff-read"
+        ],
+        "bridge": [
+          "--native-attack",
+          "--host-actions",
+          "--optional-targets",
+          "--effects-test",
+          "--buff-read",
+          "--lab-timers"
+        ]
+      },
+      "profiles": {
+        "host": "title-pvp",
+        "guest": "title-pvp-peer"
+      },
+      "logs": {
+        "host": "build/title_pvp_haste_action_start/run-hall-20261201-053237/host-observed.log",
+        "guest": "build/title_pvp_haste_action_start/run-hall-20261201-053237/guest-observed.log"
+      }
+    },
+    "2026-12-01-hall-stat-conditions": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-stat-conditions.json",
+      "pak": "build/title_pvp_move_buff_observer/TitlePvP_P.pak",
+      "pak_sha256": "439629f2b7e56a8ce410bf6a5c7c8bbd8e781a012655aa21f48865deb844928c",
+      "launch_args": {
+        "host": [
+          "--optional-host",
+          "--move-read",
+          "--buff-read"
+        ],
+        "guest": [
+          "--peer",
+          "--move-read",
+          "--buff-read"
+        ],
+        "bridge": [
+          "--native-attack",
+          "--host-actions",
+          "--optional-targets",
+          "--effects-test",
+          "--move-read",
+          "--buff-read",
+          "--lab-timers"
+        ]
+      },
+      "profiles": {
+        "host": "title-pvp",
+        "guest": "title-pvp-peer"
+      },
+      "logs": {
+        "host": "build/title_pvp_move_buff_observer/run-hall-20261201-060457/host-observed.log",
+        "guest": "build/title_pvp_move_buff_observer/run-hall-20261201-060457/guest-observed.log"
+      }
+    },
+    "2026-12-01-hall-stat-remote-start": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-stat-conditions.json",
+      "pak": "build/title_pvp_stat_remote_start/TitlePvP_P.pak",
+      "pak_sha256": "1da944077e57a5d17a579e2c19ca6e85b088fd98ff693494c5b5f3df65af5b2f",
+      "launch_args": {
+        "host": [
+          "--optional-host",
+          "--move-read",
+          "--buff-read"
+        ],
+        "guest": [
+          "--peer",
+          "--move-read",
+          "--buff-read"
+        ],
+        "bridge": [
+          "--native-attack",
+          "--host-actions",
+          "--optional-targets",
+          "--effects-test",
+          "--move-read",
+          "--buff-read",
+          "--lab-timers"
+        ]
+      },
+      "profiles": {
+        "host": "title-pvp",
+        "guest": "title-pvp-peer"
+      },
+      "logs": {
+        "host": "build/title_pvp_stat_remote_start/run-hall-20261201-061148/host-observed.log",
+        "guest": "build/title_pvp_stat_remote_start/run-hall-20261201-061148/guest-observed.log"
+      }
+    }
+  },
+  "skills": {
+    "bow/BATTLE_ABILITY_ICE_ARROW": {
+      "level": "automated",
+      "note": "verify_engine_ice；只覆盖实验冰面回报"
+    },
+    "p001/BATTLE_ABILITY_INTIMIDATION_SWORD": {
+      "level": "automated",
+      "note": "verify_turn_priority；保留伤害分类，要求主机原版调度，实机行动延迟待验证"
+    },
+    "p001/BATTLE_ABILITY_SEL_FLAG": {
+      "level": "automated",
+      "note": "verify_tp_skills"
+    },
+    "p002/BATTLE_ABILITY_RUN_THROUGH": {
+      "level": "automated",
+      "note": "verify_optional_online；模拟穿刺落点和伤害"
+    },
+    "p002/BATTLE_ABILITY_TWO_STAGE_THRUST": {
+      "level": "automated",
+      "note": "verify_host_actions、verify_tp_skills"
+    },
+    "p002/basic": {
+      "level": "automated",
+      "note": "verify_remote_weapon_lua、verify_host_actions"
+    },
+    "p003/BATTLE_ABILITY_DEFFENCE_MEASURE": {
+      "level": "live",
+      "note": "title_pvp_buff_mirror 大厅；主机施放扣 1 TP，客机强化双防逐项读回 3→2→1→0，rev 35 双端交接",
+      "run": "2026-12-01-hall-bulwark"
+    },
+    "p003/BATTLE_ABILITY_FIGHTING_SPIRIT": {
+      "level": "live",
+      "note": "大厅主机扣 2 TP，强化力量和魔攻各 3，客机逐项读回至 0 并继续交接；客机发起待验证",
+      "run": "2026-12-01-hall-stat-target"
+    },
+    "p003/BATTLE_ABILITY_MULTI_ACTION": {
+      "level": "automated",
+      "note": "verify_turn_priority、verify_host_actions"
+    },
+    "p003/BATTLE_ABILITY_URGENT": {
+      "level": "automated",
+      "note": "verify_turn_priority、verify_host_actions"
+    },
+    "p004/BATTLE_ABILITY_FIRE_CARNIVAL": {
+      "level": "live",
+      "note": "title_pvp_preview_remote 草地；客机选 11:5，主机扣 3 TP，客机逐格读回 11:3、11:4、11:5"
+    },
+    "p004/BATTLE_ABILITY_FIRE_MAGIC": {
+      "level": "live",
+      "note": "大厅双端伤害；雪地客机发起、五格融雪读回；草地客机从 11:3 选 12:3、主机扣 2 TP、客机读回五格起火"
+    },
+    "p005/BATTLE_ABILITY_ACCELERATION": {
+      "level": "live",
+      "run": "2026-12-01-hall-haste-action-start",
+      "note": "大厅客机吉拉自施及给剑兵施放，主机各扣 1 TP，客机分别读回速度 4；吉拉 rev 71 归零并交接，剑兵剩 2；行动条前后位置待核对"
+    },
+    "p005/BATTLE_ABILITY_STATUS_CURE_MAGIC": {
+      "level": "automated",
+      "note": "verify_host_actions 与 verify_spectator_lua；模拟主机扣 1 TP 同时清中毒和失明并保留另一单位的睡眠；客机清除后读回"
+    },
+    "p006/BATTLE_ABILITY_BREAKDOWN": {
+      "level": "automated",
+      "note": "verify_engine_ice、verify_spectator_lua；模拟主机扣 4 TP、命中伤害与双防下降、未命中保持原状态"
+    },
+    "p006/BATTLE_ABILITY_POISON_THROW": {
+      "level": "live",
+      "note": "title_pvp_status_sync 大厅；主机命中两名单位、客机读回中毒 3→2→1→0，回合开始扣血"
+    },
+    "p006/BATTLE_ABILITY_SLEEPY_DAGGER": {
+      "level": "live",
+      "note": "title_pvp_sleep_handoff 大厅；客机读回睡眠 2→1，主机跳过修艾特回合，受普攻后双端清除"
+    },
+    "p006/BATTLE_ABILITY_VERTICAL_JUMP": {
+      "level": "automated",
+      "note": "verify_optional_online；模拟落点、TP 和行动消耗"
+    },
+    "p007/BATTLE_ABILITY_BLIND_ARROW": {
+      "level": "live",
+      "note": "title_pvp_status_sync 大厅；客机发起、主机判定、客机读回失明 3→2→1→0"
+    },
+    "p008/BATTLE_ABILITY_TACKLE": {
+      "level": "automated",
+      "note": "verify_optional_online；模拟通畅和受阻击退"
+    },
+    "p009/BATTLE_ABILITY_TRANQUILIZER": {
+      "level": "live",
+      "note": "title_pvp_status_reuse 大厅；客机发起，主机 rev 82 回报蜜萝睡眠 2，客机读回 2→1→0"
+    },
+    "p010/BATTLE_ABILITY_ICE_MAGIC": {
+      "level": "live",
+      "note": "title_pvp_area_ice 双端回环；客机发起、五格读回、TP 3→1，随后移动并交接"
+    },
+    "p010/BATTLE_ABILITY_ICE_SPIKE": {
+      "level": "live",
+      "note": "title_pvp_snow_readback 大厅；客机发起，主机扣 3 TP，剑兵 HP 522→314，客机读回 10:13 融冰，相邻空冰格仍在快照"
+    },
+    "p011/BATTLE_ABILITY_MOTIVATION": {
+      "level": "automated",
+      "note": "verify_engine_ice、verify_spectator_lua；模拟主机扣 1 TP、友军恢复 TP 与力量／魔攻，客机逐项读回"
+    },
+    "p011/BATTLE_ABILITY_SUCCESSOR": {
+      "level": "automated",
+      "note": "verify_tp_skills"
+    },
+    "p012/BATTLE_ABILITY_MOON_JUMP": {
+      "level": "automated",
+      "note": "verify_optional_online；模拟落点、TP 和行动消耗"
+    },
+    "p012/BATTLE_ABILITY_POISON_DANCE": {
+      "level": "live",
+      "note": "title_pvp_status_reuse 大厅；主机命中修艾特，HP 477→340，客机读回中毒 4→3→2→1"
+    },
+    "p013/BATTLE_ABILITY_CURA": {
+      "level": "automated",
+      "note": "verify_host_actions；双席位模拟治疗回报"
+    },
+    "p013/BATTLE_ABILITY_OVER_HEAL": {
+      "level": "live",
+      "note": "title_pvp_weapon_unlock 大厅；客机发起、TP 5→1、双端 HP 522→927→852，已交接"
+    },
+    "p013/BATTLE_ABILITY_SELF_SAC": {
+      "level": "live",
+      "note": "title_pvp_overheal_verified 大厅；客机对满血友军发起、主客机科迪莉娅 HP 390→195、随后移动；治疗回报另有模拟"
+    },
+    "p014/BATTLE_ABILITY_HEAVY_SMASH": {
+      "level": "automated",
+      "note": "verify_fixed_map_battle、verify_host_actions；Lua 桩登记及模拟交接"
+    },
+    "p014/BATTLE_ABILITY_P013_4": {
+      "level": "automated",
+      "note": "verify_turn_priority；保留伤害分类，要求主机原版调度，实机行动延迟待验证"
+    },
+    "p014/BATTLE_ABILITY_THROW_AWAY": {
+      "level": "automated",
+      "note": "verify_optional_online；模拟主机回报伤害与目标落点，覆盖落点被占用和客机格位同步"
+    },
+    "p015/BATTLE_ABILITY_HOOK_MOVE": {
+      "level": "automated",
+      "note": "verify_optional_online；模拟落点、行动次数与 TP 回报"
+    },
+    "p015/BATTLE_ABILITY_LONG_FIRE_ARROW": {
+      "level": "automated",
+      "note": "verify_engine_ice；模拟命中格起火、邻格拒绝、TP 回报"
+    },
+    "p016/BATTLE_ABILITY_LOD_SLASH_P": {
+      "level": "automated",
+      "note": "verify_host_actions；双席位模拟 HP 代价与伤害回报"
+    },
+    "p017/BATTLE_ABILITY_PUSH": {
+      "level": "automated",
+      "note": "verify_optional_online；模拟通畅和受阻击退"
+    },
+    "p018/BATTLE_ABILITY_DIV_BEAM": {
+      "level": "automated",
+      "note": "verify_host_actions；双方可发起，主机回报同一轴上友军回血和敌军伤害，扣 4 TP；原版直线选格与结算待实机"
+    },
+    "p018/BATTLE_ABILITY_FIRE_MAGIC_P018": {
+      "level": "live",
+      "note": "大厅双端伤害；雪地五格融雪读回；草地五格起火；title_pvp_fire_expiry 双端读回四格自然熄灭"
+    },
+    "p018/BATTLE_ABILITY_ICE_MAGIC_P018": {
+      "level": "live",
+      "note": "title_pvp_area_ice 双端回环；主机发起、客机五格读回、TP 3→1"
+    },
+    "p020/BATTLE_ABILITY_BREAK_SKULL": {
+      "level": "live",
+      "note": "title_pvp_status_reuse 大厅；主机 rev 89 命中客机剑兵，客机读回睡眠 3→2"
+    },
+    "p020/BATTLE_ABILITY_NET_LAUNCHER": {
+      "level": "live",
+      "note": "title_pvp_delay_outcome 大厅；客机选 11:15，主机命中并扣 1 TP，用户观察剑兵行动条第 2 位降到第 4 位，主机继续交接"
+    },
+    "p021/BATTLE_ABILITY_HI_JUMP": {
+      "level": "automated",
+      "note": "verify_optional_online；模拟落点及双目标伤害回报"
+    },
+    "p021/BATTLE_ABILITY_MINI_JUMP": {
+      "level": "automated",
+      "note": "verify_optional_online；Lua 桩选格和模拟落点回报"
+    },
+    "p021/BATTLE_ABILITY_STAB_THRU": {
+      "level": "automated",
+      "note": "verify_optional_online；模拟穿刺落点和伤害"
+    },
+    "p021/BATTLE_ABILITY_THREE_STAGE_THRUST": {
+      "level": "automated",
+      "note": "verify_host_actions；双席位模拟伤害回报"
+    },
+    "p022/BATTLE_ABILITY_LONG_DISTANCE": {
+      "level": "automated",
+      "note": "verify_host_actions；双席位模拟伤害回报"
+    },
+    "p022/BATTLE_ABILITY_PENETRATE_ARROW_II": {
+      "level": "automated",
+      "note": "verify_host_actions；登记后交接同步模拟直线双目标伤害"
+    },
+    "p023/BATTLE_ABILITY_HAWK_SCREW": {
+      "level": "automated",
+      "note": "verify_optional_online；模拟落点、伤害及行动消耗"
+    },
+    "p026/BATTLE_ABILITY_HADOUKEN": {
+      "level": "automated",
+      "note": "verify_host_actions；双席位模拟伤害回报"
+    },
+    "p027/BATTLE_ABILITY_THROWING_STONE_P027": {
+      "level": "automated",
+      "note": "verify_host_actions；主机对敌、客机对友的模拟伤害回报"
+    },
+    "p028/BATTLE_ABILITY_HP5_ATK": {
+      "level": "automated",
+      "note": "verify_host_actions；双席位模拟条件攻击回报"
+    },
+    "p028/BATTLE_ABILITY_HP7_ATK": {
+      "level": "automated",
+      "note": "verify_host_actions；双席位模拟耗尽 TP 及拒绝残余 TP"
+    },
+    "p029/BATTLE_ABILITY_SWAP_UNIT": {
+      "level": "live",
+      "note": "旧版实机主机确认交换与 TP 3→1；客机先旧格后对齐；新版客机修正仅自动"
+    },
+    "p029/BATTLE_ABILITY_TELEPORT": {
+      "level": "live",
+      "note": "旧版双端回环 11:7→11:11，主机 TP 3→1，随后能交接"
+    },
+    "p030/BATTLE_ABILITY_ICE_IMPALE": {
+      "level": "live",
+      "note": "title_pvp_snow_clear 街道；主机扣 3 TP，四格越选点结冰及清雪逐格读回，随后交接；敌军命中和客机发起待验证"
+    },
+    "p030/BATTLE_ABILITY_QUAKE": {
+      "level": "automated",
+      "note": "verify_host_actions；双席位模拟伤害回报"
+    },
+    "p030/BATTLE_ABILITY_REFRESH_WATER": {
+      "level": "automated",
+      "note": "verify_host_actions；双席位模拟治疗回报"
+    },
+    "rogue/BATTLE_ABILITY_SUPER_JUMP": {
+      "level": "automated",
+      "note": "verify_optional_online；模拟落点、TP 和行动消耗"
+    },
+    "p007/BATTLE_ABILITY_SUREHIT": {
+      "level": "automated",
+      "note": "verify_engine_ice、verify_spectator_lua；模拟自施扣 1 TP，同步 1 回合幸运和命中增益"
+    },
+    "p008/BATTLE_ABILITY_ATTACK_FORM": {
+      "level": "automated",
+      "note": "verify_engine_ice、verify_spectator_lua；模拟自施扣 1 TP，同步力量提升和物防下降"
+    },
+    "p013/BATTLE_ABILITY_BLINK": {
+      "level": "automated",
+      "note": "verify_engine_ice；模拟扣 1 TP 并同步单体回避提升，实机与武器延长待验证"
+    },
+    "p016/BATTLE_ABILITY_SERIOUSLY": {
+      "level": "automated",
+      "note": "verify_engine_ice；模拟自施扣 1 TP，同时回报物防下降及力量、回避提升"
+    },
+    "p025/BATTLE_ABILITY_CLOTHES_OFF": {
+      "level": "automated",
+      "note": "verify_engine_ice；模拟扣 1 TP 与主机双防下降回报，基础及强化效果实机待验证"
+    },
+    "p029/BATTLE_ABILITY_GREAT_ACCELERATION": {
+      "level": "automated",
+      "note": "verify_engine_ice；模拟扣 1 TP 和速度效果回报，原版行动条待实机核对"
+    },
+    "p022/BATTLE_ABILITY_STICKY_BOMB": {
+      "level": "live",
+      "run": "2026-12-01-hall-stat-remote-start",
+      "note": "大厅客机发起，主机原版确认 9:11、扣 1 TP；客机 rev 22 读回回避下降 3 回合"
+    },
+    "p028/BATTLE_ABILITY_TP3_TIGHTEN": {
+      "level": "automated",
+      "note": "原版简中说明为范围内 TP 为 0 的我方全体；verify_engine_ice 模拟扣 2 TP 和符合条件者的力量与魔力读回；原版筛选待实机"
+    },
+    "p012/BATTLE_ABILITY_WEAKEN_DANCE": {
+      "level": "live",
+      "run": "2026-12-01-hall-stat-remote-start",
+      "note": "大厅客机发起，主机原版确认 9:11，目标 TP 2→1，满 TP 蜜萝结算仍为 5；客机 rev 29 读回力量与魔攻下降各 3 回合"
+    },
+    "p024/BATTLE_ABILITY_INCREASE_LUCK": {
+      "level": "live",
+      "run": "2026-12-01-hall-stat-conditions",
+      "note": "大厅主机艾泽娜在自身格施放扣 1 TP，主机回报己方三人幸运提升 3 回合，客机 rev 14 逐人读回 3"
+    }
+  },
+  "catalog": {
+    "p001/BATTLE_ABILITY_INTIMIDATION_SWORD": {
+      "route": "host/guest --host-actions"
+    },
+    "p014/BATTLE_ABILITY_P013_4": {
+      "route": "host/guest --host-actions"
+    },
+    "p014/BATTLE_ABILITY_THROW_AWAY": {
+      "name": "Backward Toss"
+    },
+    "p018/BATTLE_ABILITY_DIV_BEAM": {
+      "name": "Mystic Beam",
+      "route": "host/guest --host-actions"
+    },
+    "p020/BATTLE_ABILITY_NET_LAUNCHER": {
+      "name": "Net Launcher"
+    },
+    "p030/BATTLE_ABILITY_ICE_IMPALE": {
+      "name": "Gelid Barrage"
+    },
+    "p022/BATTLE_ABILITY_STICKY_BOMB": {
+      "name": "Sticky Bomb"
+    },
+    "p028/BATTLE_ABILITY_TP3_TIGHTEN": {
+      "name": "助力[TP0] / Assist [TP0]"
+    }
+  }
+}

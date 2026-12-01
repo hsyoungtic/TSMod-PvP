@@ -1,0 +1,203 @@
+阵容ID,角色,命令ID,原版英文名或ID,状态,生产路径,证据或阻塞原因
+sword,剑兵,BATTLE_ABILITY_CHARGE_STRIKE,Mighty Strike,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+sword,剑兵,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+bow,弓兵,BATTLE_ABILITY_ICE_ARROW,Ice Arrow,自动测试通过,host/guest --effects-test,verify_engine_ice；只覆盖实验冰面回报
+bow,弓兵,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+spear,枪兵,BATTLE_ABILITY_SHIELD_SLAM,Shield Slam,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+spear,枪兵,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+mage,法兵,BATTLE_ABILITY_HEAL_MAGIC,Cure Wounds,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+mage,法兵,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+rogue,匕首兵,BATTLE_ABILITY_KNIFE_THROW,Throwing Knife,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+rogue,匕首兵,BATTLE_ABILITY_SUPER_JUMP,Wall Jump,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟落点、TP 和行动消耗
+rogue,匕首兵,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+rider,骑兵,BATTLE_ABILITY_FALCONRY,Rapid Descent,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+rider,骑兵,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p001,瑟雷诺亚,BATTLE_ABILITY_AROUND_BREAK,Sweeping Slash,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p001,瑟雷诺亚,BATTLE_ABILITY_ASSAULT,Hawk Dive,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p001,瑟雷诺亚,BATTLE_ABILITY_COVER_P001,Shielding Stance,尚未实现,关闭,"status,unsupported_effect"
+p001,瑟雷诺亚,BATTLE_ABILITY_INTIMIDATION_SWORD,Delaying Strike,自动测试通过,host/guest --host-actions,verify_turn_priority；保留伤害分类，要求主机原版调度，实机行动延迟待验证
+p001,瑟雷诺亚,BATTLE_ABILITY_SEL_FLAG,Under Conviction's Banner,自动测试通过,host/guest,verify_tp_skills
+p001,瑟雷诺亚,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p002,罗兰,BATTLE_ABILITY_DRAGON_FLASH,Flash of Steel,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p002,罗兰,BATTLE_ABILITY_RUN_THROUGH,Rush,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟穿刺落点和伤害
+p002,罗兰,BATTLE_ABILITY_STABBER,Four Dragons,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p002,罗兰,BATTLE_ABILITY_THRUST_AWAY,Pushback,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p002,罗兰,BATTLE_ABILITY_TWO_STAGE_THRUST,Double Thrust,自动测试通过,host/guest,verify_host_actions、verify_tp_skills
+p002,罗兰,basic,basic,自动测试通过,host/guest,verify_remote_weapon_lua、verify_host_actions
+p003,本尼迪克,BATTLE_ABILITY_DEFFENCE_MEASURE,Bulwark,已实机验证,host/guest --effects-test --host-actions --buff-read（隔离回环）,title_pvp_buff_mirror 大厅；主机施放扣 1 TP，客机强化双防逐项读回 3→2→1→0，rev 35 双端交接
+p003,本尼迪克,BATTLE_ABILITY_FIGHTING_SPIRIT,Raging Beast,已实机验证,host/guest --effects-test --host-actions --buff-read（隔离回环）,大厅主机扣 2 TP，强化力量和魔攻各 3，客机逐项读回至 0 并继续交接；客机发起待验证
+p003,本尼迪克,BATTLE_ABILITY_GLASS_SHIELD,Dragon Shield,尚未实现,关闭,"status,unsupported_effect"
+p003,本尼迪克,BATTLE_ABILITY_MOVE_UP_2,Bird of Prey,尚未实现,关闭,"buff,unsupported_effect"
+p003,本尼迪克,BATTLE_ABILITY_MULTI_ACTION,Twofold Turn,自动测试通过,host/guest,verify_turn_priority、verify_host_actions
+p003,本尼迪克,BATTLE_ABILITY_URGENT,Now...!,自动测试通过,host/guest,verify_turn_priority、verify_host_actions
+p003,本尼迪克,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p004,芙蕾德丽卡,BATTLE_ABILITY_ABSORB_FIRE,Fire Eater,尚未实现,关闭,"status,unsupported_effect"
+p004,芙蕾德丽卡,BATTLE_ABILITY_FIRE_001,Sunfall,尚未实现,关闭,"charge_time,terrain,special_rule,unsupported_effect"
+p004,芙蕾德丽卡,BATTLE_ABILITY_FIRE_CARNIVAL,Pillars of Fire,已实机验证,host/guest --effects-test,title_pvp_preview_remote 草地；客机选 11:5，主机扣 3 TP，客机逐格读回 11:3、11:4、11:5
+p004,芙蕾德丽卡,BATTLE_ABILITY_FIRE_MAGIC,Scorch,已实机验证,host/guest --effects-test,大厅双端伤害；雪地客机发起、五格融雪读回；草地客机从 11:3 选 12:3、主机扣 2 TP、客机读回五格起火
+p004,芙蕾德丽卡,BATTLE_ABILITY_FLAME_CHAIN,Blazing Chains,尚未实现,关闭,"terrain,buff"
+p004,芙蕾德丽卡,BATTLE_ABILITY_REVENGE_FLAME,Flame Shield,尚未实现,关闭,"status,buff,unsupported_effect"
+p004,芙蕾德丽卡,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p005,吉拉,BATTLE_ABILITY_ACCELERATION,Haste,已实机验证,host/guest --effects-test --host-actions --buff-read（隔离回环）,大厅客机吉拉自施及给剑兵施放，主机各扣 1 TP，客机分别读回速度 4；吉拉 rev 71 归零并交接，剑兵剩 2；行动条前后位置待核对
+p005,吉拉,BATTLE_ABILITY_AREA_HEAL_MAGIC,Sanctuary,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p005,吉拉,BATTLE_ABILITY_GREAT_HEAL_MAGIC,Mend Wounds,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p005,吉拉,BATTLE_ABILITY_HEAL_MAGIC_2,Cure Wounds,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p005,吉拉,BATTLE_ABILITY_STATUS_CURE_MAGIC,Heal What Ails You,自动测试通过,host/guest --host-actions --status-bridge,verify_host_actions 与 verify_spectator_lua；模拟主机扣 1 TP 同时清中毒和失明并保留另一单位的睡眠；客机清除后读回
+p005,吉拉,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p006,安娜,BATTLE_ABILITY_BREAKDOWN,Deadly Blaze,自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,verify_engine_ice、verify_spectator_lua；模拟主机扣 4 TP、命中伤害与双防下降、未命中保持原状态
+p006,安娜,BATTLE_ABILITY_POISON_THROW,Throw Poison,已实机验证,host/guest --host-actions --status-bridge,title_pvp_status_sync 大厅；主机命中两名单位、客机读回中毒 3→2→1→0，回合开始扣血
+p006,安娜,BATTLE_ABILITY_SLEEPY_DAGGER,Slumber Stab,已实机验证,host/guest --host-actions --status-bridge,title_pvp_sleep_handoff 大厅；客机读回睡眠 2→1，主机跳过修艾特回合，受普攻后双端清除
+p006,安娜,BATTLE_ABILITY_STEALTH,Take Cover,尚未实现,关闭,"status,unsupported_effect"
+p006,安娜,BATTLE_ABILITY_VERTICAL_JUMP,Surmount,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟落点、TP 和行动消耗
+p006,安娜,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p007,修艾特,BATTLE_ABILITY_AUTO_ATTACK_BOW,Sights Set,尚未实现,关闭,"status,special_rule,unsupported_effect"
+p007,修艾特,BATTLE_ABILITY_BLIND_ARROW,Blinding Arrow,已实机验证,host/guest --host-actions --status-bridge,title_pvp_status_sync 大厅；客机发起、主机判定、客机读回失明 3→2→1→0
+p007,修艾特,BATTLE_ABILITY_HAWK_SHOT,Fell Swoop,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p007,修艾特,BATTLE_ABILITY_JUDGEMENT_RAY,Shooting Star,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p007,修艾特,BATTLE_ABILITY_STITCH_SHADOW,Shadowstitching Arrow,尚未实现,关闭,"status,unsupported_effect"
+p007,修艾特,BATTLE_ABILITY_SUREHIT,Focus,自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,verify_engine_ice、verify_spectator_lua；模拟自施扣 1 TP，同步 1 回合幸运和命中增益
+p007,修艾特,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p008,艾拉德尔,BATTLE_ABILITY_ATTACK_FORM,On the Attack,自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,verify_engine_ice、verify_spectator_lua；模拟自施扣 1 TP，同步力量提升和物防下降
+p008,艾拉德尔,BATTLE_ABILITY_LEAVE_IT,King's Shield,尚未实现,关闭,"status,special_rule,unsupported_effect"
+p008,艾拉德尔,BATTLE_ABILITY_MOV_UP_P008,Sprint,尚未实现,关闭,"buff,unsupported_effect"
+p008,艾拉德尔,BATTLE_ABILITY_PROVOCATION,Provoke,尚未实现,关闭,"status,unsupported_effect"
+p008,艾拉德尔,BATTLE_ABILITY_TACKLE,Ram Foe,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟通畅和受阻击退
+p008,艾拉德尔,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p009,路德鲁夫,BATTLE_ABILITY_BOOBY_TRAP,Steel Trap,尚未实现,关闭,"special_rule,unsupported_effect"
+p009,路德鲁夫,BATTLE_ABILITY_KB_ARROW_2,Staggering Arrow,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p009,路德鲁夫,BATTLE_ABILITY_PIERCING_ARROW,Straight Shot,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p009,路德鲁夫,BATTLE_ABILITY_SAMIDARE_ARROW,Rain of Arrows,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p009,路德鲁夫,BATTLE_ABILITY_TRANQUILIZER,Slumber Shot,已实机验证,host/guest --host-actions --status-bridge,title_pvp_status_reuse 大厅；客机发起，主机 rev 82 回报蜜萝睡眠 2，客机读回 2→1→0
+p009,路德鲁夫,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p010,克伦蒂,BATTLE_ABILITY_ICE_MAGIC,Icy Breath,已实机验证,host/guest --effects-test,title_pvp_area_ice 双端回环；客机发起、五格读回、TP 3→1，随后移动并交接
+p010,克伦蒂,BATTLE_ABILITY_ICE_SPECIAL,Glacial Moon,尚未实现,关闭,"terrain,buff"
+p010,克伦蒂,BATTLE_ABILITY_ICE_SPIKE,Icy Tomb,已实机验证,host/guest --effects-test --host-actions --terrain-bridge,title_pvp_snow_readback 大厅；客机发起，主机扣 3 TP，剑兵 HP 522→314，客机读回 10:13 融冰，相邻空冰格仍在快照
+p010,克伦蒂,BATTLE_ABILITY_ICE_WALL,Wall of Ice,尚未实现,关闭,"terrain,unsupported_effect"
+p010,克伦蒂,BATTLE_ABILITY_ICY,Frosty Fetters,尚未实现,关闭,"terrain,status"
+p010,克伦蒂,BATTLE_ABILITY_REFLECT_ICE,Shield of Ice,尚未实现,关闭,"status,unsupported_effect"
+p010,克伦蒂,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p011,尤里欧,BATTLE_ABILITY_DOMINATE,Intimidation,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p011,尤里欧,BATTLE_ABILITY_FINISH_IT,Finish Them!,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p011,尤里欧,BATTLE_ABILITY_MOTIVATION,Moment of Truth,自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,verify_engine_ice、verify_spectator_lua；模拟主机扣 1 TP、友军恢复 TP 与力量／魔攻，客机逐项读回
+p011,尤里欧,BATTLE_ABILITY_NONATTRIBUTE_MAGIC,Best Regards,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p011,尤里欧,BATTLE_ABILITY_SUCCESSOR,Inheritor,自动测试通过,host/guest,verify_tp_skills
+p011,尤里欧,BATTLE_ABILITY_SUPPRESS,Not on My Watch,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p011,尤里欧,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p012,蜜萝,BATTLE_ABILITY_ABILITY_EXTENSION_CHARM,Heart Stealer Success Rate Up,尚未实现,关闭,missing_attack_parameters
+p012,蜜萝,BATTLE_ABILITY_KOT,Power of Love,尚未实现,关闭,"status,unsupported_effect"
+p012,蜜萝,BATTLE_ABILITY_MOON_JUMP,Moon Jump,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟落点、TP 和行动消耗
+p012,蜜萝,BATTLE_ABILITY_POISON_DANCE,Green Mist,已实机验证,host/guest --host-actions --status-bridge,title_pvp_status_reuse 大厅；主机命中修艾特，HP 477→340，客机读回中毒 4→3→2→1
+p012,蜜萝,BATTLE_ABILITY_STARDUST,Stardust,尚未实现,关闭,"status,unsupported_effect"
+p012,蜜萝,BATTLE_ABILITY_SUCKER,Heart Stealer,尚未实现,关闭,"status,unsupported_effect"
+p012,蜜萝,BATTLE_ABILITY_WEAKEN_DANCE,Blue Night,已实机验证,host/guest --effects-test --host-actions --buff-read（隔离回环）,大厅客机发起，主机原版确认 9:11，目标 TP 2→1，满 TP 蜜萝结算仍为 5；客机 rev 29 读回力量与魔攻下降各 3 回合
+p012,蜜萝,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p013,科迪莉娅,BATTLE_ABILITY_BLINK,BATTLE_ABILITY_BLINK,自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,verify_engine_ice；模拟扣 1 TP 并同步单体回避提升，实机与武器延长待验证
+p013,科迪莉娅,BATTLE_ABILITY_CURA,BATTLE_ABILITY_CURA,自动测试通过,host/guest,verify_host_actions；双席位模拟治疗回报
+p013,科迪莉娅,BATTLE_ABILITY_CURAGA,BATTLE_ABILITY_CURAGA,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p013,科迪莉娅,BATTLE_ABILITY_OVER_HEAL,BATTLE_ABILITY_OVER_HEAL,已实机验证,host/guest --host-actions --overheal-bridge,title_pvp_weapon_unlock 大厅；客机发起、TP 5→1、双端 HP 522→927→852，已交接
+p013,科迪莉娅,BATTLE_ABILITY_REGEN,BATTLE_ABILITY_REGEN,尚未实现,关闭,"status,unsupported_effect"
+p013,科迪莉娅,BATTLE_ABILITY_SELF_SAC,BATTLE_ABILITY_SELF_SAC,已实机验证,host/guest,title_pvp_overheal_verified 大厅；客机对满血友军发起、主客机科迪莉娅 HP 390→195、随后移动；治疗回报另有模拟
+p013,科迪莉娅,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p014,特拉维斯,BATTLE_ABILITY_HEAVY_SMASH,BATTLE_ABILITY_HEAVY_SMASH,自动测试通过,host/guest --host-actions --effects-test,verify_fixed_map_battle、verify_host_actions；Lua 桩登记及模拟交接
+p014,特拉维斯,BATTLE_ABILITY_P013_4,BATTLE_ABILITY_P013_4,自动测试通过,host/guest --host-actions,verify_turn_priority；保留伤害分类，要求主机原版调度，实机行动延迟待验证
+p014,特拉维斯,BATTLE_ABILITY_ROBBERY,BATTLE_ABILITY_ROBBERY,尚未实现,关闭,special_rule
+p014,特拉维斯,BATTLE_ABILITY_THROW_AWAY,Backward Toss,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟主机回报伤害与目标落点，覆盖落点被占用和客机格位同步
+p014,特拉维斯,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p015,翠西,BATTLE_ABILITY_ALWAYS_HIT,BATTLE_ABILITY_ALWAYS_HIT,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p015,翠西,BATTLE_ABILITY_DOUBLE_TURN,BATTLE_ABILITY_DOUBLE_TURN,尚未实现,关闭,"status,special_rule,unsupported_effect"
+p015,翠西,BATTLE_ABILITY_HOOK_MOVE,BATTLE_ABILITY_HOOK_MOVE,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟落点、行动次数与 TP 回报
+p015,翠西,BATTLE_ABILITY_LONG_FIRE_ARROW,BATTLE_ABILITY_LONG_FIRE_ARROW,自动测试通过,host/guest --effects-test,verify_engine_ice；模拟命中格起火、邻格拒绝、TP 回报
+p015,翠西,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p016,奥罗拉,BATTLE_ABILITY_GRAND_CROSS,BATTLE_ABILITY_GRAND_CROSS,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p016,奥罗拉,BATTLE_ABILITY_LOD_SLASH_P,BATTLE_ABILITY_LOD_SLASH_P,自动测试通过,host/guest,verify_host_actions；双席位模拟 HP 代价与伤害回报
+p016,奥罗拉,BATTLE_ABILITY_SERIOUSLY,BATTLE_ABILITY_SERIOUSLY,自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,verify_engine_ice；模拟自施扣 1 TP，同时回报物防下降及力量、回避提升
+p016,奥罗拉,BATTLE_ABILITY_WIDE_SLASH,BATTLE_ABILITY_WIDE_SLASH,尚未实现,关闭,buff
+p016,奥罗拉,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p017,霍荷芭拉,BATTLE_ABILITY_CLEAVE,BATTLE_ABILITY_CLEAVE,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p017,霍荷芭拉,BATTLE_ABILITY_GUTS,BATTLE_ABILITY_GUTS,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p017,霍荷芭拉,BATTLE_ABILITY_HORSE_TACKLE,BATTLE_ABILITY_HORSE_TACKLE,尚未实现,关闭,"buff,special_movement,special_target"
+p017,霍荷芭拉,BATTLE_ABILITY_PUSH,BATTLE_ABILITY_PUSH,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟通畅和受阻击退
+p017,霍荷芭拉,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p018,奈维,BATTLE_ABILITY_AREA_HEAL_MAGIC_P018,BATTLE_ABILITY_AREA_HEAL_MAGIC_P018,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p018,奈维,BATTLE_ABILITY_CYCLONE,BATTLE_ABILITY_CYCLONE,尚未实现,关闭,"terrain,special_rule"
+p018,奈维,BATTLE_ABILITY_DIV_BEAM,Mystic Beam,自动测试通过,host/guest --host-actions,verify_host_actions；双方可发起，主机回报同一轴上友军回血和敌军伤害，扣 4 TP；原版直线选格与结算待实机
+p018,奈维,BATTLE_ABILITY_FIRE_MAGIC_P018,BATTLE_ABILITY_FIRE_MAGIC_P018,已实机验证,host/guest --effects-test,大厅双端伤害；雪地五格融雪读回；草地五格起火；title_pvp_fire_expiry 双端读回四格自然熄灭
+p018,奈维,BATTLE_ABILITY_ICE_MAGIC_P018,BATTLE_ABILITY_ICE_MAGIC_P018,已实机验证,host/guest --effects-test,title_pvp_area_ice 双端回环；主机发起、客机五格读回、TP 3→1
+p018,奈维,BATTLE_ABILITY_SPARK,BATTLE_ABILITY_SPARK,尚未实现,关闭,"terrain,status,special_rule"
+p018,奈维,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p019,梅迪娜,BATTLE_ABILITY_AUTO_POSION,BATTLE_ABILITY_AUTO_POSION,尚未实现,关闭,"status,unsupported_effect"
+p019,梅迪娜,BATTLE_ABILITY_DOPING,BATTLE_ABILITY_DOPING,尚未实现,关闭,"special_rule,unsupported_effect"
+p019,梅迪娜,BATTLE_ABILITY_DOUBLE_ITEM,BATTLE_ABILITY_DOUBLE_ITEM,尚未实现,关闭,unsupported_effect
+p019,梅迪娜,BATTLE_ABILITY_HEAL_MIST,BATTLE_ABILITY_HEAL_MIST,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p019,梅迪娜,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p020,延斯,BATTLE_ABILITY_BREAK_SKULL,BATTLE_ABILITY_BREAK_SKULL,已实机验证,host/guest --host-actions --status-bridge,title_pvp_status_reuse 大厅；主机 rev 89 命中客机剑兵，客机读回睡眠 3→2
+p020,延斯,BATTLE_ABILITY_LADDER,BATTLE_ABILITY_LADDER,尚未实现,关闭,"special_rule,unsupported_effect"
+p020,延斯,BATTLE_ABILITY_LADDER_2,BATTLE_ABILITY_LADDER_2,尚未实现,关闭,"special_rule,unsupported_effect"
+p020,延斯,BATTLE_ABILITY_NET_LAUNCHER,Net Launcher,已实机验证,host/guest --host-actions,title_pvp_delay_outcome 大厅；客机选 11:15，主机命中并扣 1 TP，用户观察剑兵行动条第 2 位降到第 4 位，主机继续交接
+p020,延斯,BATTLE_ABILITY_SPRINGBOARD,BATTLE_ABILITY_SPRINGBOARD,尚未实现,关闭,"special_rule,unsupported_effect,special_target"
+p020,延斯,BATTLE_ABILITY_TURRET,BATTLE_ABILITY_TURRET,尚未实现,关闭,"special_rule,unsupported_effect"
+p020,延斯,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p021,麦克斯韦,BATTLE_ABILITY_HI_JUMP,BATTLE_ABILITY_HI_JUMP,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟落点及双目标伤害回报
+p021,麦克斯韦,BATTLE_ABILITY_MINI_JUMP,BATTLE_ABILITY_MINI_JUMP,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；Lua 桩选格和模拟落点回报
+p021,麦克斯韦,BATTLE_ABILITY_STAB_THRU,BATTLE_ABILITY_STAB_THRU,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟穿刺落点和伤害
+p021,麦克斯韦,BATTLE_ABILITY_THREE_STAGE_THRUST,BATTLE_ABILITY_THREE_STAGE_THRUST,自动测试通过,host/guest,verify_host_actions；双席位模拟伤害回报
+p021,麦克斯韦,BATTLE_ABILITY_THROW_LANCE,BATTLE_ABILITY_THROW_LANCE,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p021,麦克斯韦,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p022,阿奇博尔德,BATTLE_ABILITY_LONG_DISTANCE,BATTLE_ABILITY_LONG_DISTANCE,自动测试通过,host/guest,verify_host_actions；双席位模拟伤害回报
+p022,阿奇博尔德,BATTLE_ABILITY_PENETRATE_ARROW_II,BATTLE_ABILITY_PENETRATE_ARROW_II,自动测试通过,host/guest --host-actions --effects-test,verify_host_actions；登记后交接同步模拟直线双目标伤害
+p022,阿奇博尔德,BATTLE_ABILITY_SEARCH_ARROW,BATTLE_ABILITY_SEARCH_ARROW,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p022,阿奇博尔德,BATTLE_ABILITY_SILVER_ARROW,BATTLE_ABILITY_SILVER_ARROW,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p022,阿奇博尔德,BATTLE_ABILITY_STICKY_BOMB,Sticky Bomb,已实机验证,host/guest --effects-test --host-actions --buff-read（隔离回环）,大厅客机发起，主机原版确认 9:11、扣 1 TP；客机 rev 22 读回回避下降 3 回合
+p022,阿奇博尔德,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p023,弗拉纳甘,BATTLE_ABILITY_COVER,BATTLE_ABILITY_COVER,尚未实现,关闭,"status,unsupported_effect"
+p023,弗拉纳甘,BATTLE_ABILITY_FORTRESS_P023,BATTLE_ABILITY_FORTRESS_P023,尚未实现,关闭,"buff,unsupported_effect"
+p023,弗拉纳甘,BATTLE_ABILITY_GUARDIAN,BATTLE_ABILITY_GUARDIAN,尚未实现,关闭,"status,unsupported_effect"
+p023,弗拉纳甘,BATTLE_ABILITY_HAWK_SCREW,BATTLE_ABILITY_HAWK_SCREW,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟落点、伤害及行动消耗
+p023,弗拉纳甘,BATTLE_ABILITY_NOSE_BREAK,BATTLE_ABILITY_NOSE_BREAK,尚未实现,关闭,status
+p023,弗拉纳甘,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p024,艾泽娜,BATTLE_ABILITY_ANGRY_SKY,BATTLE_ABILITY_ANGRY_SKY,尚未实现,关闭,"charge_time,terrain,status,unsupported_effect"
+p024,艾泽娜,BATTLE_ABILITY_CYCLONE_RITUAL,BATTLE_ABILITY_CYCLONE_RITUAL,尚未实现,关闭,"terrain,special_rule"
+p024,艾泽娜,BATTLE_ABILITY_INCREASE_LUCK,BATTLE_ABILITY_INCREASE_LUCK,已实机验证,host/guest --effects-test --host-actions --buff-read（隔离回环）,大厅主机艾泽娜在自身格施放扣 1 TP，主机回报己方三人幸运提升 3 回合，客机 rev 14 逐人读回 3
+p024,艾泽娜,BATTLE_ABILITY_LIGHTNING,BATTLE_ABILITY_LIGHTNING,尚未实现,关闭,"terrain,status,special_rule"
+p024,艾泽娜,BATTLE_ABILITY_PRAY_GALE,BATTLE_ABILITY_PRAY_GALE,尚未实现,关闭,"special_rule,unsupported_effect"
+p024,艾泽娜,BATTLE_ABILITY_PRAY_RAINY,BATTLE_ABILITY_PRAY_RAINY,尚未实现,关闭,"special_rule,unsupported_effect"
+p024,艾泽娜,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p025,莱昂纳尔,BATTLE_ABILITY_CLOTHES_OFF,BATTLE_ABILITY_CLOTHES_OFF,自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,verify_engine_ice；模拟扣 1 TP 与主机双防下降回报，基础及强化效果实机待验证
+p025,莱昂纳尔,BATTLE_ABILITY_FULL_SWING,BATTLE_ABILITY_FULL_SWING,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p025,莱昂纳尔,BATTLE_ABILITY_GOLD_RUSH,BATTLE_ABILITY_GOLD_RUSH,尚未实现,关闭,"status,unsupported_effect"
+p025,莱昂纳尔,BATTLE_ABILITY_SLANDER,BATTLE_ABILITY_SLANDER,尚未实现,关闭,"status,unsupported_effect"
+p025,莱昂纳尔,BATTLE_ABILITY_SPEECH,BATTLE_ABILITY_SPEECH,尚未实现,关闭,"status,buff,unsupported_effect"
+p025,莱昂纳尔,BATTLE_ABILITY_WHISPER,BATTLE_ABILITY_WHISPER,尚未实现,关闭,"status,special_rule,unsupported_effect"
+p025,莱昂纳尔,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p026,格罗马,BATTLE_ABILITY_COME_ON,BATTLE_ABILITY_COME_ON,尚未实现,关闭,"status,unsupported_effect"
+p026,格罗马,BATTLE_ABILITY_FOOT_SWEEP,BATTLE_ABILITY_FOOT_SWEEP,尚未实现,关闭,status
+p026,格罗马,BATTLE_ABILITY_HADOUKEN,BATTLE_ABILITY_HADOUKEN,自动测试通过,host/guest,verify_host_actions；双席位模拟伤害回报
+p026,格罗马,BATTLE_ABILITY_SHORYUKEN,BATTLE_ABILITY_SHORYUKEN,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p026,格罗马,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p027,碧可蕾塔,BATTLE_ABILITY_COPY_ABILITY,BATTLE_ABILITY_COPY_ABILITY,尚未实现,关闭,"special_rule,unsupported_effect"
+p027,碧可蕾塔,BATTLE_ABILITY_DECOY,BATTLE_ABILITY_DECOY,尚未实现,关闭,"special_rule,unsupported_effect"
+p027,碧可蕾塔,BATTLE_ABILITY_SWAP_DECOY,BATTLE_ABILITY_SWAP_DECOY,尚未实现,关闭,"special_movement,special_rule"
+p027,碧可蕾塔,BATTLE_ABILITY_THROWING_STONE_P027,BATTLE_ABILITY_THROWING_STONE_P027,自动测试通过,host/guest,verify_host_actions；主机对敌、客机对友的模拟伤害回报
+p027,碧可蕾塔,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p028,德西玛尔,BATTLE_ABILITY_HEIGHT5_ATK,BATTLE_ABILITY_HEIGHT5_ATK,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p028,德西玛尔,BATTLE_ABILITY_HP3_ATK,BATTLE_ABILITY_HP3_ATK,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p028,德西玛尔,BATTLE_ABILITY_HP4_ATK,BATTLE_ABILITY_HP4_ATK,尚未实现,关闭,buff
+p028,德西玛尔,BATTLE_ABILITY_HP5_ATK,BATTLE_ABILITY_HP5_ATK,自动测试通过,host/guest,verify_host_actions；双席位模拟条件攻击回报
+p028,德西玛尔,BATTLE_ABILITY_HP7_ATK,BATTLE_ABILITY_HP7_ATK,自动测试通过,host/guest,verify_host_actions；双席位模拟耗尽 TP 及拒绝残余 TP
+p028,德西玛尔,BATTLE_ABILITY_TP3_TIGHTEN,助力[TP0] / Assist [TP0],自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,原版简中说明为范围内 TP 为 0 的我方全体；verify_engine_ice 模拟扣 2 TP 和符合条件者的力量与魔力读回；原版筛选待实机
+p028,德西玛尔,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p029,琥珀,BATTLE_ABILITY_DEJAVU,BATTLE_ABILITY_DEJAVU,尚未实现,关闭,"special_rule,unsupported_effect"
+p029,琥珀,BATTLE_ABILITY_DELAY_DAMAGE,BATTLE_ABILITY_DELAY_DAMAGE,尚未实现,关闭,"status,unsupported_effect"
+p029,琥珀,BATTLE_ABILITY_GREAT_ACCELERATION,BATTLE_ABILITY_GREAT_ACCELERATION,自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,verify_engine_ice；模拟扣 1 TP 和速度效果回报，原版行动条待实机核对
+p029,琥珀,BATTLE_ABILITY_SWAP_UNIT,BATTLE_ABILITY_SWAP_UNIT,已实机验证,host/guest --host-actions,旧版实机主机确认交换与 TP 3→1；客机先旧格后对齐；新版客机修正仅自动
+p029,琥珀,BATTLE_ABILITY_TELEPORT,BATTLE_ABILITY_TELEPORT,已实机验证,host/guest --optional-targets,旧版双端回环 11:7→11:11，主机 TP 3→1，随后能交接
+p029,琥珀,BATTLE_ABILITY_TIME_BREAK,BATTLE_ABILITY_TIME_BREAK,尚未实现,关闭,"status,unsupported_effect"
+p029,琥珀,BATTLE_ABILITY_TIME_REWIND,BATTLE_ABILITY_TIME_REWIND,尚未实现,关闭,"special_movement,special_rule,unsupported_effect"
+p029,琥珀,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p030,吉邦娜,BATTLE_ABILITY_BURN_FIELD,BATTLE_ABILITY_BURN_FIELD,尚未实现,关闭,"terrain,special_rule"
+p030,吉邦娜,BATTLE_ABILITY_EARTH_CRACK,BATTLE_ABILITY_EARTH_CRACK,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
+p030,吉邦娜,BATTLE_ABILITY_ICE_IMPALE,Gelid Barrage,已实机验证,host/guest --effects-test --host-actions --terrain-bridge,title_pvp_snow_clear 街道；主机扣 3 TP，四格越选点结冰及清雪逐格读回，随后交接；敌军命中和客机发起待验证
+p030,吉邦娜,BATTLE_ABILITY_IVY_BEAM,BATTLE_ABILITY_IVY_BEAM,尚未实现,关闭,"status,special_rule"
+p030,吉邦娜,BATTLE_ABILITY_QUAKE,BATTLE_ABILITY_QUAKE,自动测试通过,host/guest,verify_host_actions；双席位模拟伤害回报
+p030,吉邦娜,BATTLE_ABILITY_REFRESH_WATER,BATTLE_ABILITY_REFRESH_WATER,自动测试通过,host/guest,verify_host_actions；双席位模拟治疗回报
+p030,吉邦娜,basic,basic,仅完成代码,host/guest,在生成目录中开启，缺该单位该技能的独立回归
