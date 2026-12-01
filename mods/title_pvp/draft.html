@@ -1,0 +1,863 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>三角战略 · 信念拍卖厅</title>
+<style>
+:root{
+  color-scheme:dark;
+  --ink:#10171b;--ink2:#182226;--ink3:#223036;
+  --paper:#eee3c9;--paper2:#e4d6b6;--paper3:#d6c197;
+  --sea:#1f5f5a;--sea2:#2c7a72;--seal:#a53a2b;--seal2:#c6563f;
+  --gold:#c9a55c;--muted:#766f60;--line:#c6b184;--hair:#35464d;
+  --f-display:"Baskerville","Palatino Linotype","Noto Serif SC","Source Han Serif SC","Songti SC",serif;
+  --f-body:"Iowan Old Style","Palatino Linotype","Noto Serif SC","Source Han Serif SC","Songti SC",serif;
+  --f-num:"Cascadia Mono","Consolas","SFMono-Regular",monospace;
+  --cell:26px;
+}
+*{box-sizing:border-box}
+html{background:#0b1113}
+body{
+  margin:0;color:var(--paper);font:16px/1.55 var(--f-body);
+  background:
+    radial-gradient(circle at 12% -10%, rgba(60,96,104,.5), transparent 46%),
+    radial-gradient(circle at 90% 8%, rgba(90,64,42,.32), transparent 40%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.014) 0 1px, transparent 1px 4px),
+    linear-gradient(165deg,#0d1417,#111b1f 52%,#0a1012);
+  min-height:100vh;
+}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border-radius:2px}
+button:disabled{cursor:not-allowed;opacity:.45}
+:focus-visible{outline:2px solid var(--seal2);outline-offset:2px}
+[hidden]{display:none!important}
+.shell{max-width:1500px;margin:0 auto;padding:22px 26px 48px;animation:arrive .55s cubic-bezier(.2,.7,.2,1) both}
+@keyframes arrive{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.shell{animation:none}.stamp{animation:none}*{transition:none!important}}
+
+.masthead{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:20px;align-items:end;
+  padding-bottom:14px;border-bottom:1px solid var(--hair)}
+.brandmark{width:54px;height:54px;display:grid;place-items:center;color:var(--paper);
+  border:1px solid var(--gold);position:relative;font:700 13px/1 var(--f-num);letter-spacing:.12em;
+  background:linear-gradient(145deg,#1d2b31,#121b1f)}
+.brandmark::after{content:"";position:absolute;inset:5px;border:1px solid rgba(201,165,92,.45)}
+.masthead h1{margin:0;font-family:var(--f-display);font-weight:600;font-size:clamp(26px,3.2vw,40px);
+  letter-spacing:.02em;line-height:1.1;color:#f2e7cd}
+.masthead p{margin:6px 0 0;color:#a9b4b4;font-size:14px;max-width:62ch}
+.roomstrip{display:flex;align-items:center;gap:10px;border:1px solid var(--hair);
+  background:rgba(9,14,16,.55);padding:7px 10px}
+.roomstrip span{font-size:12px;color:#94a1a2}
+.roomstrip b{font-family:var(--f-num);font-size:16px;letter-spacing:.18em;color:var(--gold)}
+.roomstrip button{border:1px solid var(--hair);background:transparent;color:#c9d2d2;padding:4px 9px;font-size:12px}
+.roomstrip button:hover{border-color:var(--gold);color:var(--gold)}
+
+.error{margin:14px 0 0;min-height:24px;color:#ffb4a5;font-size:14px}
+.error:not(:empty){border-left:3px solid var(--seal2);padding-left:10px}
+.error.okmsg{color:#9fd8bd;border-left-color:#4f8f72}
+
+.joinwrap{display:grid;place-items:center;padding:7vh 0 4vh}
+.ticket{width:min(560px,100%);position:relative;color:var(--ink);padding:30px 32px 28px;
+  background:
+    repeating-linear-gradient(90deg, rgba(120,100,60,.05) 0 2px, transparent 2px 7px),
+    linear-gradient(160deg,var(--paper),var(--paper2));
+  border:1px solid #ad9664;box-shadow:0 24px 60px rgba(0,0,0,.45);
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%)}
+.ticket::before{content:"";position:absolute;inset:7px;border:1px solid rgba(112,88,48,.32);pointer-events:none}
+.ticket h2{margin:0;font-family:var(--f-display);font-size:25px;font-weight:600;letter-spacing:.03em;padding-right:84px}
+.ticket .lede{margin:6px 0 22px;color:#6c6250;font-size:14px;padding-right:84px}
+.ticket label{display:block;font-size:13px;color:#6c6250;margin-bottom:6px}
+.ticket input{width:100%;font-family:var(--f-num);font-size:28px;letter-spacing:.3em;text-transform:uppercase;
+  background:rgba(255,252,238,.65);border:1px solid #ad9664;color:var(--ink);padding:12px 14px}
+.ticket .joinrow{display:flex;gap:10px;margin-top:14px;align-items:stretch}
+.ticket .joinrow button{flex:0 0 auto;padding:0 22px;border:1px solid var(--ink);background:var(--ink);color:var(--paper);
+  font-weight:600}
+.ticket .joinrow button:hover{background:#26333a}
+.ticket .fine{margin:16px 0 0;font-size:13px;line-height:1.7;color:#6b5f4b}
+.ticket .seal{position:absolute;right:26px;top:24px;width:62px;height:62px;display:grid;place-items:center;
+  color:#f3e7cc;background:var(--seal);border-radius:50%;font-family:var(--f-display);font-size:13px;
+  transform:rotate(-9deg);box-shadow:inset 0 0 0 3px rgba(255,240,210,.18),0 6px 14px rgba(0,0,0,.28);
+  opacity:.92;letter-spacing:.06em}
+
+.game{display:grid;grid-template-columns:minmax(0,1fr) 442px;gap:18px;margin-top:18px;align-items:start}
+.map-sheet{position:relative;color:var(--ink);border:1px solid #a68f5f;
+  background:
+    radial-gradient(circle at 18% 20%, rgba(255,252,235,.6), transparent 42%),
+    repeating-linear-gradient(0deg, rgba(120,100,60,.045) 0 1px, transparent 1px 5px),
+    linear-gradient(155deg,var(--paper),var(--paper2));
+  box-shadow:0 22px 55px rgba(0,0,0,.4)}
+.map-sheet::before{content:"";position:absolute;inset:8px;border:1px solid rgba(110,86,46,.28);pointer-events:none;z-index:0}
+.mapbar{position:relative;z-index:1;display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;
+  padding:14px 20px 12px;border-bottom:1px solid rgba(110,86,46,.3)}
+.mapbar .phase{font-family:var(--f-display);font-size:21px;font-weight:600;letter-spacing:.03em}
+.mapbar .mapname{color:#756a55;font-size:13px}
+.mapbar .timer{margin-left:auto;font-family:var(--f-num);font-size:17px;color:var(--seal)}
+.board-scroll{position:relative;z-index:1;overflow:auto;max-height:70vh;padding:20px}
+#board{display:grid;gap:2px;width:max-content;grid-auto-rows:var(--cell);margin:auto}
+.cell{width:var(--cell);height:var(--cell);padding:0;border:1px solid rgba(90,70,40,.28);
+  background:rgba(255,250,232,.3);display:flex;align-items:center;justify-content:center;
+  font-family:var(--f-num);font-size:10px;color:#6f6552;overflow:hidden;border-radius:1px;transition:background .12s}
+.cell.field{background:rgba(110,90,55,.07)}
+.cell.own-zone{background:rgba(31,95,90,.26);border-color:rgba(31,95,90,.5)}
+.cell.enemy-zone{background:rgba(165,58,43,.22);border-color:rgba(165,58,43,.46)}
+.cell.placeable{cursor:pointer;box-shadow:inset 0 0 0 1px rgba(31,95,90,.55)}
+.cell.placeable:hover{background:rgba(31,95,90,.32)}
+.cell.occ1{background:var(--sea);border-color:#123d3a;color:#f4ead1;font-weight:700}
+.cell.occ2{background:var(--seal);border-color:#6f2118;color:#f7e8cd;font-weight:700}
+.cell.sel{outline:2px solid var(--gold);outline-offset:-2px;z-index:2}
+.maplore{position:relative;z-index:1;display:flex;gap:18px;flex-wrap:wrap;align-items:center;
+  padding:8px 20px 14px;border-top:1px solid rgba(110,86,46,.26);color:#756a55;font-size:12px}
+.maplore i{display:inline-block;width:11px;height:11px;margin-right:5px;vertical-align:-1px;border:1px solid rgba(0,0,0,.18)}
+.compass{position:absolute;right:18px;bottom:14px;z-index:0;width:86px;height:86px;opacity:.16;pointer-events:none}
+.map-watermark{position:absolute;right:24px;top:88px;bottom:66px;z-index:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:flex-start;
+  font-family:var(--f-display);font-size:clamp(40px,4.6vw,72px);line-height:1.18;letter-spacing:0;
+  color:rgba(110,86,46,.06);pointer-events:none;user-select:none;overflow:hidden}
+.map-watermark span{display:block}
+
+.console{display:flex;flex-direction:column;gap:14px}
+.sheet{color:var(--ink);padding:16px 18px;border:1px solid #a68f5f;position:relative;
+  background:
+    repeating-linear-gradient(0deg, rgba(120,100,60,.04) 0 1px, transparent 1px 5px),
+    linear-gradient(160deg,var(--paper),var(--paper2));
+  box-shadow:0 12px 30px rgba(0,0,0,.28)}
+.sheet::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--seal)}
+.sheet.quiet::before{background:var(--sea)}
+#phaseCard.pending button,#phaseCard.pending input,#phaseCard.pending select{pointer-events:none;opacity:.55}
+.sheet h2{margin:0;font-family:var(--f-display);font-size:20px;font-weight:600;letter-spacing:.02em}
+.sheet .sub{margin:4px 0 10px;font-size:13px;color:#71664f}
+.sheet p{margin:7px 0}
+.meta{font-size:13px;color:#6e634d;line-height:1.7}
+.meta b{font-family:var(--f-num);color:var(--ink)}
+.money{font-family:var(--f-num);font-size:18px;color:var(--seal)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{border:1px solid #8f7b51;background:rgba(255,252,238,.5);color:var(--ink);padding:8px 14px;font-weight:600}
+.btn:hover:not(:disabled){background:#f6ecd5;border-color:var(--ink)}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.btn.primary:hover:not(:disabled){background:#2a383f}
+.btn.seal{background:var(--seal);border-color:var(--seal);color:#f7ead2}
+.btn.seal:hover:not(:disabled){background:var(--seal2)}
+.btn.ghost{background:transparent}
+.btn.small{padding:5px 10px;font-size:13px;font-weight:400}
+.field{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.field select{border:1px solid #8f7b51;background:rgba(255,252,238,.6);padding:7px 9px;color:var(--ink)}
+.bidrow{display:flex;gap:8px;align-items:stretch;margin-top:12px}
+.bidrow input{width:100%;border:1px solid #8f7b51;background:rgba(255,252,238,.7);
+  font-family:var(--f-num);font-size:24px;color:var(--ink);padding:8px 12px}
+.bidchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{border:1px solid #a08b5d;background:transparent;color:#6b604b;font-size:12px;padding:3px 9px}
+.chip:hover{border-color:var(--ink);color:var(--ink)}
+.notice{font-size:13px;color:#7a4a25;background:rgba(201,165,92,.2);border:1px solid rgba(160,120,50,.45);
+  padding:7px 9px;margin-top:10px}
+.ok{color:var(--sea);font-weight:600}
+.warn{color:var(--seal)}
+.waits{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:#6e634d}
+.waits span{display:inline-flex;gap:6px;align-items:center}
+.dot{width:7px;height:7px;border-radius:50%;background:#b7a67d;display:inline-block}
+.dot.on{background:var(--sea)}
+.stamp{position:absolute;right:14px;top:14px;width:58px;height:58px;border:2px solid rgba(165,58,43,.55);
+  border-radius:50%;display:grid;place-items:center;color:rgba(165,58,43,.65);font-family:var(--f-display);
+  font-size:11px;line-height:1.15;text-align:center;transform:rotate(-11deg);letter-spacing:.05em}
+.stamp{position:absolute;right:14px;top:14px;width:58px;height:58px;border:2px solid rgba(165,58,43,.55);
+  border-radius:50%;display:grid;place-items:center;color:rgba(165,58,43,.65);font-family:var(--f-display);
+  font-size:11px;line-height:1.15;text-align:center;transform:rotate(-11deg);letter-spacing:.05em;
+  animation:stampin .4s cubic-bezier(.2,.8,.2,1) both}
+@keyframes stampin{from{opacity:0;transform:rotate(-24deg) scale(1.7)}to{opacity:1;transform:rotate(-11deg) scale(1)}}
+
+.ledger{background:linear-gradient(165deg,#151f23,#0f171a);border:1px solid var(--hair);padding:14px}
+.ledgerhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.ledgerhead h2{margin:0;font-family:var(--f-display);font-size:18px;font-weight:600;color:#e8dcc2}
+.ledgerhead span{font-size:11px;color:#8b9698}
+.ledgergrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
+.side{padding-top:8px;border-top:2px solid var(--sea)}
+.side.enemy{border-top-color:var(--seal)}
+.side h3{margin:0;font-size:14px;color:#e8dcc2;display:flex;justify-content:space-between;gap:6px;align-items:baseline}
+.side h3 .bal{font-family:var(--f-num);font-size:14px;color:var(--gold)}
+.slots{margin-top:6px}
+.slotline{display:flex;justify-content:space-between;gap:6px;width:100%;text-align:left;
+  background:transparent;border:1px solid transparent;border-bottom:1px dashed #2b3a40;
+  padding:5px 3px;color:#d6ddd9;font-size:12px}
+.slotline:hover:not(:disabled){background:#1b272c;border-color:#3a4b52}
+.slotline.sel{border-color:var(--gold);background:#1c2a2f}
+.slotline small{color:#8d999b;font-family:var(--f-num)}
+.slotline.empty small{color:#6c797b}
+.sideitems{margin-top:7px;font-size:11px;color:#8d999b;line-height:1.6}
+.sidestate{margin-top:5px;font-size:11px}
+.sidestate .ready{color:#8fceb1}
+.sidestate .notready{color:#8d999b}
+
+.poolblock{background:linear-gradient(165deg,#151f23,#0f171a);border:1px solid var(--hair);padding:14px}
+.poolhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:9px}
+.poolhead h2{margin:0;font-family:var(--f-display);font-size:18px;font-weight:600;color:#e8dcc2}
+.poolhead span{font-size:11px;color:#8b9698}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.filters .chip{border-color:#3a4b52;color:#9faaab}
+.filters .chip:hover{border-color:var(--gold);color:var(--gold)}
+.filters .chip.on{background:var(--gold);border-color:var(--gold);color:#1a1d19;font-weight:700}
+.poolgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:300px;overflow:auto;padding-right:2px}
+.unitcard{text-align:left;background:#1a252a;border:1px solid #2f4047;padding:6px 8px;color:#e6dcc5;
+  border-radius:1px;line-height:1.3;font-size:12px}
+.unitcard:hover:not(:disabled){background:#223138;border-color:#566e74}
+.unitcard.nomineable{border-color:var(--gold);box-shadow:inset 3px 0 0 var(--gold)}
+.unitcard.nomineable:hover{background:#2b3430}
+.unitcard.taken{opacity:.32}
+.unitcard .nm{display:flex;justify-content:space-between;gap:5px;align-items:baseline;font-weight:600;font-size:13px}
+.unitcard .tag{font-size:10px;font-weight:400;color:#8d999b;border:1px solid #3a4b52;padding:0 4px;border-radius:99px}
+.unitcard .st{display:block;color:#8d999b;font-family:var(--f-num);font-size:10px;margin-top:2px}
+.unitcard .price{color:var(--gold);font-family:var(--f-num)}
+
+.records{background:linear-gradient(165deg,#151f23,#0f171a);border:1px solid var(--hair);padding:14px}
+.records h2{margin:0 0 8px;font-family:var(--f-display);font-size:17px;font-weight:600;color:#e8dcc2}
+.records ol{margin:0;padding:0;list-style:none;max-height:170px;overflow:auto}
+.records li{padding:6px 0;border-bottom:1px solid #223036;font-size:12px;color:#a9b4b4;line-height:1.5}
+.records li:last-child{border-bottom:0}
+.records li b{color:#e8dcc2;font-weight:600}
+.records li .num{font-family:var(--f-num);color:var(--gold)}
+.records li.quiet{color:#7f8b8d}
+.records li.empty{color:#7f8b8d;border:0}
+
+.foot{margin-top:18px;color:#7f8b8d;font-size:11px;line-height:1.7}
+.help{margin-top:12px;border:1px solid var(--hair);background:#111a1e;padding:12px 14px;color:#a9b4b4;font-size:13px}
+.help summary{cursor:pointer;color:var(--gold);font-size:13px}
+.help p{margin:8px 0}
+.help b{color:#e8dcc2}
+
+@media(max-width:1120px){
+  .game{grid-template-columns:1fr}
+  .console{order:2}
+  .board-scroll{max-height:60vh}
+}
+@media(min-width:1121px){
+  .map-sheet{position:sticky;top:12px;z-index:2;min-height:calc(100vh - 220px)}
+  .board-scroll{display:flex;align-items:center;justify-content:center;min-height:calc(100vh - 370px)}
+  #phaseCard{position:sticky;top:12px;z-index:6}
+}
+@media(max-width:720px){
+  .shell{padding:14px 14px 36px}
+  .masthead{grid-template-columns:auto 1fr}
+  .roomstrip{grid-column:1/-1;justify-self:start}
+  .ledgergrid{grid-template-columns:1fr}
+  .poolgrid{grid-template-columns:1fr}
+  .bidrow{flex-direction:column}
+  .ticket{padding:24px 20px}
+  .ticket .seal{display:none}
+}
+</style>
+<body>
+<div class="shell">
+  <header class="masthead">
+    <div class="brandmark" aria-hidden="true">TS</div>
+    <div>
+      <h1>信念拍卖厅</h1>
+      <p>三角战略 PvP 的选人与布阵仪式。提名、暗标、落印，每一枚金币都写进账簿。</p>
+    </div>
+    <div class="roomstrip" id="roomStrip" hidden>
+      <span>房间</span><b id="roomCode">-</b>
+      <button id="copyCode" type="button">复制</button>
+      <span id="seatTag"></span>
+    </div>
+  </header>
+  <p class="error" id="error" role="alert"></p>
+
+  <section class="joinwrap" id="join">
+    <div class="ticket">
+      <div class="seal">入场<br>凭证</div>
+      <h2>凭房间码入场</h2>
+      <p class="lede">两名玩家各开一个浏览器标签页，先后输入同一个房间码。先到者执掌地图与开始按钮。</p>
+      <form id="joinForm">
+        <label for="code">房间码</label>
+        <input id="code" maxlength="24" autocomplete="off" spellcheck="false" placeholder="例如 504D0867" required>
+        <div class="joinrow"><button type="submit">进入拍卖厅</button></div>
+      </form>
+      <p class="fine">房间码和席位邀请码由启动服务的终端打印。邀请码用于换浏览器后恢复席位；同一个房间码只接纳两名玩家。</p>
+    </div>
+  </section>
+
+  <section id="game" hidden>
+    <div class="game">
+      <div class="map-sheet">
+        <div class="mapbar">
+          <span class="phase" id="phaseLabel">准备</span>
+          <span class="mapname" id="mapLabel"></span>
+          <span class="timer" id="timer"></span>
+        </div>
+        <div class="board-scroll"><div id="board" aria-label="战场部署区"></div></div>
+        <div class="map-watermark" id="mapWatermark" aria-hidden="true"></div>
+        <div class="maplore">
+          <span><i style="background:#2c7a72"></i>己方单位</span>
+          <span><i style="background:#a53a2b"></i>对方单位</span>
+          <span><i style="background:rgba(31,95,90,.3);border-color:#1f5f5a"></i>己方部署区</span>
+          <span><i style="background:rgba(165,58,43,.25);border-color:#a53a2b"></i>对方部署区</span>
+          <span id="boardHint">布阵时，先选单位再落格</span>
+        </div>
+        <svg class="compass" viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="34" fill="none" stroke="#5a4d35" stroke-width="1"/>
+          <path d="M50 8 L58 46 L50 40 L42 46 Z" fill="#7a5a34"/>
+          <path d="M50 92 L42 54 L50 60 L58 54 Z" fill="#9b8560"/>
+          <path d="M8 50 L46 42 L40 50 L46 58 Z" fill="#9b8560"/>
+          <path d="M92 50 L54 58 L60 50 L54 42 Z" fill="#9b8560"/>
+        </svg>
+      </div>
+
+      <aside class="console">
+        <section class="sheet" id="phaseCard" aria-live="polite"></section>
+
+        <section class="poolblock">
+          <div class="poolhead"><h2 id="poolTitle">单位名册</h2><span id="poolCount"></span></div>
+          <div class="filters" id="poolFilters">
+            <button class="chip on" type="button" data-filter="all">全部</button>
+            <button class="chip" type="button" data-filter="hero">英雄</button>
+            <button class="chip" type="button" data-filter="soldier">小兵</button>
+          </div>
+          <div class="poolgrid" id="pool"></div>
+          <div class="poolhead" style="margin-top:14px"><h2>物品柜</h2><span id="itemCount"></span></div>
+          <div class="poolgrid" id="itemPool"></div>
+        </section>
+
+        <section class="ledger">
+          <div class="ledgerhead"><h2>本局账簿</h2><span id="ledgerNote">预算 · 单位 · 物品</span></div>
+          <div class="ledgergrid" id="teams"></div>
+        </section>
+
+        <section class="records"><h2>落槌记录</h2><ol id="auctions"></ol></section>
+        <section class="records"><h2>厅内记事</h2><ol id="log"></ol></section>
+      </aside>
+    </div>
+
+    <details class="help">
+      <summary>这套竞拍怎么算</summary>
+      <p><b>单位竞拍：</b>双方轮流提名，随后同时暗标出价，出价高者得；同价时提名人优先。成交价不低于单位标价。</p>
+      <p><b>预算：</b>每位玩家从同一份预算里支付竞拍和物品，出价上限会为后续单位预留最低标价，保证双方都能凑齐三个单位。英雄全场唯一，小兵可以重复获得。</p>
+      <p><b>布阵：</b>点右侧自己的单位，再点地图上的己方部署格；可设置朝向。三人全部落格后确认，双方确认即完成。</p>
+      <p><b>导出：</b>对局配置继续沿用现有布阵器的格式；拍卖与物品另存为附加文件，不改动战斗协议。</p>
+    </details>
+    <p class="foot">本地工具，默认只监听 127.0.0.1。需要局域网或 HTTPS 时使用 --listen/--cert 启动参数。</p>
+  </section>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const FACINGS = {north: "↑", east: "→", south: "↓", west: "←"};
+const FACING_NAMES = {north: "北", east: "东", south: "南", west: "西"};
+const PHASES = {lobby: "准备", unit_nominate: "单位提名", unit_bid: "单位暗标",
+  item_nominate: "物品提名", item_bid: "物品暗标", deploy: "布阵", done: "完成", aborted: "已中止"};
+let token = sessionStorage.getItem("pvp-draft-session");
+let state = null, pending = false, selectedSlot = null, facingChoice = "east";
+let poolFilter = "all", lastKey = "", lastPhase = "";
+
+function say(text, tone = "") {
+  const box = $("error");
+  box.textContent = text || "";
+  box.className = "error" + (text && tone === "ok" ? " okmsg" : "");
+}
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+}
+function money(value) { return Number(value || 0).toLocaleString("zh-CN"); }
+function initial(name) { return [...String(name || "?")][0] || "?"; }
+function arrow(facing) { return FACINGS[facing] || ""; }
+
+async function call(path, data) {
+  const options = {headers: {Authorization: "Bearer " + (token || "")}};
+  if (data !== undefined) {
+    options.method = "POST";
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(data);
+  }
+  const response = await fetch(path, options);
+  if (response.headers.get("Content-Type")?.includes("application/zip")) {
+    if (!response.ok) throw new Error("导出失败");
+    return response.blob();
+  }
+  const body = await response.json();
+  if (!response.ok) {
+    if (response.status === 401) resetSession();
+    throw new Error(body.error || "请求失败");
+  }
+  return body;
+}
+
+function resetSession() {
+  token = null;
+  state = null;
+  lastKey = lastPhase = "";
+  selectedSlot = null;
+  sessionStorage.removeItem("pvp-draft-session");
+  $("join").hidden = false;
+  $("game").hidden = true;
+  $("roomStrip").hidden = true;
+  $("roomCode").textContent = "-";
+}
+
+async function send(action, target) {
+  if (pending || !state) return;
+  pending = true;
+  $("phaseCard").classList.add("pending");
+  say("");
+  try {
+    render(await call("/action", {action, target, revision: state.revision}));
+  } catch (e) {
+    say(e.message);
+  } finally {
+    pending = false;
+    $("phaseCard").classList.remove("pending");
+  }
+}
+
+function render(next) {
+  if (!next) return;
+  if (state && next.revision < state.revision) return;
+  state = next;
+  if (next.phase !== lastPhase) { lastPhase = next.phase; selectedSlot = null; }
+  $("join").hidden = true;
+  $("game").hidden = false;
+  $("roomStrip").hidden = false;
+  $("roomCode").textContent = next.code || "-";
+  $("seatTag").innerHTML = "玩家 <b>" + next.seat + "</b>" + (next.host ? " · 房主" : "");
+  $("phaseLabel").textContent = PHASES[next.phase] || next.phase;
+  $("mapLabel").textContent = "地图 · " + next.title;
+  $("mapWatermark").innerHTML = [...String(next.title || "")].map(ch => "<span>" + esc(ch) + "</span>").join("");
+  $("timer").textContent = next.remaining === null ? "" : next.remaining + " 秒";
+  $("ledgerNote").textContent = "预算 " + money(next.budget) + " · " + next.max_units +
+    " 单位 · " + next.item_slots + " 物品";
+  $("boardHint").textContent = next.phase === "deploy"
+    ? "点选单位后落格；再点已落格单位可重新选择"
+    : next.phase === "done" ? "布阵已锁定" : "竞拍阶段地图只读";
+  const key = next.phase + ":" + next.revision;
+  if (key !== lastKey) {
+    lastKey = key;
+    renderPhase();
+    renderPool();
+    renderTeams();
+    renderBoard();
+    renderAuctions();
+    renderLog();
+  }
+}
+
+function renderPhase() {
+  const s = state, own = s.players[String(s.seat)], other = s.players[String(3 - s.seat)];
+  const oldBid = $("bidInput");
+  const keep = oldBid ? {value: oldBid.value, start: oldBid.selectionStart,
+    focused: document.activeElement === oldBid} : null;
+  if (s.phase === "lobby") phaseLobby(own, other);
+  else if (s.phase.endsWith("_nominate")) phaseNominate(own, other);
+  else if (s.phase.endsWith("_bid")) phaseBid(own, other);
+  else if (s.phase === "deploy") phaseDeploy(own, other);
+  else if (s.phase === "done") phaseDone(own, other);
+  else phaseAborted(own, other);
+  if (keep) {
+    const input = $("bidInput");
+    if (input) {
+      input.value = keep.value;
+      if (keep.focused) {
+        input.focus();
+        try { input.setSelectionRange(keep.start, keep.start); } catch (ignored) {}
+      }
+    }
+  }
+}
+
+function phaseShell(title, sub, body, extraClass) {
+  $("phaseCard").className = "sheet" + (extraClass ? " " + extraClass : "");
+  $("phaseCard").innerHTML = '<h2>' + title + '</h2><p class="sub">' + sub + "</p>" + body;
+}
+
+function phaseLobby(own, other) {
+  const s = state, joined = s.joined || [];
+  let body = '<div class="waits">' +
+    '<span><i class="dot ' + (joined.includes(1) ? "on" : "") + '"></i>玩家 1 ' + (joined.includes(1) ? "已入场" : "等待") + "</span>" +
+    '<span><i class="dot ' + (joined.includes(2) ? "on" : "") + '"></i>玩家 2 ' + (joined.includes(2) ? "已入场" : "等待") + "</span></div>";
+  if (s.host) {
+    body += '<label class="field">地图 <select id="mapSelect">' +
+      s.maps.map(map => '<option value="' + esc(map.key) + '"' + (map.key === s.map ? " selected" : "") + ">" +
+        esc(map.name) + "</option>").join("") + "</select></label>";
+    body += '<div class="actions"><button class="btn primary" data-act="start"' +
+      (joined.length < 2 ? " disabled" : "") + ">开始竞拍</button></div>";
+  } else {
+    body += '<p class="meta">等待房主翻开地图并开始。房主可以选择城堡大厅、港口、街道或矿场。</p>';
+  }
+  phaseShell("准备阶段", "两名玩家入场后，房主选图开局。", body);
+}
+
+function phaseNominate(own, other) {
+  const s = state, unitRound = s.phase === "unit_nominate";
+  const mine = s.nominator === s.seat;
+  const title = unitRound ? "第 " + (s.unit_round + 1) + " 轮 · 单位提名" : "物品拍卖 · 第 " + (s.item_round + 1) + " 件";
+  const sub = mine ? "轮到你提名" : "等待玩家 " + s.nominator + " 提名";
+  let body = '<p class="meta">' + (unitRound
+    ? "从下方名册里挑一个单位。双方随后同时暗标出价，价高者得；同价时提名人优先。"
+    : "从下方物品柜里挑一件物品。双方随后同时暗标出价，价高者得；同价时提名人优先。") + "</p>";
+  body += '<p class="meta">你的余额 <span class="money">' + money(own.budget) + '</span> · 对方余额 ' +
+    money(other.budget) + "</p>";
+  body += '<div class="waits"><span><i class="dot on"></i>玩家 ' + s.nominator + " 正在提名</span>" +
+    '<span>计时结束会自动选择一项</span></div>';
+  phaseShell(title, sub, body, mine ? "quiet" : "");
+}
+function phaseBid(own, other) {
+  const s = state, n = s.nomination || {};
+  const bid = s.bids[String(s.seat)] || {};
+  const rival = s.bids[String(3 - s.seat)] || {};
+  const title = "玩家 " + n.nominator + " 提名了 " + esc(n.name);
+  const sub = n.kind === "unit" ? "单位暗标 · 价高者得" : "物品暗标 · 价高者得";
+  let body = '<p class="meta">标价 <span class="money">' + money(n.base) + '</span> · 你的余额 ' +
+    money(own.budget) + " · 本轮上限 " + (s.bid_max === null || s.bid_max < 0 ? "不可出价" : money(s.bid_max)) + "</p>";
+  if (bid.submitted) {
+    body += '<p class="ok">你已提交暗标 <span class="money">' + money(bid.value) + "</span>，封缄等对方。</p>";
+  } else if (s.bid_max === null || s.bid_max < 0) {
+    body += '<div class="notice">金币不够为后续单位预留底价，本轮只能弃权。</div>' +
+      '<div class="actions"><button class="btn ghost" data-act="pass">弃权</button></div>';
+  } else {
+    const high = Math.max(s.bid_max, 0);
+    const start = Math.min(n.base, high);
+    body += '<div class="bidrow"><input id="bidInput" type="number" min="0" max="' + high +
+      '" step="50" value="' + start + '"><button class="btn seal" data-act="bid">落印</button></div>';
+    body += '<div class="bidchips">' +
+      '<button class="chip" data-bid="0">出价 0</button>' +
+      '<button class="chip" data-bid="' + Math.min(n.base, s.bid_max) + '">按标价</button>' +
+      '<button class="chip" data-bid="' + Math.min(s.bid_max, Math.floor((n.base + s.bid_max) / 2)) + '">折中</button>' +
+      '<button class="chip" data-bid="' + s.bid_max + '">上限</button></div>';
+    if (s.bid_max < n.base) {
+      body += '<div class="notice">本轮上限低于标价，无法成交；可以弃权等待下一轮。</div>';
+    } else {
+      body += '<p class="meta">成交价不低于标价；同价时提名人优先。对方在你提交前看不到数字。</p>';
+    }
+  }
+  body += '<div class="waits"><span><i class="dot ' + (bid.submitted ? "on" : "") + '"></i>你' +
+    (bid.submitted ? "已封缄" : "未出价") + '</span><span><i class="dot ' + (rival.submitted ? "on" : "") +
+    '"></i>对方' + (rival.submitted ? "已封缄" : "未出价") + "</span></div>";
+  phaseShell(title, sub, body);
+}
+
+function phaseDeploy(own, other) {
+  const s = state, slot = selectedSlot !== null ? own.roster[selectedSlot] : null;
+  const allPlaced = own.roster.length > 0 && own.roster.every(item => item.cell);
+  let body = '<p class="meta">先点下方自己的单位，再点地图上的己方部署格。已落格的单位可以重新选择位置。</p>';
+  body += '<p class="meta">当前选择：' + (slot
+    ? "<b>" + esc(slot.name) + "</b> · " + (slot.cell ? "已落格 " + esc(slot.cell) : "尚未落格")
+    : "无") + "</p>";
+  body += '<label class="field">朝向 <select id="facingSelect"' + (slot ? "" : " disabled") + ">" +
+    Object.keys(FACINGS).map(key => '<option value="' + key + '"' + (key === facingChoice ? " selected" : "") +
+      ">" + FACING_NAMES[key] + " " + FACINGS[key] + "</option>").join("") + "</select></label>";
+  body += '<div class="actions"><button class="btn ghost" data-act="unplace"' +
+    (slot && slot.cell ? "" : " disabled") + ">移除选中</button>" +
+    '<button class="btn primary" data-act="ready"' + (allPlaced ? "" : " disabled") + ">" +
+    (own.ready ? "取消确认" : "确认布阵") + "</button></div>";
+  body += '<div class="waits"><span><i class="dot ' + (own.ready ? "on" : "") + '"></i>你' +
+    (own.ready ? "已确认" : "未确认") + '</span><span><i class="dot ' + (other.ready ? "on" : "") +
+    '"></i>对方' + (other.ready ? "已确认" : "未确认") + "</span></div>";
+  phaseShell("布阵", "双方各把三个单位放进己方部署区。", body);
+}
+
+function phaseDone(own, other) {
+  let body = '<p class="meta">双方确认。导出对局配置，放进测试副本的 <b>Binaries/Win64</b>；附加文件保存拍卖和物品记录。</p>';
+  body += '<div class="actions"><button class="btn seal" data-act="download">下载导出包</button>' +
+    (state.export_dir && state.host ? '<button class="btn ghost" data-act="write">写入服务器导出目录</button>' : "") +
+    (state.host ? '<button class="btn ghost" data-act="reset">重新开局</button>' : "") + "</div>";
+  body += '<div class="stamp">已封缄</div>';
+  phaseShell("布阵完成", "这一局的账簿和阵容都已定稿。", body);
+}
+
+function phaseAborted() {
+  phaseShell("竞拍中止", "有人离开了这场 auction，房主可以重新开局。",
+    state.host ? '<div class="actions"><button class="btn primary" data-act="reset">重新开局</button></div>' : "");
+}
+
+function renderPool() {
+  const s = state;
+  const available = new Set(s.available_units || []);
+  const mine = s.phase === "unit_nominate" && s.nominator === s.seat;
+  const rows = Object.entries(s.units).filter(([, unit]) => poolFilter === "all" || unit.kind === poolFilter);
+  const cards = rows.map(([key, unit]) => {
+    const owner = s.owner[key];
+    const taken = Boolean(owner);
+    const can = mine && available.has(key) && !taken;
+    const stats = [unit.hp ? "HP " + unit.hp : "", unit.move ? "移 " + unit.move : "",
+      unit.speed ? "速 " + unit.speed : ""].filter(Boolean).join(" · ");
+    return '<button type="button" class="unitcard' + (taken ? " taken" : "") + (can ? " nomineable" : "") +
+      '" data-unit="' + esc(key) + '"' + (can ? "" : " disabled") + ">" +
+      '<span class="nm"><span>' + esc(unit.name) + '</span><span class="tag">' +
+      (unit.kind === "hero" ? "英雄" : "小兵") + "</span></span>" +
+      '<span class="st"><span class="price">' + money(unit.price) + "</span> 金币" +
+      (taken ? " · 玩家 " + owner + " 已选" : "") + "</span>" +
+      (stats ? '<span class="st">' + esc(stats) + "</span>" : "") + "</button>";
+  });
+  $("poolTitle").textContent = mine ? "单位名册 · 点选提名" : "单位名册";
+  $("poolCount").textContent = mine ? (available.size + " 名可提名") : (rows.length + " 名");
+  $("pool").innerHTML = cards.join("") || '<p class="meta">没有符合条件的单位。</p>';
+
+  const takenItems = new Set();
+  for (const player of Object.values(s.players)) for (const item of player.items) takenItems.add(item.key);
+  const itemMine = s.phase === "item_nominate" && s.nominator === s.seat;
+  const itemCards = Object.entries(s.items).map(([key, item]) => {
+    const taken = takenItems.has(key);
+    const can = itemMine && !taken && item.price <= s.players[String(s.seat)].budget;
+    return '<button type="button" class="unitcard' + (taken ? " taken" : "") + (can ? " nomineable" : "") +
+      '" data-item="' + esc(key) + '"' + (can ? "" : " disabled") + ">" +
+      '<span class="nm"><span>' + esc(item.name) + '</span><span class="tag">物品</span></span>' +
+      '<span class="st"><span class="price">' + money(item.price) + "</span> 金币" +
+      (taken ? " · 已拍出" : "") + "</span>" +
+      '<span class="st">' + esc(item.note || "") + "</span></button>";
+  });
+  const left = Object.keys(s.items).length - takenItems.size;
+  $("itemCount").textContent = left + " 件";
+  $("itemPool").innerHTML = itemCards.join("") || '<p class="meta">物品柜已经空了。</p>';
+}
+
+function renderTeams() {
+  const s = state;
+  $("teams").innerHTML = [1, 2].map(seat => {
+    const player = s.players[String(seat)], me = seat === s.seat;
+    const slots = player.roster.length ? player.roster.map((slot, index) => {
+      const selected = me && s.phase === "deploy" && selectedSlot === index;
+      const clickable = me && s.phase === "deploy";
+      return '<button type="button" class="slotline' + (selected ? " sel" : "") +
+        (slot.cell ? "" : " empty") + '" data-slot="' + index + '"' + (clickable ? "" : " disabled") + ">" +
+        "<span>" + esc(slot.name) + "</span><small>" +
+        (slot.cell ? esc(slot.cell) + " " + arrow(slot.facing) : "待落格") + "</small></button>";
+    }).join("") : '<p class="meta">还没有单位。</p>';
+    const items = player.items.length ? player.items.map(item => esc(item.name)).join("、") : "无";
+    return '<div class="side' + (me ? "" : " enemy") + '"><h3><span>玩家 ' + seat + (me ? " · 你" : "") +
+      '</span><span class="bal">' + money(player.budget) + "</span></h3>" +
+      '<div class="slots">' + slots + "</div>" +
+      '<div class="sideitems">物品：' + items + "</div>" +
+      '<div class="sidestate">' + (me ? (player.ready ? '<span class="ready">已确认布阵</span>' : '<span class="notready">未确认</span>')
+        : (player.ready ? '<span class="ready">对方已确认</span>' : '<span class="notready">对方未确认</span>')) +
+      "</div></div>";
+  }).join("");
+}
+function renderBoard() {
+  const s = state, board = $("board");
+  const cellSet = new Set(s.battlefield && s.battlefield.length ? s.battlefield : []);
+  for (const zone of s.zones) for (const cell of zone) cellSet.add(cell);
+  const cells = [...cellSet];
+  if (!cells.length) { board.innerHTML = '<p class="meta">暂无地图数据。</p>'; return; }
+  const coords = cells.map(cell => cell.split(":").map(Number));
+  const minX = Math.min(...coords.map(p => p[0])), maxX = Math.max(...coords.map(p => p[0]));
+  const minY = Math.min(...coords.map(p => p[1])), maxY = Math.max(...coords.map(p => p[1]));
+  const cols = maxX - minX + 1, rows = maxY - minY + 1;
+  const maxW = Math.max(320, board.parentElement.clientWidth - 44);
+  const maxH = Math.max(300, Math.min(window.innerHeight * 0.64, 760));
+  const size = Math.max(18, Math.min(56,
+    Math.floor(Math.min((maxW - cols * 2) / cols, (maxH - rows * 2) / rows))));
+  board.style.setProperty("--cell", size + "px");
+  board.style.gridTemplateColumns = "repeat(" + (maxX - minX + 1) + ", var(--cell))";
+  const zoneOf = {};
+  s.zones[0].forEach(cell => zoneOf[cell] = 1);
+  s.zones[1].forEach(cell => zoneOf[cell] = 2);
+  const occupants = {};
+  for (const [rawSeat, player] of Object.entries(s.players)) {
+    player.roster.forEach((slot, index) => {
+      if (slot.cell) occupants[slot.cell] = {seat: Number(rawSeat), index, name: slot.name, facing: slot.facing};
+    });
+  }
+  const deploying = s.phase === "deploy", ownZone = s.seat;
+  const fragments = cells.map(cell => {
+    const [x, y] = cell.split(":").map(Number);
+    const occupant = occupants[cell], zone = zoneOf[cell];
+    const classes = ["cell"];
+    if (zone === 1) classes.push("own-zone");
+    else if (zone === 2) classes.push("enemy-zone");
+    else classes.push("field");
+    if (occupant) classes.push(occupant.seat === 1 ? "occ1" : "occ2");
+    if (deploying && zone === ownZone && !occupant) classes.push("placeable");
+    if (deploying && selectedSlot !== null && occupant && occupant.seat === s.seat &&
+        occupant.index === selectedSlot) classes.push("sel");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = classes.join(" ");
+    button.style.gridColumn = x - minX + 1;
+    button.style.gridRow = y - minY + 1;
+    button.dataset.cell = cell;
+    button.title = cell + (occupant ? " · " + occupant.name : zone ? " · 部署区 " + zone : " · 地图");
+    button.setAttribute("aria-label", button.title);
+    if (occupant) button.textContent = initial(occupant.name) + (size >= 22 ? arrow(occupant.facing) : "");
+    button.disabled = !deploying;
+    button.tabIndex = (deploying && (zone === s.seat || occupant?.seat === s.seat)) ? 0 : -1;
+    return button;
+  });
+  board.replaceChildren(...fragments);
+}
+
+function renderAuctions() {
+  const rows = (state.auctions || []).slice().reverse();
+  $("auctions").innerHTML = rows.length ? rows.map(row => {
+    const bids = row.bids || {};
+    return "<li><b>" + (row.kind === "unit" ? "单位 " : "物品 ") + esc(row.name) + "</b><br>" +
+      '<span class="num">玩家1 ' + money(bids["1"] ?? 0) + " · 玩家2 " + money(bids["2"] ?? 0) + "</span>" +
+      " → 玩家 " + row.winner + " 以 <span class=\"num\">" + money(row.payment) + "</span> 成交</li>";
+  }).join("") : '<li class="empty">还没有落槌。</li>';
+}
+
+function renderLog() {
+  const lines = (state.logs || []).slice().reverse();
+  $("log").innerHTML = lines.length ? lines.map(line => "<li>" + esc(line) + "</li>").join("")
+    : '<li class="empty">厅内还没有记事。</li>';
+}
+
+function pickSlot(index) {
+  if (!state || state.phase !== "deploy") return;
+  const slot = state.players[String(state.seat)].roster[index];
+  selectedSlot = selectedSlot === index ? null : index;
+  if (slot && selectedSlot !== null) facingChoice = slot.facing || "east";
+  renderPhase();
+  renderTeams();
+  renderBoard();
+}
+
+async function downloadZip() {
+  if (!state) return;
+  say("");
+  try {
+    const blob = await call("/export.zip");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "TSMod_TitlePvP_draft.zip";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+  } catch (e) { say(e.message); }
+}
+
+async function writeExport() {
+  if (!state) return;
+  say("");
+  try {
+    const result = await call("/export", {});
+    say("已写入 " + result.dir + "（" + result.files.length + " 个文件）", "ok");
+  } catch (e) { say(e.message); }
+}
+
+$("joinForm").onsubmit = async event => {
+  event.preventDefault();
+  say("");
+  const button = $("joinForm").querySelector("button");
+  button.disabled = true;
+  try {
+    const result = await call("/join", {code: $("code").value.trim()});
+    token = result.token;
+    sessionStorage.setItem("pvp-draft-session", token);
+    state = null;
+    lastKey = lastPhase = "";
+    $("join").hidden = true;
+    render(await call("/state"));
+  } catch (e) {
+    say(e.message);
+    $("join").hidden = false;
+  } finally { button.disabled = false; }
+};
+
+$("copyCode").onclick = async () => {
+  if (!state?.code) return;
+  try { await navigator.clipboard.writeText(state.code); say("房间码已复制。", "ok"); }
+  catch { say("复制失败，请手动选中房间码。"); }
+};
+
+$("poolFilters").onclick = event => {
+  const button = event.target.closest("[data-filter]");
+  if (!button) return;
+  poolFilter = button.dataset.filter;
+  $("poolFilters").querySelectorAll(".chip").forEach(chip => chip.classList.toggle("on", chip === button));
+  renderPool();
+};
+
+$("pool").onclick = event => {
+  const button = event.target.closest("[data-unit]");
+  if (button && state) send("nominate", button.dataset.unit);
+};
+
+$("itemPool").onclick = event => {
+  const button = event.target.closest("[data-item]");
+  if (button && state) send("nominate", button.dataset.item);
+};
+
+$("teams").onclick = event => {
+  const button = event.target.closest("[data-slot]");
+  if (button && state) pickSlot(Number(button.dataset.slot));
+};
+
+$("board").onclick = event => {
+  const button = event.target.closest("[data-cell]");
+  if (!button || !state || state.phase !== "deploy") return;
+  const cell = button.dataset.cell;
+  const occupants = [];
+  for (const [seat, player] of Object.entries(state.players)) {
+    player.roster.forEach((slot, index) => {
+      if (slot.cell === cell) occupants.push({seat: Number(seat), index, name: slot.name});
+    });
+  }
+  const mine = occupants.find(row => row.seat === state.seat);
+  if (mine) { pickSlot(mine.index); return; }
+  if (occupants.length) { say("那一格已经站着对方单位。"); return; }
+  if (selectedSlot === null) { say("先在账簿里选一个自己的单位。"); return; }
+  if (!state.zones[state.seat - 1].includes(cell)) { say("只能落在己方部署区。"); return; }
+  send("place", selectedSlot + "@" + cell + "@" + facingChoice);
+};
+
+$("phaseCard").addEventListener("click", event => {
+  const button = event.target.closest("[data-act], [data-bid]");
+  if (!button || !state) return;
+  if (button.dataset.bid !== undefined) {
+    const input = $("bidInput");
+    if (input) input.value = button.dataset.bid;
+    return;
+  }
+  const action = button.dataset.act;
+  if (action === "start") send("start");
+  else if (action === "reset") { if (confirm("重新开局？双方阵容和金币都会清空。")) send("reset"); }
+  else if (action === "bid") {
+    const value = Number($("bidInput")?.value);
+    if (!Number.isInteger(value) || value < 0) { say("出价必须是非负整数。"); return; }
+    send("bid", value);
+  } else if (action === "pass") send("bid", 0);
+  else if (action === "unplace") { if (selectedSlot !== null) send("unplace", selectedSlot); }
+  else if (action === "ready") send("ready");
+  else if (action === "download") downloadZip();
+  else if (action === "write") writeExport();
+});
+
+$("phaseCard").addEventListener("change", event => {
+  if (!state) return;
+  if (event.target.id === "mapSelect") send("map", event.target.value);
+  if (event.target.id === "facingSelect") {
+    facingChoice = event.target.value;
+    if (selectedSlot !== null) send("facing", selectedSlot + "@" + facingChoice);
+  }
+});
+
+$("phaseCard").addEventListener("keydown", event => {
+  if (event.key === "Enter" && event.target.id === "bidInput") {
+    event.preventDefault();
+    const value = Number(event.target.value);
+    if (!Number.isInteger(value) || value < 0) { say("出价必须是非负整数。"); return; }
+    send("bid", value);
+  }
+});
+
+async function poll() {
+  if (token && !pending) {
+    try {
+      const next = await call("/state");
+      render(next);
+    } catch (e) {
+      if (e.message && e.message.includes("请先加入")) resetSession();
+      else say("连接暂时中断，正在重试。");
+    }
+  }
+  setTimeout(poll, 500);
+}
+
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState === "visible" && token && !pending) {
+    try { render(await call("/state")); } catch (e) { say(e.message); }
+  }
+});
+
+if (token) { $("join").hidden = true; poll(); } else { setTimeout(poll, 500); }
+
+
+
+</script>
+</body>
+</html>
+
+

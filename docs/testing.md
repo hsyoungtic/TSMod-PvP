@@ -379,3 +379,15 @@ py tools/verify_stage.py $audit
 - **Teleport 旧回环。** 客机先记录 `OPTIONAL_EFFECT_ATTACKTARGET_MOVE → UNIT_WORK_CANCEL`，重选才有 `UNIT_WORK_END`。主机记录 `host original secondary confirmed 11:7 → 11:11`，攻击序列 107，随后回报施术者 TP 3→1。客机记录剑兵 `local=11:7 expected=11:11 applied=11:11`。两边之后继续移动与攻击。
 - **Swap Unit 旧回环。** 主机序列 214，原版施术者 `9:7 → 11:7`、剑兵 `11:7 → 9:7`、TP 3→1。客机最初在 rev 13 持有旧格，rev 14 提交移动，rev 16 已能应用剑兵新格并纠正施术者。用户观察最终对齐，提到焦点可能导致延迟。日志证明过早开放输入，未单独证明焦点是根因。新格位写入和等待门控属于后续版本。
 - **保留版启动。** 保留两份 profile 已就绪的记录。隔离 runtime 的游戏日志在新 launch 时会清空重建，不宜用当前空日志否定以前已经记录的结果。
+
+## 网页竞价布阵
+
+网页布阵器是独立本地工具，不进入游戏构建，也不改动战斗协议。无头回归：
+
+```powershell
+py mods/title_pvp/tests/verify_draft.py
+```
+
+回归覆盖两席加入、房主开始、暗标隐藏与平局优先、预算预留、英雄唯一、物品拍卖、超时自动提名/出价、布阵区与占格校验、双方确认及 `match_rules.validate_match` 导出。测试结果：10 场拍卖（6 单位、4 物品），双方各 3 单位 + 2 物品，导出 zip 含 `TSMod_TitlePvP.match.json`、`.txt` 和 `.draft.json`。
+
+本机另用 `build/title_pvp_dev11/deployment.json` 启动 `draft_server.py`，通过 HTTP 跑完两席加入、单位/物品竞拍、布阵和 `/export.zip`；浏览器加入、开始竞拍、提名和暗标阶段已实际渲染，未发现页面错误。该验证属于房间模拟和浏览器 UI 检查，未启动游戏，也未验证拍到的物品在对局内的实际生效。

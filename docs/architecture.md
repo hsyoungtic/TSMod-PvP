@@ -7,6 +7,7 @@
 | `mods/title_pvp/rules.json`、`match_rules.py` | 声明预算 5000、最多每侧三人、对称人数、英雄唯一、部署分区和起始朝向。常规目录含 30 名原版可玩角色和 6 个士兵模板，默认 50 级，配置了 `hall`、`harbour`、`street`、`mine` 四个原版关卡。 |
 | `original_combat.py`、`build.py` | 从已安装 PAK 读取单位、单位成长、职业、装备、技能、攻击参数、增益和 WB 地图。分出 `moves`（近似浏览器原型）、`native_moves`（允许走原引擎）、`native_blocked`（原因列表）。生成 Python 与 Lua 共用的部署目录。合并标题、进度、四关卡、BattleBase 和中英文菜单文案。 |
 | `planner.py`、`match_rules.py` | 本地图形布阵与 JSON 导出。用技能点和金币扩展规则应从这里与 `rules.json` 一起变更。 |
+| `draft_server.py`、`draft.html` | 本地双端网页竞拍。单位暗标竞价、物品拍卖、双方布阵，房间为唯一权威。导出沿用 `version/map/teams`，另附拍卖与物品记录，不改战斗协议。 |
 | `src/config.lua`、`title.lua`、`progress.lua` | 校验本地部署串/联机 profile。标题用原 Credits 挂钩进入自定义 PvP，创建新游戏上下文，进度挂钩打开已注册关卡。避免酒馆存档依赖。 |
 | `src/arena.lua`、`match.lua` | 阵容、等级、英雄装备/能力和阵营；禁用教学，跳过原剧情部署，处理撤退/胜负并返回 Startup。英雄可能使用 Master ID 当 actor 名，士兵使用 `PVP1_A` 一类名称，双方共用匹配的 slot ID。 |
 | `mods/tavern_pvp/src/battlebase_append.lua` | 共享原版回合、远程友敌关系、暂停和指令面板支撑。通常把注册阵容的回合转为玩家，保留 `UNIT_ABILITY`。离线每回合切换友敌关系，Steam 各端始终以本席为友军。接管自动存档，不使用剧情战斗命令存回正式存档。 |

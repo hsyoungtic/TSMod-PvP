@@ -143,6 +143,7 @@ def main():
     prepare_rules(rules)
     (out / "deployment.json").write_text(json.dumps(rules, indent=2), encoding="utf-8")
     for name in ("planner.py", "match_rules.py", "room.py", "battle_link.py", "sync_match.py", "sync_match.html",
+                 "draft_server.py", "draft.html",
                  "steam_native.py", "steam_pvp.py", "steam_game.py", "optional_host.py", "terrain_lab.py",
                  "overheal_lab.py", "status_duration_lab.py", "status_write_lab.py", "buff_read_lab.py",
                  "buff_schema.py", "move_read_lab.py", "inventory_lab.py", "field_objects.py", "wall_hp_lab.py"):
