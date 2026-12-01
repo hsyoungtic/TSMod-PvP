@@ -1657,6 +1657,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     openBattleMenus()
     local started = os.time()
     local prepared, skipped = false, false
+    local lobbyReadySent = false
     while g_GameEnd == 0 do
       local state = snapshot()
       if state then
@@ -1717,12 +1718,21 @@ if setup and setup.steam and TSModTitlePvPActive then
           break
         end
         if state.active == "0-0" and not ready and not pending then
-          SetActionInputMode(INPUT_MODE_GAME_UI)
-          if DoMessageDialogChoice("Steam PvP: Player " .. setup.seat, "Ready", "Exit") ~= 0 then
-            TSModTitlePvPFinish("Steam PvP: Left the lobby")
-            break
+          if lobbyReadySent then
+            if not lastAnnouncement then
+              lastAnnouncement = true
+              log("Steam PvP: waiting for other player")
+            end
+          else
+            SetActionInputMode(INPUT_MODE_GAME_UI)
+            if DoMessageDialogChoice("Steam PvP: Player " .. setup.seat, "Ready", "Exit") ~= 0 then
+              TSModTitlePvPFinish("Steam PvP: Left the lobby")
+              break
+            end
+            -- Only prompt once: the room may take a tick to publish the ready
+            -- flag, and reopening the modal each frame blocks all input.
+            lobbyReadySent = submitOrder(state, "ready")
           end
-          submitOrder(state, "ready")
         elseif spectator then
           if not lastAnnouncement then
             lastAnnouncement = true

@@ -217,13 +217,18 @@ class Match:
                     raise ValueError("主机引擎交接单位或坐标无效")
                 unit = self.units[key]
                 hp, tp = int(raw_hp), int(raw_tp)
-                if hp > max(unit["max_hp"], unit["hp"]) or tp > self.stats[key]["max_tp"]:
+                # 满血单位的主机报值可以修正阵容估算的上限：专武、装备等会
+                # 让原生上限略高。超量治疗等情况维持原来的越界检查。
+                full = unit["hp"] == unit["max_hp"]
+                limit = 9999 if full else max(unit["max_hp"], unit["hp"])
+                if hp > limit or tp > self.stats[key]["max_tp"]:
                     raise ValueError("主机引擎交接数值越界")
                 if hp and (cell in occupied or facing not in FACINGS):
                     raise ValueError("主机引擎交接落点或朝向无效")
                 if hp:
                     occupied.add(cell)
                 updated[key] = dict(unit, hp=hp, tp=tp, cell=cell,
+                                    max_hp=max(unit["max_hp"], hp) if full else unit["max_hp"],
                                     facing=facing if facing in FACINGS else unit["facing"])
             if updated.keys() != living:
                 raise ValueError("主机引擎交接缺少存活单位")

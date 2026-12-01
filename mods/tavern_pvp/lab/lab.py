@@ -293,6 +293,11 @@ def launch(mode, test_pak, fixture, auto, peer=False, optional_host=False, terra
     if mode == "title-pvp":
         arguments.append("-ini:Engine:[SystemSettings]:t.IdleWhenNotForeground=0,"
                          "[SystemSettings]:Slate.bAllowThrottling=0")
+        # The game ships a NeweraGameViewportClient; keep the match running when
+        # one of the two lab windows loses focus. Both sections are overridden
+        # because the subclass inherits the pause flag.
+        arguments.append("-ini:Engine:[/Script/Newera.NeweraGameViewportClient]:bPauseOnLossOfFocus=False")
+        arguments.append("-ini:Engine:[/Script/Engine.GameViewportClient]:bPauseOnLossOfFocus=False")
     process = subprocess.Popen(
         arguments, cwd=exe.parent, env=environment, creationflags=subprocess.DETACHED_PROCESS,
     )

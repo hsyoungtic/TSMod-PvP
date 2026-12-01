@@ -22,22 +22,17 @@ if setup and TSModTitlePvPActive then
     end
   end
 
-  -- Called by the original command loop. Returning nil resumes its current
-  -- command; the campaign menu is never entered during a title match.
+  -- Called by the original command loop when the menu button is pressed or
+  -- the window loses focus. A title match must not pause, otherwise switching
+  -- between the two lab windows freezes the match. Returning nil resumes the
+  -- current command.
+  local pauseLogged = false
   function OpenMainMenuMain()
-    local inputMode = SetActionInputMode(INPUT_MODE_GAME_UI)
-    local choice = DoMessageDialogChoice("PvP match paused", "Resume", "Withdraw")
-    if choice == 1 then
-      local confirm = DoMessageDialogChoice("End this match and return to the title?", "Withdraw", "Resume")
-      if confirm == 0 then
-        TSModTitlePvPFinish("PvP: Match abandoned")
-        -- As in the original withdrawal path, keep this input coroutine
-        -- suspended until map travel tears down the match.
-        while true do Wait(5) end
-      end
+    if not pauseLogged then
+      pauseLogged = true
+      log("Steam PvP pause request ignored")
     end
     PadClear()
-    SetActionInputMode(inputMode)
     return nil
   end
 end

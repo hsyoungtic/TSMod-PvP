@@ -1,0 +1,92 @@
+﻿#requires -Version 5.1
+<#
+  一键启动 Title PvP 隔离双端本地测试。
+  依次启动主机窗口、客机窗口，然后在前台运行文件桥（Ctrl+C 结束）。
+  用法:
+    pwsh -File .\start_pvp.ps1
+    pwsh -File .\start_pvp.ps1 -Pak build\title_pvp_xxx\TitlePvP_P.pak
+    pwsh -File .\start_pvp.ps1 -NoBridge
+#>
+[CmdletBinding()]
+param(
+    [string]$Pak = 'build/title_pvp_dev4/TitlePvP_P.pak',
+    [switch]$NoBridge
+)
+
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+
+if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
+    throw '未找到 py 启动器，需要 Python 3.11+'
+}
+
+$pakPath = (Resolve-Path -LiteralPath $Pak).Path
+$buildDir = Split-Path $pakPath -Parent
+$hostRoot = Join-Path $PSScriptRoot 'build/pvp_lab/title-pvp/runtime'
+$guestRoot = Join-Path $PSScriptRoot 'build/pvp_lab/title-pvp-peer/runtime'
+$hostBin = Join-Path $hostRoot 'TRIANGLE_STRATEGY/Binaries/Win64'
+$guestBin = Join-Path $guestRoot 'TRIANGLE_STRATEGY/Binaries/Win64'
+
+foreach ($required in 'steam_game.py', 'demo-teleport.json') {
+    if (-not (Test-Path -LiteralPath (Join-Path $buildDir $required))) {
+        throw "构建目录缺少 $required：$buildDir"
+    }
+}
+
+$running = Get-Process 'TRIANGLE_STRATEGY-Win64-Shipping' -ErrorAction SilentlyContinue
+if ($running) {
+    throw '检测到游戏已在运行。请先关闭所有 Triangle Strategy 窗口再启动。'
+}
+
+# 上一个启动脚本的残留桥会和新桥抢同一组 IPC 文件，必须先清理。
+$staleBridges = Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
+    Where-Object { $_.CommandLine -like '*steam_game.py*' }
+foreach ($bridge in $staleBridges) {
+    Write-Host "清理遗留文件桥进程 $($bridge.ProcessId)..." -ForegroundColor DarkYellow
+    Stop-Process -Id $bridge.ProcessId -Force -ErrorAction SilentlyContinue
+}
+$staleKeepers = Get-CimInstance Win32_Process |
+    Where-Object { $_.CommandLine -like '*focus_keepalive.ps1*' }
+foreach ($keeper in $staleKeepers) {
+    Stop-Process -Id $keeper.ProcessId -Force -ErrorAction SilentlyContinue
+}
+
+# 原版 PAK 与实验目录可能跨磁盘，无法硬链接；为两个隔离运行时预先建立符号链接。
+$gamePak = (py -c "import sys; sys.path.insert(0, 'tools'); import paths; print(paths.game_pak())" | Select-Object -Last 1)
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($gamePak)) {
+    throw '无法定位原版游戏 PAK，请检查 tools/local_paths.json 或设置 TS_PAKS_DIR'
+}
+$gamePak = $gamePak.Trim()
+foreach ($runtime in @($hostRoot, $guestRoot)) {
+    $paks = Join-Path $runtime 'TRIANGLE_STRATEGY/Content/Paks'
+    New-Item -ItemType Directory -Force -Path $paks | Out-Null
+    $link = Join-Path $paks (Split-Path $gamePak -Leaf)
+    if (-not (Test-Path -LiteralPath $link)) {
+        try {
+            New-Item -ItemType SymbolicLink -Path $link -Target $gamePak | Out-Null
+        } catch {
+            throw "无法创建原版 PAK 符号链接：$link`n请开启 Windows 开发者模式或以管理员身份运行。"
+        }
+    }
+}
+
+Write-Host '[1/3] 启动主机隔离运行时（首次会复制游戏资源，需要等待）...' -ForegroundColor Cyan
+py mods/tavern_pvp/lab/lab.py launch title-pvp --test-pak $pakPath --optional-host
+if ($LASTEXITCODE -ne 0) { throw '主机启动失败' }
+
+Write-Host '[2/3] 启动客机隔离运行时...' -ForegroundColor Cyan
+py mods/tavern_pvp/lab/lab.py launch title-pvp --test-pak $pakPath --peer
+if ($LASTEXITCODE -ne 0) { throw '客机启动失败' }
+
+Write-Host '[3/3] 启动文件桥。两个窗口进入：自定义对战 -> Load Steam match -> 各点 Ready' -ForegroundColor Cyan
+Write-Host '文件桥保持本窗口运行，Ctrl+C 结束。' -ForegroundColor Yellow
+if ($NoBridge) { return }
+
+$pwshExe = (Get-Process -Id $PID).Path
+$keeper = Start-Process $pwshExe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+    (Join-Path $PSScriptRoot 'mods/tavern_pvp/lab/focus_keepalive.ps1') -WindowStyle Hidden -PassThru
+try {
+    py (Join-Path $buildDir 'steam_game.py') (Join-Path $buildDir 'demo-teleport.json') $hostBin $guestBin --native-attack --host-actions --optional-targets --lab-timers
+} finally {
+    Stop-Process -Id $keeper.Id -Force -ErrorAction SilentlyContinue
+}
