@@ -52,6 +52,22 @@ def verify_buff_catalog():
 
     units = export_with(remove_both_kinds)
     assert "buff" in units["p010"]["combat"]["native_blocked"]["BATTLE_ABILITY_ICE_SPECIAL"]
+
+    def change_ice_radius(name, table):
+        if name == "GOP_Battle_AttackParam":
+            table["BATTLE_ATTACKPARAM_ABILITY_ICE_SPECIAL"]["fEffectiveRangeLevel"]["v"] = 1
+
+    def change_ice_shape(name, table):
+        if name == "GOP_Battle_AttackParam":
+            shape = table["BATTLE_ATTACKPARAM_ABILITY_ICE_SPECIAL"]["eEffectableRangeType"]
+            shape["v"] = shape["v"].replace("CIRCLE", "POINT")
+
+    for change in (change_ice_radius, change_ice_shape):
+        combat = export_with(change)["p010"]["combat"]
+        skill = "BATTLE_ABILITY_ICE_SPECIAL"
+        assert skill not in combat["native_moves"]
+        assert {"terrain", "buff"} <= set(combat["native_blocked"][skill])
+    print("Glacial Moon rejects a changed radius or shape for both terrain and buff synchronization.")
     print("Shared buff admission depends on effect support and duration, independent of the attack ID.")
 
 

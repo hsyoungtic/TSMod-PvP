@@ -454,7 +454,7 @@ Lua 桩回归：`py mods/title_pvp/tests/verify_skill_probe.py`。
 
 ## 关闭技能第四批：火点与冰面
 
-`build/title_pvp_terrain`（`--skill-probe`）复用既有地形桥接入奥罗拉 `Blazing Chains` 与本尼迪克 `Glacial Moon`。`original_combat.py` 把 `FLAME_CHAIN` 归入 `fire_point`、把半径二的 `ICE_SPECIAL` 归入 `ice_area`，并把强化解除（`DB_UN_BUFF`）作为零回合增益回报放行；客机仍按原作回报的地形格和增益时长同步。
+`build/title_pvp_terrain`（`--skill-probe`）复用既有地形桥接入芙蕾德丽卡 `Blazing Chains` 与克伦蒂 `Glacial Moon`。`original_combat.py` 把 `FLAME_CHAIN` 归入 `fire_point`、把半径二的 `ICE_SPECIAL` 归入 `ice_area`，并把强化解除（`DB_UN_BUFF`）作为零回合增益回报放行。客机按原作回报的地形格和增益时长同步。
 
 | 检查 | 结果与类型 |
 | --- | --- |
@@ -526,6 +526,7 @@ Lua 桩回归：`py mods/title_pvp/tests/verify_skill_probe.py`。
 
 - 房间模型覆盖双席发起、主机回报伤害和 TP、Blazing Chains 的单格火与移动下降，以及 Glacial Moon 的半径 2 冻格和多个正面效果清除。Glacial Moon 的原版攻击表仅开启移除全部正面增益。用例同时保留目标既有减益、独立中毒和友军、未命中及圈外敌军的增益。缺失或越界回报保持当前租约和战场状态。
 - Lua 桩覆盖半径 2 的轴向与斜向格，客机逐 ID 清除归零的增益并读回，同时保留减益。未启动原版游戏。
+- `verify_engine_ice.py` 修改原版攻击表重建技能目录，确认半径改为 1 或范围改为单点时，地形和驱散准入均失败。同时移除全部减益的配置也会被拒绝。
 - `verify_skill_contract.py` 通过 73 条结算与 107 条准入契约。房间和 Lua 专项以及 `verify_stage.py` 均通过。
 
 ## 双席战斗余额
