@@ -51,10 +51,10 @@ ORIGINS = (
     ("c", 31, "TEMPTATION_1T", ""),
     ("q", 6, "ANGRY_1T", ""),
     ("i", 12, "INVINCIBLE_TURN_1", ""),
-    ("c", 36, "COVER", ""),
-    ("d", 44, "COVER_MASTER", ""),
-    ("k", 35, "CHANGE_AROUND_UNIT_PARAM", ""),
-    ("z", 41, "STOP", ""),
+    ("e", 36, "COVER", ""),
+    ("h", 44, "COVER_MASTER", ""),
+    ("o", 35, "CHANGE_AROUND_UNIT_PARAM", ""),
+    ("s", 41, "STOP", ""),
 )
 COUNTED_ENUMS = (11, 13, 29, 48)
 

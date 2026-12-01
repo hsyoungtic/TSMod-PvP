@@ -19,9 +19,9 @@ from match_rules import MAX_NATIVE_REPORT_LENGTH, validate_match
 HERE = Path(__file__).resolve().parent
 FACINGS = {"north", "east", "south", "west"}
 FIRE_TERRAIN = {"fire_area", "fire_point", "fire_front5"}
-NATIVE_UNIT = re.compile(r"([12]-[1-4]):([0-9]{1,5}):([0-9]{1,5}):([0-9]{1,3}):([0-9]{1,3}):([0-9]{1,4}:[0-9]{1,4}):(north|east|south|west|none)")
-HANDOFF_UNIT = re.compile(r"([12]-[1-4]):([0-9]{1,5}):([0-9]{1,3}):([0-9]{1,4}:[0-9]{1,4}):(north|east|south|west|none)")
-STATUS_UNIT = re.compile(r"([12]-[1-4]):([0-9]):([0-9]):([0-9])")
+NATIVE_UNIT = re.compile(r"([12]-[1-9]):([0-9]{1,5}):([0-9]{1,5}):([0-9]{1,3}):([0-9]{1,3}):([0-9]{1,4}:[0-9]{1,4}):(north|east|south|west|none)")
+HANDOFF_UNIT = re.compile(r"([12]-[1-9]):([0-9]{1,5}):([0-9]{1,3}):([0-9]{1,4}:[0-9]{1,4}):(north|east|south|west|none)")
+STATUS_UNIT = re.compile(r"([12]-[1-9]):([0-9]):([0-9]):([0-9])")
 STATUS_ROW_KIND = {"P": "P", "B": "B", "S": "S", "M": "P", "R": "R", "I": "I", "V": "V", "F": "F", "A": "A", "E": "E", "Y": "Y", "J": "J", "L": "L", "H": "H", "N": "N", "U": "U", "O": "O", "W": "A",
                    "Q": "Q", "q": "Q", "g": "g", "c": "g", "i": "i",
                    "e": "c", "h": "d", "o": "k", "s": "z"}
@@ -32,9 +32,9 @@ STATUS_ORIGIN_KIND = {
 }
 EXACT_STATUS = re.compile(
     rf"([{''.join(sorted(set(STATUS_ROW_KIND.values())))}])([1-9])"
-    rf"([{''.join(STATUS_ROW_KIND)}])([0{''.join(STATUS_ORIGIN_KIND)}])([12][1-4]|00)"
+    rf"([{''.join(STATUS_ROW_KIND)}])([0{''.join(STATUS_ORIGIN_KIND)}])([12][1-9]|00)"
 )
-BUFF_UNIT = re.compile(rf"([12]-[1-4]):([0-9]{{{len(BUFF_IDS)}}})")
+BUFF_UNIT = re.compile(rf"([12]-[1-9]):([0-9]{{{len(BUFF_IDS)}}})")
 STATUS_KIND = {"P": "P", "B": "B", "S": "S", "T": "S", "K": "S", "G": "P"}
 ITEM_RECEIPT = re.compile(r"(ITEM_[A-Z0-9_]{1,59}):([0-9]{1,2}):([0-9]{1,2})")
 MOVE_BUFFS = {"BATTLE_BUFFEFFECT_B_MOV_UP_II": 1, "BATTLE_BUFFEFFECT_DB_MOV_DOWN_II": -1}

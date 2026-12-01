@@ -36,7 +36,7 @@ def verify(stock):
     assert selector_target == status.SELECTOR_DATA
     instructions = list(Cs(CS_ARCH_X86, CS_MODE_64).disasm(code, start))
     assert sum(i.size for i in instructions) == len(code)
-    selectors = "PSBTKGMDRIVFAEYJLXZHNUOWQgcqicdkz"
+    selectors = "PSBTKGMDRIVFAEYJLXZHNUOWQgcqiehos"
     expected_rows = (
         (2, b"POISON", b"POISON_THROW"),
         (3, b"SLEEP", b"SLEEPY_DAGGER"),
@@ -100,8 +100,8 @@ def verify(stock):
     lua = (MOD / "src" / "steam_match.lua").read_text(encoding="utf-8")
     slots = dict(re.findall(r'(\w+)\s*=\s*"([^"]*)"', re.search(
         r"local statusSlotSelectors = \{([^}]*)\}", lua).group(1)))
-    for prefix, enum, _, _ in status.ORIGINS[-4:]:
-        assert slots[prefix] == chr(enum + 0x40), (prefix, enum, slots.get(prefix))
+    for kind, enum in (("c", 36), ("d", 44), ("k", 35), ("z", 41)):
+        assert slots[kind] == chr(enum + 0x40), (kind, enum, slots.get(kind))
     calls = [int(i.op_str, 16) for i in instructions if i.mnemonic == "call"]
     assert calls == [duration.FIND_ACTOR, duration.FIND_ACTOR, status.TO_FNAME,
                      status.FIND_EFFECT_ROW, status.TO_FNAME, status.REMOVE_EFFECT, status.APPLY_EFFECT]

@@ -24,6 +24,7 @@ if setup and setup.steam and TSModTitlePvPActive then
   local playedEffect = 0
   local freezeAttempts, fireAttempts = {}, {}
   local meltAttempts, appliedMelt = {}, {}
+  local skippedCoverRev = nil
   local verifiedSnowClear = {}
   local appliedBulwark = {}
   local nativeBulwarkReceipts = {}
@@ -136,6 +137,7 @@ if setup and setup.steam and TSModTitlePvPActive then
   end
 
   local function statusAttack(name, kind, selector)
+    if next(statusAttacks[kind]) == nil then return "0" end
     local index = GetStatusEffectCount("@A" .. selector .. "1:" .. name)
     local number = GetStatusEffectCount("@A" .. selector .. "2:" .. name)
     if index == 0 and number == 0 then return "0" end
@@ -310,13 +312,13 @@ if setup and setup.steam and TSModTitlePvPActive then
     result.buffRead = bulwark:sub(1, 1) == "V"
     result.buffDurations = {}
     if result.buffRead then
-      for key, durations in bulwark:gmatch("([12]%-[1-4]):(%d+)") do
+      for key, durations in bulwark:gmatch("([12]%-[1-9]):(%d+)") do
         if not steamActors[key] or result.buffDurations[key] or #durations ~= #nativeBuffIds then return nil end
         result.buffDurations[key] = durations
       end
     end
     for cell in reachable:gmatch("%d+:%d+") do result.reach[#result.reach + 1] = cell end
-    for key, cell, hp, maxHp, tp, skill, facing in units:gmatch("([12]%-[1-4]),(%d+:%d+),(%d+),(%d+),(%d+),([01]),([a-z]+)") do
+    for key, cell, hp, maxHp, tp, skill, facing in units:gmatch("([12]%-[1-9]),(%d+:%d+),(%d+),(%d+),(%d+),([01]),([a-z]+)") do
       if not steamActors[key] then return nil end
       result.units[key] = {cell = cell, hp = tonumber(hp), maxHp = tonumber(maxHp),
         tp = tonumber(tp), skill = skill == "1", facing = facing}
@@ -330,7 +332,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     if statusText ~= "-" then
       for status in statusText:gmatch("[^;]+") do
         local key, kind, turns, source, origin, row = status:match(
-          "^([12]%-[1-4]):([PBSRIVFAEYJLHNUOQgi]):([1-9]):([0-9%-]+):([0PBSTKGMDRXZ]):?([PBSMRIVFAEYJLHNUOWQqgci]?)$")
+          "^([12]%-[1-9]):([PBSRIVFAEYJLHNUOQgicdkz]):([1-9]):([0-9%-]+):([0PBSTKGMDRXZ]):?([PBSMRIVFAEYJLHNUOWQqgciehos]?)$")
         if not key or not result.units[key] or result.units[key].hp == 0 or source ~= "-" and not steamActors[source]
             or not validStatusAttack(kind, origin) or row ~= "" and statusSlotByRow[row] ~= kind
             or countedStatusKinds[kind] and turns ~= "1"
@@ -341,15 +343,15 @@ if setup and setup.steam and TSModTitlePvPActive then
         result.statuses[key][kind] = {turns = tonumber(turns), source = source, origin = origin, row = row ~= "" and row or nil}
       end
     end
-    for key in turns:gmatch("[12]%-[1-4]") do
+    for key in turns:gmatch("[12]%-[1-9]") do
       if not result.units[key] or result.units[key].hp <= 0 then return nil end
       result.turns[#result.turns + 1] = key
     end
-    for key in completed:gmatch("[12]%-[1-4]") do
+    for key in completed:gmatch("[12]%-[1-9]") do
       if not result.units[key] then return nil end
       result.completed[#result.completed + 1] = key
     end
-    for key, cast, turnsLeft in bulwark:gmatch("([12]%-[1-4]):(%d+):(%d+)") do
+    for key, cast, turnsLeft in bulwark:gmatch("([12]%-[1-9]):(%d+):(%d+)") do
       if not result.units[key] or result.units[key].hp <= 0 then return nil end
       result.bulwark[key] = {cast = tonumber(cast), turns = tonumber(turnsLeft)}
     end
@@ -479,7 +481,7 @@ if setup and setup.steam and TSModTitlePvPActive then
   local function replayVisuals(state)
     for event in state.visual:gmatch("[^;]+") do
       local mark, attacker, direction, effect, sound, targets =
-        event:match("^(%d+),([12]%-[1-4]),([a-z]+),([%w_-]+),([%w_-]+),(.+)$")
+        event:match("^(%d+),([12]%-[1-9]),([a-z]+),([%w_-]+),([%w_-]+),(.+)$")
       if mark and tonumber(mark) > playedEffect then
         playedEffect = tonumber(mark)
         local actor = steamActors[attacker]
@@ -496,7 +498,7 @@ if setup and setup.steam and TSModTitlePvPActive then
           log("Steam PvP replay start " .. mark .. " attacker " .. attacker)
           Wait(0.25)
           local focused = false
-          for key, delta, tp, priority in targets:gmatch("([12]%-[1-4]):(-?%d+):(-?%d+):([01])") do
+          for key, delta, tp, priority in targets:gmatch("([12]%-[1-9]):(-?%d+):(-?%d+):([01])") do
             local defender = steamActors[key]
             if defender and not defender.dead then
               if not spectator and not focused and attacker ~= key then
@@ -670,34 +672,44 @@ if setup and setup.steam and TSModTitlePvPActive then
           for _, kind in ipairs(exactStatus and statusKinds or legacyStatusKinds) do
             local effect = effects[kind]
             local turns = effect and effect.turns or 0
-            local function matches()
-              local actual, row, source, exactTurns, attack = readStatusDuration(actor.name, kind)
-              if effect and effect.row then
-                local expectedSource = effect.source == "-" and "expired" or effect.source
-                return exactTurns == turns and statusRowCodes[row] == effect.row and source == expectedSource
-                  and attack == effect.origin, exactTurns
+            if kind == "c" and effect then
+              -- COVER's native install callback reads the caster's live attack
+              -- context (0xDCC79F). The guest never replays that cast natively,
+              -- so applying it here dereferences a null context and crashes.
+              if skippedCoverRev ~= state.revision then
+                skippedCoverRev = state.revision
+                log("Steam PvP status mirror skipped COVER rev=" .. state.revision)
               end
-              if not effect and exactStatus then
-                return exactTurns == 0 and actual == 0, exactTurns
+            else
+              local function matches()
+                local actual, row, source, exactTurns, attack = readStatusDuration(actor.name, kind)
+                if effect and effect.row then
+                  local expectedSource = effect.source == "-" and "expired" or effect.source
+                  return exactTurns == turns and statusRowCodes[row] == effect.row and source == expectedSource
+                    and attack == effect.origin, exactTurns
+                end
+                if not effect and exactStatus then
+                  return exactTurns == 0 and actual == 0, exactTurns
+                end
+                return actual == turns, actual
               end
-              return actual == turns, actual
-            end
-            if not matches() then
-              local sourceActor = effect and steamActors[effect.source]
-              local source = sourceActor and sourceActor.name or ""
-              local origin = effect and effect.origin or kind
-              if effect and (origin == "0" or not effect.row) then
-                source = "!" .. source
-                if origin == "0" then origin = kind == "P" and kind or effect.row or kind end
+              if not matches() then
+                local sourceActor = effect and steamActors[effect.source]
+                local source = sourceActor and sourceActor.name or ""
+                local origin = effect and effect.origin or kind
+                if effect and (origin == "0" or not effect.row) then
+                  source = "!" .. source
+                  if origin == "0" then origin = kind == "P" and kind or effect.row or kind end
+                end
+                if effect and effect.row and kind == "P" then
+                  source = (effect.row == "M" and "+" or "-") .. source
+                end
+                AddBuffDebuffToUnit(actor.name, "@" .. origin .. turns .. ":" .. source)
+                local confirmed, readback = matches()
+                log("Steam PvP status mirror " .. key .. " " .. kind .. " expected=" .. turns
+                  .. " applied=" .. tostring(readback))
+                if not confirmed then aligned = false end
               end
-              if effect and effect.row and kind == "P" then
-                source = (effect.row == "M" and "+" or "-") .. source
-              end
-              AddBuffDebuffToUnit(actor.name, "@" .. origin .. turns .. ":" .. source)
-              local confirmed, readback = matches()
-              log("Steam PvP status mirror " .. key .. " " .. kind .. " expected=" .. turns
-                .. " applied=" .. tostring(readback))
-              if not confirmed then aligned = false end
             end
           end
         end
@@ -1335,6 +1347,9 @@ if setup and setup.steam and TSModTitlePvPActive then
     local bulwark = type(support) == "table" and support.bulwark
     local swap = type(support) == "table" and support.swap
     local delayed = type(support) == "table" and support.delayed
+    -- Status-granting support skills (COVER, GUARDIAN) add a row to the caster
+    -- and/or the allied target, so that delta is expected rather than a desync.
+    local statusMove = type(support) == "table" and support.status and support.status ~= ""
     if delayed and not (state.hostActions and state.iceTest) then
       return reject("charged skills need host settlement and the effects test mode")
     end
@@ -1360,7 +1375,7 @@ if setup and setup.steam and TSModTitlePvPActive then
 
     local trackCharge = state.statusBridge and type(IsStatusEffectTriggered) == "function"
       and EStatusEffectCHARGE_TIME ~= nil
-    local before, seriesTarget, bulwarkTarget, exchangeTarget = {}, nil, nil, nil
+    local before, seriesTarget, bulwarkTarget, exchangeTarget, allyTarget = {}, nil, nil, nil, nil
     for id, unit in pairs(state.units) do
       if unit.hp > 0 then
         local actor = steamActors[id].name
@@ -1378,7 +1393,10 @@ if setup and setup.steam and TSModTitlePvPActive then
         before[id] = {hp = hp, tp = tp, statusCount = statusCount}
         if state.statusBridge then
           local _, mirroredCount = statusTurns(actor, GetStatusEffectCount("@Q:") == -1)
-          if not mirroredCount then return reject("unit status is out of sync") end
+          if not mirroredCount then
+            log("Steam PvP could not read statuses before action for " .. id)
+            return reject("unit status is out of sync")
+          end
           before[id].mirroredCount = mirroredCount
           if trackCharge then
             before[id].charging = IsStatusEffectTriggered(actor, EStatusEffectCHARGE_TIME) == true
@@ -1386,13 +1404,23 @@ if setup and setup.steam and TSModTitlePvPActive then
         end
         if swap and unit.cell == target and id ~= state.active then exchangeTarget = actor end
         if unit.cell == target and id ~= state.active and id:sub(1, 1) == state.active:sub(1, 1) then
+          allyTarget = id
           if extraSeries then seriesTarget = id end
           if bulwark then bulwarkTarget = id end
         end
       end
     end
+    if extraSeries and not seriesTarget and type(support) == "table"
+        and support.parameter == "BATTLE_ATTACKPARAM_ABILITY_DOUBLE_TURN"
+        and target == state.units[state.active].cell then
+      -- Twofold Turn doubles the caster's own actions; the engine applies it to self.
+      seriesTarget = state.active
+    end
     if extraSeries and (not seriesTarget or type(IsStatusEffectTriggered) ~= "function"
         or EStatusEffectACT_TWICE == nil) then
+      log("Steam PvP Twofold Turn rejected target=" .. tostring(target) .. " seriesTarget="
+        .. tostring(seriesTarget) .. " active=" .. tostring(state.active) .. " trigger="
+        .. tostring(type(IsStatusEffectTriggered)) .. " rev=" .. state.revision)
       return reject("Twofold Turn requires another allied unit")
     end
     if swap then
@@ -1541,8 +1569,13 @@ if setup and setup.steam and TSModTitlePvPActive then
       local cell = hp and hp > 0 and coordinate(GetActorMapGridLocation(actor))
       local direction = hp and hp > 0 and directionName(actor) or "none"
       local count = hp and hp > 0 and previous.statusCount and GetStatusEffectCount(actor)
-      local knownChange = (id == seriesTarget or delayed and id == state.active)
+      local statusBearer = statusMove and (id == state.active or id == allyTarget)
+      local knownChange = (id == seriesTarget or delayed and id == state.active or statusBearer)
         and count and count == previous.statusCount + 1
+      if state.statusBridge and statusBearer and count and count ~= previous.statusCount then
+        log("Steam PvP native status move change " .. id .. " " .. tostring(previous.statusCount)
+          .. "->" .. tostring(count))
+      end
       if state.statusBridge and hp and hp > 0 then
         local turns, mirroredCount = statusTurns(actor, GetStatusEffectCount("@Q:") == -1)
         if not turns then
@@ -1558,7 +1591,8 @@ if setup and setup.steam and TSModTitlePvPActive then
         end
         knownChange = count and (count == previous.statusCount + delta
           or (id == seriesTarget or delayed and not trackCharge and id == state.active)
-            and count == previous.statusCount + delta + 1)
+            and count == previous.statusCount + delta + 1
+          or statusBearer and count == previous.statusCount + delta + 1)
       end
       if not hp or (hp > 0 and (not cell or direction == "none"
           or previous.statusCount and count ~= previous.statusCount and not knownChange)) then
@@ -2108,12 +2142,14 @@ if setup and setup.steam and TSModTitlePvPActive then
     SetSysGlobal(SysGlobal.BATTLE_UI_CAN_OPEN_UI_TURN_COUNT, 1)
     openBattleMenus()
     local started = os.time()
+    local lastState = started
     local inventoryDeadline = started + 8
     local prepared, skipped = false, false
     local lobbyReadySent = false
     while g_GameEnd == 0 do
       local state = snapshot()
       if state then
+        lastState = os.time()
         if inventoryProbe and not checkedInventory then
           checkedInventory = true
           if not probeBattleInventory() then
@@ -2274,7 +2310,7 @@ if setup and setup.steam and TSModTitlePvPActive then
           lastAnnouncement = true
           log("Steam PvP: waiting for other player")
         end
-      elseif os.difftime(os.time(), started) > 20 then
+      elseif os.difftime(os.time(), lastState) > 20 then
         setSpectator(false)
         TSModTitlePvPFinish("Steam PvP: bridge disconnected")
         break
