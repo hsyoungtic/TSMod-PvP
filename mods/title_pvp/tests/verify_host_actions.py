@@ -1059,9 +1059,6 @@ def verify_battle_funds(folder):
         setup["battle_funds"] = balances
         room = Match(rules, setup, 60, original=True, native=True, host_actions=True, status_bridge=True)
         actor, enemy, second = f"{seat}-1", f"{3-seat}-2", f"{3-seat}-3"
-        room.begin_turn(actor)
-        room.units[actor].update(cell="9:10", tp=5)
-        room.units[enemy]["cell"], room.units[second]["cell"] = "9:11", "10:11"
         order = f"{skill}@9:11"
 
         def command(player, action, target=None, revision=None):
@@ -1076,6 +1073,25 @@ def verify_battle_funds(folder):
                 assert before == (room.revision, room.battle_funds, room.native_pending, room.remote_order)
             else:
                 raise AssertionError(f"Unexpected acceptance: {action} {target}")
+
+        def handoff(next_actor, tp):
+            rows = ";".join(
+                f"{key}:{unit['hp']}:{tp if key == next_actor else int(unit['tp'])}:"
+                f"{unit['cell']}:{unit['facing']}" for key, unit in room.units.items())
+            statuses = ";".join(f"{key}:-" for key in room.units)
+            command(1, "engine_next", f"{next_actor}@{rows}@S:X;{statuses}")
+            assert room.active == next_actor and room.units[next_actor]["tp"] == tp
+
+        command(1, "ready")
+        command(2, "ready")
+        handoff(actor, 2)
+        room.units[actor]["cell"] = "9:10"
+        room.units[enemy]["cell"], room.units[second]["cell"] = "9:11", "10:11"
+        for tp in (3, 4, 5):
+            command(seat, "wait")
+            handoff(enemy, 2)
+            command(3 - seat, "wait")
+            handoff(actor, tp)
 
         command(seat, "native_begin", order)
         if seat == 2:
@@ -1105,10 +1121,14 @@ def verify_battle_funds(folder):
             assert state_line("0123456789ab", state, 0, 0).endswith(
                 f"|G:{room.battle_funds[1]}:{room.battle_funds[2]}\n")
         reject(1, "native_result", f"{receipt}@G:{seat}:10000:2500", lease)
-        room.begin_turn(actor)
-        room.units[actor]["tp"] = 5
+        for tp in (2, 3, 4, 5):
+            command(seat, "wait")
+            handoff(enemy, 5)
+            assert room.units[actor]["tp"] == tp - 1
+            command(3 - seat, "wait")
+            handoff(actor, tp)
         reject(seat, "native_begin", order)
-    print("Gold Rush debits only the acting seat after a valid host receipt, on either seat.")
+    print("Both seats preserve native opening TP, debit Gold Rush once, and recover one TP per native handoff.")
 
 
 def verify_kings_shield(folder):

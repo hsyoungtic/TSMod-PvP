@@ -276,8 +276,11 @@ class Scenario:
                 remaining = int(payload == "wrong_item_count")
                 target += f"@I:{reported_item}:{count}:{remaining}"
         elif action == "engine_next":
-            rows = [f"{key}:{u['hp']}:{u['tp']}:{u['cell']}:{u['facing']}" for key, u in room.units.items()]
             next_actor = self.target if self.priority and room.acted else self.opponent
+            stats = room.stats[next_actor]
+            native_tp = int(min(stats["max_tp"], room.units[next_actor]["tp"] + stats["gain_tp"]))
+            rows = [f"{key}:{u['hp']}:{native_tp if key == next_actor else u['tp']}:{u['cell']}:{u['facing']}"
+                    for key, u in room.units.items()]
             target = next_actor + "@" + ";".join(rows)
             if self.medina_poison:
                 target += self.poison_receipt(room, "hit" if "P" in room.statuses.get(self.target, {}) else "miss")

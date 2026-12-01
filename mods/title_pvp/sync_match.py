@@ -198,7 +198,7 @@ class Match:
                 return seat
         raise PermissionError("请先加入房间")
 
-    def begin_turn(self, actor, resumed=False):
+    def begin_turn(self, actor, resumed=False, *, native_tp=False):
         if self.native and self.upcoming is None:
             self.upcoming = deque(self.order[self.order.index(actor) + 1:])
         self.active = actor
@@ -214,8 +214,9 @@ class Match:
             self.completed_move = False
             self.repeat_active = actor in self.extra_series
             self.extra_series.discard(actor)
-            unit["tp"] = (min(stats["max_tp"], unit["tp"] + stats["gain_tp"])
-                          if stats else min(5, unit["tp"] + 1))
+            if not native_tp:
+                unit["tp"] = (min(stats["max_tp"], unit["tp"] + stats["gain_tp"])
+                              if stats else min(5, unit["tp"] + 1))
         self.record(f'玩家 {unit["seat"]} · {unit["name"]} {"追加行动" if resumed else "行动"}')
 
     def finish_turn(self):
@@ -333,7 +334,8 @@ class Match:
             self.winner = next(iter(sides), 3)
             self.record("原版交接结算战斗结果")
         else:
-            self.begin_turn(actor)
+            # A complete handoff already includes the native turn's TP changes.
+            self.begin_turn(actor, native_tp=bool(updated))
 
     def tick(self):
         if self.winner is None and self.deadline is not None and self.clock() >= self.deadline:
