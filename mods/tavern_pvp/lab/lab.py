@@ -283,7 +283,8 @@ def launch(mode, test_pak, fixture, auto, peer=False, optional_host=False, terra
                        overheal_bridge=overheal_bridge)
     if buff_read:
         from buff_read_lab import patch_lab_copy
-        patch_lab_copy(exe, optional_host=optional_host, write=peer, status_bridge=status_duration)
+        patch_lab_copy(exe, optional_host=optional_host, write=peer, status_bridge=status_duration,
+                       terrain_bridge=terrain_bridge)
     if status_write:
         from status_write_lab import patch_lab_copy
         patch_lab_copy(exe, terrain_bridge=terrain_bridge, overheal_bridge=overheal_bridge, buff_read=buff_read)
@@ -376,8 +377,8 @@ def main():
     if args.status_write and (not args.peer or not args.status_duration):
         parser.error("--status-write requires a peer launch with --status-duration")
     if args.buff_read and (args.mode != "title-pvp" or args.action != "launch"
-                          or args.terrain_bridge or args.overheal_bridge):
-        parser.error("--buff-read requires a title-pvp launch without terrain or overheal patches")
+                          or args.overheal_bridge):
+        parser.error("--buff-read requires a title-pvp launch without overheal patches")
     if args.move_read and (args.mode != "title-pvp" or args.action != "launch"
                           or args.terrain_bridge or args.overheal_bridge or args.status_duration):
         parser.error("--move-read requires a dedicated title-pvp launch")

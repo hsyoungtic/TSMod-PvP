@@ -97,7 +97,7 @@ def prepare_rules(rules):
                 x0, y0, x1, y1 = bounds
                 valid = [f"{x}:{y}" for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)
                          if cells.get((x, y), (None,))[0] in arena["terrain"]]
-                if len(starts) != rules["max_units"] or len(set(map(tuple, starts))) != len(starts):
+                if not 1 <= len(starts) <= rules["max_units"] or len(set(map(tuple, starts))) != len(starts):
                     raise ValueError(f"Invalid number of starting cells for {name}")
                 if not all(f"{x}:{y}" in valid for x, y in starts):
                     raise ValueError(f"Invalid default deployment for {name}")
@@ -127,6 +127,8 @@ def main():
     parser.add_argument("--inventory-probe", action="store_true",
                         help="check isolated native inventory readback at battle entry")
     parser.add_argument("--grass-arena", action="store_true")
+    parser.add_argument("--max-units", type=int, default=None,
+                        help="override the per-team roster size (default 3) for larger test lineups")
     parser.add_argument("--keep-stage", action="store_true", help="keep the verified packing inputs")
     options = parser.parse_args()
     effects_probe = options.effects_probe
@@ -134,6 +136,8 @@ def main():
     out = options.output.resolve()
     out.mkdir(parents=True)
     rules = json.loads((MOD / "rules.json").read_text(encoding="utf-8"))
+    if options.max_units:
+        rules["max_units"] = options.max_units
     if options.grass_arena:
         rules["arenas"]["grass"] = {
             "name": "Grass Field (PvP Lab)", "level": "ms19b_x43_battle_01",
@@ -181,7 +185,9 @@ def main():
                   "itemCount": move.get("item_cost", {}).get("count", 0),
                   "secondary": move.get("secondary", ""),
                   "commandId": move.get("command_id", name),
-                  "parameter": move["parameter"]}
+                  "parameter": move["parameter"],
+                  "tp": move["tp"], "minimum": move["minimum"], "maximum": move["maximum"],
+                  "radius": move["radius"], "shape": move["shape"], "target": move["target"]}
             for name, move in native_commands.items()
         }
         fighter["nativeSkills"].update({key: ",".join(reasons)
@@ -208,6 +214,8 @@ def main():
             source = ROOT / "build/Title.lua"
         wrapped = out / (short.replace("/", "_") + "_append.lua")
         code = config + "\n" + (MOD / f"src/{hook}.lua").read_text(encoding="utf-8")
+        if skill_probe and short == "Title/Title":
+            code += "\n" + (MOD / "src/steam_title_probe.lua").read_text(encoding="utf-8")
         if hook == "arena":
             code += "\n" + (MOD / "src/match.lua").read_text(encoding="utf-8")
             code += f"\nlocal inventoryProbe = {str(options.inventory_probe).lower()}\n"
@@ -222,6 +230,7 @@ def main():
                     code += (MOD / "src" / source_name).read_text(encoding="utf-8") + "\n"
             if skill_probe:
                 code += "\n" + (MOD / "src/skill_probe.lua").read_text(encoding="utf-8")
+                code += "\n" + (MOD / "src/steam_skill_probe.lua").read_text(encoding="utf-8")
         wrapped.write_text("do\n" + code + "\nend\n", encoding="utf-8")
         build_mod.build_lua(target, str(source), [str(wrapped)], str(out), str(stage))
     battle = PREFIX + "Battle/BattleBase"

@@ -11,6 +11,10 @@ from overheal_lab import verify_base
 
 BINDING = 0x638982
 STUB = 0x58D9E0
+# The writer stub is longer than the reader and would collide with the terrain
+# stub at 0x58DB00, so it lives in a separate free padding run. This lets the
+# guest carry terrain patches and the buff writer at the same time.
+WRITE_STUB = 0x58D200
 STOCK_TEAM = 0xEE58E0
 FIND_ACTOR = 0xEDEAE0
 TO_FNAME = 0x137A580
@@ -21,7 +25,10 @@ REMOVE_BUFF = 0xDCA500
 
 
 def patches(*, write=False, status_bridge=False):
-    stub = terrain.STUB if status_bridge else STUB
+    if write and not status_bridge:
+        stub = WRITE_STUB
+    else:
+        stub = terrain.STUB if status_bridge else STUB
     code = bytearray()
     labels = {}
     branches = []
@@ -140,14 +147,15 @@ def patches(*, write=False, status_bridge=False):
     return (BINDING, callback(STOCK_TEAM), callback(stub)), (stub, b"\xcc" * len(code), bytes(code))
 
 
-def patch_lab_copy(executable: Path, *, optional_host=False, write=False, status_bridge=False):
+def patch_lab_copy(executable: Path, *, optional_host=False, write=False, status_bridge=False,
+                   terrain_bridge=False):
     if write and terrain.isolated_path(executable) != "title-pvp-peer":
         raise ValueError("The native buff writer requires the isolated guest lab")
     data = bytearray(executable.read_bytes())
     base = data[:]
     if status_bridge:
         terrain.apply_patches(base, duration.patches(), reverse=True)
-    verify_base(executable, base, optional_host=optional_host, terrain_bridge=False)
+    verify_base(executable, base, optional_host=optional_host, terrain_bridge=terrain_bridge)
     terrain.apply_patches(data, patches(write=write, status_bridge=status_bridge))
     with tempfile.NamedTemporaryFile(dir=executable.parent, delete=False) as stream:
         temporary = Path(stream.name)
@@ -158,11 +166,12 @@ def patch_lab_copy(executable: Path, *, optional_host=False, write=False, status
         temporary.unlink(missing_ok=True)
 
 
-def verify_buff_read_bridge(executable: Path, *, optional_host=False, write=False, status_bridge=False):
+def verify_buff_read_bridge(executable: Path, *, optional_host=False, write=False, status_bridge=False,
+                            terrain_bridge=False):
     if write and terrain.isolated_path(executable) != "title-pvp-peer":
         raise ValueError("The native buff writer requires the isolated guest lab")
     data = bytearray(executable.read_bytes())
     terrain.apply_patches(data, patches(write=write, status_bridge=status_bridge), reverse=True)
     if status_bridge:
         terrain.apply_patches(data, duration.patches(), reverse=True)
-    verify_base(executable, data, optional_host=optional_host, terrain_bridge=False)
+    verify_base(executable, data, optional_host=optional_host, terrain_bridge=terrain_bridge)

@@ -14,6 +14,7 @@ param(
     [string]$Match,
     [switch]$StatusBridge,
     [switch]$IceWalls,
+    [switch]$SkillBridge,
     [switch]$StockAiTargeting,
     [switch]$NoBridge
 )
@@ -110,6 +111,11 @@ if ($IceWalls) {
     $hostOptions += '--terrain-bridge'
     $guestOptions += '--terrain-bridge', '--wall-hp-probe'
     $bridgeOptions += '--effects-test', '--terrain-bridge', '--field-objects'
+}
+if ($SkillBridge) {
+    $hostOptions += '--terrain-bridge', '--buff-read'
+    $guestOptions += '--terrain-bridge', '--buff-read'
+    $bridgeOptions += '--effects-test', '--terrain-bridge', '--buff-read'
 }
 py mods/tavern_pvp/lab/lab.py launch title-pvp --test-pak $pakPath @hostOptions
 if ($LASTEXITCODE -ne 0) { throw '主机启动失败' }

@@ -5,7 +5,7 @@ from typing import NamedTuple
 
 MAX_OBJECTS = 16
 OBJECT_ROW = re.compile(
-    r"([A-Za-z0-9_]{1,24}):(wall|trap):([A-Z0-9_]{1,48}):([12]-[1-3]):"
+    r"([A-Za-z0-9_]{1,24}):(wall|trap):([A-Z0-9_]{1,48}):([12]-[1-4]):"
     r"([0-9]{1,4}:[0-9]{1,4}):([0-7]):([0-9]{1,4}):([0-9]{1,3})"
 )
 

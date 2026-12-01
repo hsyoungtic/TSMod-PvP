@@ -12,7 +12,7 @@ do
     if text == "-" then return objects end
     for entry in (text .. ";"):gmatch("([^;]*);") do
       local id, kind, template, source, cell, facing, hp, turns =
-        entry:match("^([A-Za-z0-9_]+):([a-z]+):([A-Z0-9_]+):([12]%-[1-3]):(%d+:%d+):([0-7]):(%d+):(%d+)$")
+        entry:match("^([A-Za-z0-9_]+):([a-z]+):([A-Z0-9_]+):([12]%-[1-4]):(%d+:%d+):([0-7]):(%d+):(%d+)$")
       count = count + 1
       if not id or #id > 24 or #template > 48 or count > 16
           or (kind ~= "wall" and kind ~= "trap") or not board[cell] or #hp > 4 or #turns > 3

@@ -191,8 +191,8 @@ def main():
     if args.status_bridge and (not args.host_actions or args.overheal_bridge):
         parser.error("--status-bridge requires host actions and excludes the overheal lab")
     if args.buff_read and (not args.host_actions or not args.ice_test
-                          or args.terrain_bridge or args.overheal_bridge):
-        parser.error("--buff-read requires host actions and effects mode, without terrain or overheal patches")
+                          or args.overheal_bridge):
+        parser.error("--buff-read requires host actions and effects mode, without overheal patches")
     if args.move_read and (not args.host_actions or args.status_bridge
                            or args.terrain_bridge or args.overheal_bridge):
         parser.error("--move-read requires a dedicated host-actions lab")
@@ -220,8 +220,9 @@ def main():
             verify_move_read_bridge(args.guest / EXE, buff_read=args.buff_read)
         elif args.buff_read and not args.status_bridge:
             from buff_read_lab import verify_buff_read_bridge
-            verify_buff_read_bridge(args.host / EXE, optional_host=args.optional_targets)
-            verify_buff_read_bridge(args.guest / EXE, write=True)
+            verify_buff_read_bridge(args.host / EXE, optional_host=args.optional_targets,
+                                    terrain_bridge=args.terrain_bridge)
+            verify_buff_read_bridge(args.guest / EXE, write=True, terrain_bridge=args.terrain_bridge)
         elif args.status_bridge:
             from status_duration_lab import verify_status_duration_bridge
             from status_write_lab import verify_status_write_bridge

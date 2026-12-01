@@ -1,6 +1,12 @@
 if setup and setup.steam and TSModTitlePvPActive then
   local stateFile = "TSMod_TitlePvP.steam-state"
   local commandFile = "TSMod_TitlePvP.steam-command"
+  -- Build-only hook for the scripted dual-end probe. Production builds and
+  -- normal matches never install it, so order() keeps handling real input.
+  local steamProbeOrder
+  local steamProbeApi
+  local steamProbeAuto = false
+  function TSModInstallSteamProbe(callback) steamProbeOrder = callback; steamProbeAuto = true end
   local objectAdapter
   local observedObjects
   local wallCells, releasedWallCells = {}, {}
@@ -268,7 +274,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     if inventoryText == "_" then inventoryText = "" end
     local session, revision, ack, failed, winner, active, seconds, moved, undoMove, actionsLeft, freeUsed,
       schedule, iceTest, hostActions, engineOrder, heartbeat, optionalTargets, terrainBridge, overhealBridge = header:match(
-        "^(%x+) (%d+) (%d+) ([01]) ([0123]) ([012]%-[0-3]) (%d+) ([01]) ([01]) (%d+) ([01]) ([%-0-3]+) ([01]) ([01]) ([01]) (%d+)( ?[01]?)( ?[01]?)( ?1?)$")
+        "^(%x+) (%d+) (%d+) ([01]) ([0123]) ([012]%-[0-4]) (%d+) ([01]) ([01]) (%d+) ([01]) ([%-0-3]+) ([01]) ([01]) ([01]) (%d+)( ?[01]?)( ?[01]?)( ?1?)$")
     if session ~= setup.steam then return nil end
     if os.difftime(os.time(), tonumber(heartbeat)) > 12 then return nil end
     local burning, snowMelt, expiredFire, reactions
@@ -304,13 +310,13 @@ if setup and setup.steam and TSModTitlePvPActive then
     result.buffRead = bulwark:sub(1, 1) == "V"
     result.buffDurations = {}
     if result.buffRead then
-      for key, durations in bulwark:gmatch("([12]%-[1-3]):(%d+)") do
+      for key, durations in bulwark:gmatch("([12]%-[1-4]):(%d+)") do
         if not steamActors[key] or result.buffDurations[key] or #durations ~= #nativeBuffIds then return nil end
         result.buffDurations[key] = durations
       end
     end
     for cell in reachable:gmatch("%d+:%d+") do result.reach[#result.reach + 1] = cell end
-    for key, cell, hp, maxHp, tp, skill, facing in units:gmatch("([12]%-[1-3]),(%d+:%d+),(%d+),(%d+),(%d+),([01]),([a-z]+)") do
+    for key, cell, hp, maxHp, tp, skill, facing in units:gmatch("([12]%-[1-4]),(%d+:%d+),(%d+),(%d+),(%d+),([01]),([a-z]+)") do
       if not steamActors[key] then return nil end
       result.units[key] = {cell = cell, hp = tonumber(hp), maxHp = tonumber(maxHp),
         tp = tonumber(tp), skill = skill == "1", facing = facing}
@@ -324,7 +330,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     if statusText ~= "-" then
       for status in statusText:gmatch("[^;]+") do
         local key, kind, turns, source, origin, row = status:match(
-          "^([12]%-[1-3]):([PBSRIVFAEYJLHNUOQgi]):([1-9]):([0-9%-]+):([0PBSTKGMDRXZ]):?([PBSMRIVFAEYJLHNUOWQqgci]?)$")
+          "^([12]%-[1-4]):([PBSRIVFAEYJLHNUOQgi]):([1-9]):([0-9%-]+):([0PBSTKGMDRXZ]):?([PBSMRIVFAEYJLHNUOWQqgci]?)$")
         if not key or not result.units[key] or result.units[key].hp == 0 or source ~= "-" and not steamActors[source]
             or not validStatusAttack(kind, origin) or row ~= "" and statusSlotByRow[row] ~= kind
             or countedStatusKinds[kind] and turns ~= "1"
@@ -335,15 +341,15 @@ if setup and setup.steam and TSModTitlePvPActive then
         result.statuses[key][kind] = {turns = tonumber(turns), source = source, origin = origin, row = row ~= "" and row or nil}
       end
     end
-    for key in turns:gmatch("[12]%-[1-3]") do
+    for key in turns:gmatch("[12]%-[1-4]") do
       if not result.units[key] or result.units[key].hp <= 0 then return nil end
       result.turns[#result.turns + 1] = key
     end
-    for key in completed:gmatch("[12]%-[1-3]") do
+    for key in completed:gmatch("[12]%-[1-4]") do
       if not result.units[key] then return nil end
       result.completed[#result.completed + 1] = key
     end
-    for key, cast, turnsLeft in bulwark:gmatch("([12]%-[1-3]):(%d+):(%d+)") do
+    for key, cast, turnsLeft in bulwark:gmatch("([12]%-[1-4]):(%d+):(%d+)") do
       if not result.units[key] or result.units[key].hp <= 0 then return nil end
       result.bulwark[key] = {cast = tonumber(cast), turns = tonumber(turnsLeft)}
     end
@@ -392,15 +398,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     end
     if #lines == 0 then return end
     table.sort(lines)
-    local summary = table.concat(lines, "\n")
     log("Steam PvP: " .. table.concat(lines, "; "))
-    if spectator then return end
-    -- Use the game's own message UI. This closes itself on both clients.
-    SetActionInputMode(INPUT_MODE_NO_INPUT)
-    _retry(SYS_CreateCommonDialog, summary)
-    Wait(0.9)
-    RequestCommonDialogPlayCloseAnimation()
-    _retry(SYS_DestroyCommonDialog)
   end
 
   local function buffTarget(name, effect)
@@ -481,7 +479,7 @@ if setup and setup.steam and TSModTitlePvPActive then
   local function replayVisuals(state)
     for event in state.visual:gmatch("[^;]+") do
       local mark, attacker, direction, effect, sound, targets =
-        event:match("^(%d+),([12]%-[1-3]),([a-z]+),([%w_-]+),([%w_-]+),(.+)$")
+        event:match("^(%d+),([12]%-[1-4]),([a-z]+),([%w_-]+),([%w_-]+),(.+)$")
       if mark and tonumber(mark) > playedEffect then
         playedEffect = tonumber(mark)
         local actor = steamActors[attacker]
@@ -498,7 +496,7 @@ if setup and setup.steam and TSModTitlePvPActive then
           log("Steam PvP replay start " .. mark .. " attacker " .. attacker)
           Wait(0.25)
           local focused = false
-          for key, delta, tp, priority in targets:gmatch("([12]%-[1-3]):(-?%d+):(-?%d+):([01])") do
+          for key, delta, tp, priority in targets:gmatch("([12]%-[1-4]):(-?%d+):(-?%d+):([01])") do
             local defender = steamActors[key]
             if defender and not defender.dead then
               if not spectator and not focused and attacker ~= key then
@@ -1572,7 +1570,8 @@ if setup and setup.steam and TSModTitlePvPActive then
       after[id] = {hp = hp, tp = tp, cell = cell or state.units[id].cell, direction = direction}
     end
     local attacker = after[state.active]
-    if not delayed and not remoteLease and not continues and attacker.hp > 0 and livingSides["1"] and livingSides["2"] then
+    if not delayed and not remoteLease and not steamProbeAuto and not continues
+        and attacker.hp > 0 and livingSides["1"] and livingSides["2"] then
       local deadline = math.min(os.time() + 10, started + 35)
       if os.time() < deadline then
         log("Steam PvP native awaiting facing")
@@ -2096,6 +2095,8 @@ if setup and setup.steam and TSModTitlePvPActive then
 
   local loggedBurnableTerrain = false
   local checkedInventory = false
+  steamProbeApi = {order = order, submitOrder = submitOrder, execute = executeNativeAttack,
+    actors = steamActors, cellKey = cellKey, coordinate = coordinate, directionName = directionName}
   function OnActiveUnitPlayer()
     local nativeActor = sys_info[SysInfo.BATTLE_ACTIVE_UNIT]
     clearPlayerTurn(nativeActor)
@@ -2262,7 +2263,12 @@ if setup and setup.steam and TSModTitlePvPActive then
             OnEndActiveUnitTurn()
             return
           end
-          local action, target = order(state, name)
+          local action, target
+          if steamProbeOrder then
+            action, target = steamProbeOrder(state, name, steamProbeApi)
+          else
+            action, target = order(state, name)
+          end
           if action and not submitOrder(state, action, target) then message("Order rejected or turn expired") end
         elseif not lastAnnouncement then
           lastAnnouncement = true
