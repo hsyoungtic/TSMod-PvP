@@ -25,6 +25,7 @@
 
 只维护 `main` 一个长期分支，默认直接在 `main` 开发和推送。实验性或高风险改动可用短分支，完成后快进合并并删除。
 
+- 会话开始时先 `git ls-remote origin main` 与本地 `git rev-parse origin/main` 比对；不一致就 `git fetch origin --prune` 并 rebase 到 `origin/main`。
 - 开工前和推送前先 `git fetch origin --prune`。远端 `main` 有新提交时先 `git pull --rebase origin main`，在对应 issue 汇报合并范围与冲突处理，再继续。
 - 完成后运行相关回归并 `git push origin main`。禁止 force push，不要直接覆盖对方提交。
 - 自动同步只做快进或 rebase；冲突无法安全解决时停在 issue 说明并等用户决定，不自行改写共享历史。
