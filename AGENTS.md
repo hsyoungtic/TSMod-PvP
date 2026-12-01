@@ -18,8 +18,29 @@
 - 关键节点在 issue 评论，固定格式：`构建目录 / 验证方式（真实引擎、Lua 桩、房间模拟、静态检查）/ 结果 / 证据等级`。长篇证据写入 `docs/testing.md` 或 `docs/skill-evidence.json`，issue 只贴链接。
 - 关闭 issue 需满足两条：issue 的 Done when 全部达成；依赖实机的结果已由用户确认。关闭评论写明构建目录、日志路径和证据等级，并先更新对应文档（测试记录、`coverage.md`、`skill-evidence.json`、`CHANGELOG.md`）。
 - issue 的创建、评论和关闭按上述流程执行；git 提交与推送需用户明确授权，未授权时只更新本地并在 issue 说明待同步。
-- 一 issue 一分支，PR 描述写 `Closes #<n>`。接手他人未完成的 issue 时先读 issue 评论里的构建目录和未决问题，不重复已否定的路线。
+- 小改动直接提交 `main`；实验性改动用短分支，完成后快进合并并删除。有 PR 时描述写 `Closes #<n>`。接手他人未完成的 issue 时先读 issue 评论里的构建目录和未决问题，不重复已否定的路线。
 - 提交信息使用 `<type>: <中文描述>`。type 取 `feat`、`fix`、`docs`、`test`、`refactor`、`chore`、`build`、`perf`。示例：`feat: 接入吉邦娜寒地冰锥`、`fix: 修正交接时光标残留`、`docs: 收敛 CURRENT_STATUS 与测试记录`。一次提交只做一件事；协议与生成目录的同步改动放在同一提交。
+
+## 本机操作者身份（每次会话先做）
+
+本仓库由两人协作，账号固定：
+
+| 操作者 | GitHub 登录 | 邮箱 |
+| --- | --- | --- |
+| A | `Hsyoungtick` | `3446267353@qq.com` |
+| B | `hsyoungtic` | 由 B 在本机设置，禁止使用 A 的邮箱 |
+
+每台机器在 `.git/info/operator` 写入本人 GitHub 登录名（单行，例如 `Hsyoungtick`）。该文件不入库、不随仓库分发。
+
+开始改代码、提交、推送或操作 issue 前，必须核对：
+
+1. 读取 `.git/info/operator`；不存在时先询问用户本机是谁，再创建，不得默认成任何一方。
+2. `gh api user --jq .login` 必须等于该文件内容。
+3. `git config user.name` 必须等于该文件内容（忽略大小写）。
+4. `git config user.email` 必须是本人邮箱；A 固定为 `3446267353@qq.com`，B 用本人邮箱。
+5. 任一不符：立即停止，报告差异并等待用户确认，不得自行改成对方身份。
+
+硬性禁止：用 `--author` 冒充他人；复制另一台机器的 `.gitconfig`；代对方发 issue/PR 评论；改写不属于本人的提交。推送前用 `git log origin/main..HEAD --format='%h %an <%ae> | %cn <%ce>'` 自检，author 和 committer 必须都是本人；发现异常停止并报告。
 
 ## 分支与同步
 
