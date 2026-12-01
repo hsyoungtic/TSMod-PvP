@@ -271,11 +271,14 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
         target = enum(data["eTargetCategory"])
         shape = enum(data["eEffectableRangeType"])
         impact = enum(data["eAttackEvaluationType"])
+        additional_shapes = {
+            ("BATTLE_ATTACKPARAM_ABILITY_SPEECH", "CIRCLE", "STATUS_EFFECT"),
+            ("BATTLE_ATTACKPARAM_ABILITY_WIDE_SLASH", "FRONT3", "DAMAGE"),
+            ("BATTLE_ATTACKPARAM_ABILITY_HP4_ATK", "EXISTS_UNIT_HP4", "DAMAGE"),
+        }
         if (target not in {"FOR_FRIEND", "FOR_ENEMY"}
                 or (shape not in {"POINT", "EXISTS_UNIT_TP", "EXISTS_UNIT"}
-                    and not (impact == "DAMAGE" and shape in {"FRONT3", "EXISTS_UNIT_HP4", "CIRCLE"})
-                    and (data["SelfId"], shape, impact) !=
-                    ("BATTLE_ATTACKPARAM_ABILITY_SPEECH", "CIRCLE", "STATUS_EFFECT"))
+                    and (data["SelfId"], shape, impact) not in additional_shapes)
                 or impact not in {"BUFF", "DEBUFF", "OTHER", "DAMAGE", "STATUS_EFFECT"}
                 or (target == "FOR_FRIEND" and not data["bMustHit"])):
             return "", 0

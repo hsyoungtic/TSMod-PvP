@@ -50,6 +50,19 @@ def buff_delta(durations, bonuses):
     return applied
 
 
+MOVE_BUFFS = {"BATTLE_BUFFEFFECT_B_MOV_UP_II": 1, "BATTLE_BUFFEFFECT_DB_MOV_DOWN_II": -1}
+JUMP_BUFFS = {"BATTLE_BUFFEFFECT_B_JMP_UP_II": 1}
+
+
+def buff_delta(durations, bonuses):
+    applied = 0
+    for effect, bonus in bonuses.items():
+        index = BUFF_IDS.index(effect)
+        if index < len(durations) and durations[index] != "0":
+            applied += bonus
+    return applied
+
+
 class Match:
     def __init__(self, rules, setup, seconds, clock=time.monotonic, original=False, native=False,
                  engine_order=False, ice_test=False, host_actions=False, optional_targets=False,

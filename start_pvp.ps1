@@ -13,6 +13,7 @@ param(
     [string]$Pak,
     [string]$Match,
     [switch]$StatusBridge,
+    [switch]$BuffRead,
     [switch]$IceWalls,
     [switch]$SkillBridge,
     [switch]$StockAiTargeting,
@@ -21,7 +22,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-if ($IceWalls -and $StatusBridge) { throw '冰墙验证需要独立的地形桥对局' }
+if ($IceWalls -and ($StatusBridge -or $BuffRead)) { throw '冰墙验证需要独立的地形桥对局' }
 
 if (-not $Pak) {
     $handoff = 'build/title_pvp_ready_handoff/TitlePvP_P.pak'
@@ -106,6 +107,11 @@ if ($StatusBridge) {
     $hostOptions += '--status-duration'
     $guestOptions += '--status-duration', '--status-write'
     $bridgeOptions += '--status-bridge'
+}
+if ($BuffRead) {
+    $hostOptions += '--buff-read'
+    $guestOptions += '--buff-read'
+    $bridgeOptions += '--effects-test', '--buff-read'
 }
 if ($IceWalls) {
     $hostOptions += '--terrain-bridge'

@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "map": "street",
+  "teams": [
+    [
+      {"unit": "p003", "cell": "17:0", "facing": "north"},
+      {"unit": "sword", "cell": "18:0", "facing": "north"},
+      {"unit": "p023", "cell": "16:0", "facing": "north"}
+    ],
+    [
+      {"unit": "p008", "cell": "16:24", "facing": "south"},
+      {"unit": "sword", "cell": "17:24", "facing": "south"},
+      {"unit": "sword", "cell": "15:24", "facing": "south"}
+    ]
+  ]
+}

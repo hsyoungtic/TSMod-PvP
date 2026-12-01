@@ -256,7 +256,8 @@ def verify(folder):
         f"{int(unit['tp']) - (key == '1-2')}:{unit['cell']}:{unit['facing']}"
         for key, unit in room.units.items()
     )
-    luck = empty_buffs[:-1] + "3"
+    luck_slot = BUFF_IDS.index("BATTLE_BUFFEFFECT_B_LUK_UP_II_M")
+    luck = empty_buffs[:luck_slot] + "3" + empty_buffs[luck_slot + 1:]
     durations = {key: luck if unit["seat"] == 1 else empty_buffs for key, unit in room.units.items()}
     report = "west@" + units + "@V:" + ";".join(f"{key}:{turns}" for key, turns in durations.items())
     reject(2, "native_result", report)
@@ -311,6 +312,35 @@ def verify(folder):
     slowed = reach_with("".join(effects))
     assert slowed < base
     print("Movement buffs expand or shrink the room's reachable cells until expiry.")
+
+    setup = json.loads((folder / "demo-move-effects-street.json").read_bytes())
+    jump_effect = BUFF_IDS.index("BATTLE_BUFFEFFECT_B_JMP_UP_II")
+
+    def street_reach(*slots):
+        durations = list(empty_buffs)
+        for slot in slots:
+            durations[slot] = "1"
+        return reach_with("".join(durations))
+
+    base = street_reach()
+    move_only = street_reach(move_effect)
+    jump_only = street_reach(jump_effect)
+    slowed = street_reach(slow_effect)
+    combined = street_reach(move_effect, jump_effect)
+    assert slowed < base < move_only < combined
+    assert base < jump_only < combined
+    assert "16:3" in jump_only - move_only
+    assert "23:1" in move_only - jump_only
+    assert set(room.view(1)["reachable"]) == combined
+    order(1, "move", "16:3")
+    assert room.units["1-2"]["cell"] == "16:3"
+    order(1, "undo_move")
+    assert room.units["1-2"]["cell"] == "18:0" and room.reachable() == combined
+    order(1, "wait")
+    order(1, "engine_next", buff_handoff("1-2", empty_buffs))
+    assert room.reachable() == base
+    assert room.view(2)["buff_durations"]["1-2"] == empty_buffs
+    print("Street movement and jump have distinct boundary cells and restore range after undo and host expiry.")
 
     setup = json.loads((folder / "demo-teleport.json").read_bytes())
     for element in ("FIRE", "ICE"):

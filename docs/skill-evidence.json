@@ -1,5 +1,93 @@
 {
   "runs": {
+    "2026-12-01-street-move-effect-acceptance": {
+      "date": "2026-12-01",
+      "map": "street",
+      "fixture": "docs/test-fixtures/demo-move-effects-street.json",
+      "pak": "build/test-effect-integration/build/title_pvp_move_effect_acceptance_v2/TitlePvP_P.pak",
+      "pak_sha256": "c2b1aa54f7d4f2496bb110cc0881ba7ad576c8ef2074e09cc011d3e532c62d1a",
+      "deployment": "build/test-effect-integration/build/title_pvp_move_effect_acceptance_v2/deployment.json",
+      "deployment_sha256": "e730b9ec6ae2653d0dc8ed84a6160c74d13fd8f10034e2b48bb9f55fed1923df",
+      "launch_args": {
+        "host": [
+          "--optional-host",
+          "--buff-read",
+          "--move-read"
+        ],
+        "guest": [
+          "--peer",
+          "--buff-read",
+          "--move-read"
+        ],
+        "bridge": [
+          "--native-attack",
+          "--host-actions",
+          "--optional-targets",
+          "--effects-test",
+          "--buff-read",
+          "--move-read",
+          "--lab-timers"
+        ]
+      },
+      "profiles": {
+        "host": "title-pvp",
+        "guest": "title-pvp-peer"
+      },
+      "logs": {
+        "host": "build/test-effect-integration/build/title_pvp_move_effect_acceptance_v2/street-evidence/host.log",
+        "guest": "build/test-effect-integration/build/title_pvp_move_effect_acceptance_v2/street-evidence/guest.log"
+      },
+      "note": "隔离双端 52f14481cdb2，记录至 rev 53。Bird of Prey、Sprint、Fortress 各扣 1 TP，客机原版读回对应效果，成功移动并继续交接。原版高亮与房间格集仍有差异，未见效果实机归零。五招准入及街区房间专项通过。"
+    },
+    "2026-12-01-street-move-range-consistency": {
+      "date": "2026-12-01",
+      "map": "street",
+      "fixture": "docs/test-fixtures/demo-move-effects-street.json",
+      "pak": "build/test-effect-integration/build/title_pvp_move_effect_acceptance_v2/TitlePvP_P.pak",
+      "pak_sha256": "c2b1aa54f7d4f2496bb110cc0881ba7ad576c8ef2074e09cc011d3e532c62d1a",
+      "deployment": "build/test-effect-integration/build/title_pvp_move_effect_acceptance_v2/deployment.json",
+      "deployment_sha256": "e730b9ec6ae2653d0dc8ed84a6160c74d13fd8f10034e2b48bb9f55fed1923df",
+      "launch_args": {
+        "host": [
+          "--optional-host",
+          "--buff-read",
+          "--move-read"
+        ],
+        "guest": [
+          "--peer",
+          "--buff-read",
+          "--move-read"
+        ],
+        "bridge": [
+          "--native-attack",
+          "--host-actions",
+          "--optional-targets",
+          "--effects-test",
+          "--buff-read",
+          "--move-read",
+          "--lab-timers"
+        ]
+      },
+      "profiles": {
+        "host": "title-pvp",
+        "guest": "title-pvp-peer"
+      },
+      "logs": {
+        "host": "build/test-effect-integration/build/title_pvp_move_effect_acceptance_v2/street-consistency-2792edaf3eb6/host.log",
+        "guest": "build/test-effect-integration/build/title_pvp_move_effect_acceptance_v2/street-consistency-2792edaf3eb6/guest.log"
+      },
+      "note": "隔离双端 2792edaf3eb6，原版移动高亮与房间准入验收未通过。客机剑兵从 17:24 选择原版高亮的 19:24 与 21:24，均被房间范围检查拒绝。18:24 与 20:24 成功移动并在两端撤回。原版街区白盒 19:24 是高度 3 的 MAGMA，房间导出将其排除。房间回放仅纳入该格即可恢复前轮两处边界准入，另有房间独有格。"
+    },
+    "2026-12-01-main-movement-skills": {
+      "date": "2026-12-01",
+      "map": "street",
+      "fixture": "docs/test-fixtures/demo-move-effects-street.json",
+      "pak": "build/title_pvp_movement_skills_main_v4/TitlePvP_P.pak",
+      "pak_sha256": "65ff7d9c54a606421d049b44d507337f214e6a38d0d045e5e5fb68f69ea0a071",
+      "deployment": "build/title_pvp_movement_skills_main_v4/deployment.json",
+      "deployment_sha256": "dc5ba61a1a23e7f4fa59dce74648450ae68b26a740625fa472ac51deb8876277",
+      "note": "主线构建通过 73 条结算与 102 条准入契约。街区房间专项覆盖基础移动、单项和组合增益、减益、跨高差落脚、撤销、主机报告到期及客机效果归零。"
+    },
     "2026-12-01-cover-pair-v3": {
       "date": "2026-12-01",
       "note": "两组有难同当同时启用。主客验证两次伤害分担分别为每人 185 和 74 HP。修订 57 瑟雷诺亚的计时在待机后从 2 变为 1，弗拉纳甘仍为 2。双端交接到修订 70。实测未进到自然归零。",
@@ -752,6 +840,31 @@
     }
   },
   "skills": {
+    "p003/BATTLE_ABILITY_MOVE_UP_2": {
+      "level": "live",
+      "run": "2026-12-01-street-move-effect-acceptance",
+      "note": "主机本尼迪克扣 1 TP，客机读回移动、跳跃各 4→3 回合，主机剑兵跳到 16:3，两端位置一致。"
+    },
+    "p008/BATTLE_ABILITY_MOV_UP_P008": {
+      "level": "live",
+      "run": "2026-12-01-street-move-effect-acceptance",
+      "note": "客机艾拉德尔发起，主机原版扣 1 TP，客机原版读回移动提升 3 回合，并移到 12:24 后交接。"
+    },
+    "p016/BATTLE_ABILITY_WIDE_SLASH": {
+      "level": "automated",
+      "run": "2026-12-01-main-movement-skills",
+      "note": "原版 FRONT3 攻击关联回避与移动下降。本地房间验证主客两席的技能准入，命中和效果读回待实机。"
+    },
+    "p023/BATTLE_ABILITY_FORTRESS_P023": {
+      "level": "live",
+      "run": "2026-12-01-street-move-effect-acceptance",
+      "note": "主机弗拉纳甘扣 1 TP，客机读回物防提升、移动下降 3→2 回合，移动后继续交接。"
+    },
+    "p028/BATTLE_ABILITY_HP4_ATK": {
+      "level": "automated",
+      "run": "2026-12-01-main-movement-skills",
+      "note": "原版 EXISTS_UNIT_HP4 攻击关联移动下降。本地房间验证主客两席的技能准入，命中和效果读回待实机。"
+    },
     "p001/BATTLE_ABILITY_COVER_P001": {
       "level": "live",
       "run": "2026-12-01-cover-pair-v3",

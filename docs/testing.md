@@ -247,6 +247,26 @@ Moment of Truth 和 Deadly Blaze 可用 [混合增减益大厅阵容](test-fixtu
 
 大厅过量疗法使用 `demo-overheal.json`。隔离主机以 `--optional-host` 启动，隔离客机以 `--peer --overheal-bridge` 启动。文件回环指定 `--native-attack --host-actions --optional-targets --overheal-bridge --lab-timers`。客机科迪莉娅攒到 4 TP 后对满血剑兵施放「过量疗法」，再让剑兵受击。实测主机扣 4 TP，客机引擎读回 927、852 HP，之后主机结算降至常规上限以下的 321 HP，客机收到 321 HP 快照。
 
+## 街区移动与跳跃验收
+
+使用 [街区阵容](test-fixtures/demo-move-effects-street.json) 和隔离构建 `title_pvp_move_effect_acceptance_v2`。主机用 `--optional-host --buff-read --move-read`，客机用 `--peer --buff-read --move-read`。文件桥用 `--native-attack --host-actions --optional-targets --effects-test --buff-read --move-read --lab-timers`。
+
+进入移动选择并等原版危险范围刷新后，`native move range` 记录席位、单位、修订、原点、移动与跳跃效果的剩余回合，以及 Z=0 上的原版 MOVABLE 格、房间可达格和差集。原点没有移动标志时记录 `unavailable`。`native MOVABLE` 在光标移动及原版确认事件时采样。确认会改变原版标志，判断可见高亮时以选择阶段的整表和确认前的光标采样为准。
+
+房间自动回归使用同一阵容。剑兵出生格 `18:0` 的基础可达格为 25，移动加一是 33，跳跃加一是 29，两项一起是 38，移动减一是 18。`16:3` 区分单独跳跃提升与单独移动提升，`23:1` 区分单独移动提升与单独跳跃提升。回归检查移动、撤销、主机报告效果到期后恢复基础范围，以及客机快照中的效果清零。
+
+隔离双端实测到 rev 53。Bird of Prey 给主机剑兵施加移动、跳跃各 4 回合，客机读回 4→3。剑兵从 `18:0` 走到新增高亮格 `16:3`，两端落点一致。客机艾拉德尔发起 Sprint，主机扣 1 TP，客机读回移动提升 3 回合并移到 `12:24`。弗拉纳甘施放 Fortress 后，客机读回物防提升、移动下降各 3→2，主机带移动下降时原版与房间均为 18 格，并成功落脚。自然归零仅由房间回归覆盖。
+
+同一主机剑兵由基础的原版 19 格、房间 25 格，增加到受术后的原版 29 格、房间 38 格。用日志中的占位重放，将该剑兵的模型基础移动从 5 调到 4，可逐格复现这两次原版读数。本尼迪克有相同现象，弗拉纳甘使用现有基础移动 4 即能复现。客机剑兵 rev 19、37 的 `21:24` 及艾拉德尔增益后 rev 45 的 `20:24` 属于原版标记而房间未准入的格。街区范围一致性验收仍待修正，未采到对上述格实际按下确认的记录。见 [双端证据](skill-evidence.json)。
+
+### 原版高亮与房间准入复验
+
+隔离房间 `2792edaf3eb6` 判定未通过。客机剑兵从 `17:24` 选择 `19:24` 和 `21:24`，两格在确认前均读到原版 `MOVABLE=true`。原版发出确认事件后，客机按同步范围拒绝，单位留在原点。对照格 `18:24` 与 `20:24` 均成功落脚并撤销，双端读回同一位置。
+
+原版白盒把 `19:24` 定义为高度 3 的 `MAGMA`，房间的街区地形白名单将它排除，直接横向路径也因此中断。用上一轮日志重放，仅在房间地图副本中加入该格，客机剑兵的 `21:24` 与 Sprint 后艾拉德尔的 `20:24` 便从拒绝变为接受。原版范围以外仍有房间独有格，复验维持原构建的准入逻辑。双端日志和构建哈希见 [技能证据记录](skill-evidence.json)。
+
+主线构建 `build/title_pvp_movement_skills_main_v4` 可用 `start_pvp.ps1 -BuffRead -Pak build/title_pvp_movement_skills_main_v4/TitlePvP_P.pak -Match docs/test-fixtures/demo-move-effects-street.json` 启动。两端使用同一构建的 39 槽原版效果回报。主线回归通过 73 条结算与 102 条准入契约，另通过街区高差、撤销及效果归零的房间专项。奥罗拉 `WIDE_SLASH` 和德西玛尔 `HP4_ATK` 的形状和效果来自原版数据，逐招命中和客机效果读回尚无实机记录。
+
 ## 已接入技能的有限状态验证
 
 以下为一次历史基线回归的冻结记录，具体条数已过时；当前统计以 [机制矩阵](coverage.md) 的自动块和 [技能证据](skill-evidence.json) 为准。方法为枚举指定事件在每个可达协议状态中的转移，并与生产房间逐步对照。
