@@ -1,0 +1,384 @@
+{
+  "version": 2,
+  "budget": 5000,
+  "max_units": 3,
+  "units": {
+    "sword": {
+      "name": "剑兵",
+      "price": 500,
+      "template": "M011_SLD_B_SWD",
+      "kind": "soldier"
+    },
+    "bow": {
+      "name": "弓兵",
+      "price": 500,
+      "template": "M011_SLD_B_BOW",
+      "kind": "soldier"
+    },
+    "spear": {
+      "name": "枪兵",
+      "price": 500,
+      "template": "M012_SLD_B_SLD",
+      "kind": "soldier"
+    },
+    "mage": {
+      "name": "法兵",
+      "price": 500,
+      "kind": "soldier",
+      "template": "M013_SLD_B_ROD"
+    },
+    "rogue": {
+      "name": "匕首兵",
+      "price": 500,
+      "kind": "soldier",
+      "template": "M021_SLD_C_DAG",
+      "param": "BATTLE_UNITPARAM_CH_M021_SLD_C_DAG_RANK2"
+    },
+    "rider": {
+      "name": "骑兵",
+      "price": 500,
+      "kind": "soldier",
+      "template": "M011_SLD_B_RID_S"
+    },
+    "p001": {
+      "template": "P001",
+      "kind": "hero",
+      "price": 500
+    },
+    "p002": {
+      "template": "P002",
+      "kind": "hero",
+      "price": 500
+    },
+    "p003": {
+      "template": "P003",
+      "kind": "hero",
+      "price": 500
+    },
+    "p004": {
+      "template": "P004",
+      "kind": "hero",
+      "price": 500
+    },
+    "p005": {
+      "template": "P005",
+      "kind": "hero",
+      "price": 500
+    },
+    "p006": {
+      "template": "P006",
+      "kind": "hero",
+      "price": 500
+    },
+    "p007": {
+      "template": "P007",
+      "kind": "hero",
+      "price": 500
+    },
+    "p008": {
+      "template": "P008",
+      "kind": "hero",
+      "price": 500
+    },
+    "p009": {
+      "template": "P009",
+      "kind": "hero",
+      "price": 500
+    },
+    "p010": {
+      "template": "P010",
+      "kind": "hero",
+      "price": 500
+    },
+    "p011": {
+      "template": "P011",
+      "kind": "hero",
+      "price": 500
+    },
+    "p012": {
+      "template": "P012",
+      "kind": "hero",
+      "price": 500
+    },
+    "p013": {
+      "template": "P013",
+      "kind": "hero",
+      "price": 500
+    },
+    "p014": {"template": "P014", "kind": "hero", "price": 500},
+    "p015": {"template": "P015", "kind": "hero", "price": 500},
+    "p016": {"template": "P016", "kind": "hero", "price": 500},
+    "p017": {"template": "P017", "kind": "hero", "price": 500},
+    "p018": {"template": "P018", "kind": "hero", "price": 500},
+    "p019": {"template": "P019", "kind": "hero", "price": 500},
+    "p020": {"template": "P020", "kind": "hero", "price": 500},
+    "p021": {
+      "template": "P021",
+      "kind": "hero",
+      "price": 500
+    },
+    "p022": {
+      "template": "P022",
+      "kind": "hero",
+      "price": 500
+    },
+    "p023": {"template": "P023", "kind": "hero", "price": 500},
+    "p024": {"template": "P024", "kind": "hero", "price": 500},
+    "p025": {"template": "P025", "kind": "hero", "price": 500},
+    "p026": {
+      "template": "P026",
+      "kind": "hero",
+      "price": 500
+    },
+    "p027": {"template": "P027", "kind": "hero", "price": 500},
+    "p028": {"template": "P028", "kind": "hero", "price": 500},
+    "p029": {
+      "template": "P029",
+      "kind": "hero",
+      "price": 500
+    },
+    "p030": {"template": "P030", "kind": "hero", "price": 500}
+  },
+  "defaults": {
+    "level": 50,
+    "weapon_rank": 1
+  },
+  "arenas": {
+    "hall": {
+      "name": "城堡大厅",
+      "level": "sq01_battle_01",
+      "asset": "A1/A1_IN_Hall/A1_IN_HallSq_WB",
+      "terrain": [
+        "STONE",
+        "SOIL",
+        "PIER",
+        "FLOORING"
+      ],
+      "directions": [
+        "WEST",
+        "EAST"
+      ],
+      "positions": [
+        [
+          [
+            7,
+            15
+          ],
+          [
+            9,
+            15
+          ],
+          [
+            11,
+            15
+          ]
+        ],
+        [
+          [
+            11,
+            7
+          ],
+          [
+            9,
+            7
+          ],
+          [
+            7,
+            7
+          ]
+        ]
+      ],
+      "zones": [
+        [
+          6,
+          15,
+          12,
+          16
+        ],
+        [
+          6,
+          6,
+          12,
+          7
+        ]
+      ]
+    },
+    "harbour": {
+      "name": "海港",
+      "level": "ms01_x01_battle_01",
+      "asset": "A1/A1_EX_Harbour/A1_EX_Harbour01test_WB",
+      "terrain": [
+        "STONE",
+        "SOIL",
+        "PIER",
+        "FLOORING"
+      ],
+      "directions": [
+        "X_PLUS",
+        "X_MINUS"
+      ],
+      "positions": [
+        [
+          [
+            0,
+            11
+          ],
+          [
+            0,
+            10
+          ],
+          [
+            0,
+            12
+          ]
+        ],
+        [
+          [
+            23,
+            11
+          ],
+          [
+            23,
+            12
+          ],
+          [
+            23,
+            10
+          ]
+        ]
+      ],
+      "zones": [
+        [
+          0,
+          10,
+          2,
+          12
+        ],
+        [
+          22,
+          10,
+          23,
+          12
+        ]
+      ]
+    },
+    "street": {
+      "name": "竞技城街区",
+      "level": "ms03_x03_battle_01",
+      "asset": "B0/B0_EX_Street/B0_EX_Street_WB",
+      "terrain": [
+        "STONE",
+        "SOIL",
+        "PIER",
+        "FLOORING"
+      ],
+      "directions": [
+        "EAST",
+        "WEST"
+      ],
+      "positions": [
+        [
+          [
+            17,
+            0
+          ],
+          [
+            18,
+            0
+          ],
+          [
+            19,
+            0
+          ]
+        ],
+        [
+          [
+            17,
+            24
+          ],
+          [
+            16,
+            24
+          ],
+          [
+            15,
+            24
+          ]
+        ]
+      ],
+      "zones": [
+        [
+          14,
+          0,
+          20,
+          1
+        ],
+        [
+          13,
+          23,
+          18,
+          24
+        ]
+      ]
+    },
+    "mine": {
+      "name": "沃荷德矿山",
+      "level": "ms04_x05_battle_01",
+      "asset": "A0/A0_IN_Mine/A0_IN_Mine_WB",
+      "terrain": [
+        "STONE",
+        "SOIL",
+        "PIER",
+        "FLOORING"
+      ],
+      "directions": [
+        "EAST",
+        "WEST"
+      ],
+      "positions": [
+        [
+          [
+            9,
+            1
+          ],
+          [
+            10,
+            1
+          ],
+          [
+            11,
+            1
+          ]
+        ],
+        [
+          [
+            11,
+            20
+          ],
+          [
+            10,
+            20
+          ],
+          [
+            9,
+            20
+          ]
+        ]
+      ],
+      "zones": [
+        [
+          8,
+          1,
+          12,
+          2
+        ],
+        [
+          7,
+          19,
+          13,
+          20
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,40 @@
+SYS_DoBattleActionPanel 0x3c5c318 0x635b14
+  0x635b14 lea rax, [rip + 0x36267fd]
+  0x635b1b mov qword ptr [rip + 0x47ddcae], rax
+  0x635b22 lea rax, [rip + 0x8ce697]
+  0x635b29 mov qword ptr [rip + 0x47ddca8], rax
+ChangeBattleUnitMoveMode 0x3c5f6f8 0x637bc8
+  0x637bc8 lea rax, [rip + 0x3627b29]
+  0x637bcf mov qword ptr [rip + 0x47d845a], rax
+  0x637bd6 lea rax, [rip + 0x89fba3]
+  0x637bdd mov qword ptr [rip + 0x47d845c], rax
+ChangeBattleUnitAttackMode 0x3c5f718 0x637be4
+  0x637be4 lea rax, [rip + 0x3627b2d]
+  0x637beb mov qword ptr [rip + 0x47d84be], rax
+  0x637bf2 lea rax, [rip + 0x89fad7]
+  0x637bf9 mov qword ptr [rip + 0x47d84c0], rax
+GetAIType 0x3c5fb38 0x637da4
+  0x637da4 lea rax, [rip + 0x3627d8d]
+  0x637dab mov qword ptr [rip + 0x47d8afe], rax
+  0x637db2 lea rax, [rip + 0x8a87e7]
+  0x637db9 mov qword ptr [rip + 0x47d8b00], rax
+GetCurrentAttackCommand 0x3c5fbb8 0x637e14
+  0x637e14 lea rax, [rip + 0x3627d9d]
+  0x637e1b mov qword ptr [rip + 0x47d8c8e], rax
+  0x637e22 lea rax, [rip + 0x8aa717]
+  0x637e29 mov qword ptr [rip + 0x47d8c90], rax
+ChangeUnitFriendlyType 0x3c60c18 0x6386f0
+  0x6386f0 lea rax, [rip + 0x3628521]
+  0x6386f7 mov qword ptr [rip + 0x47dac82], rax
+  0x6386fe lea rax, [rip + 0x89f57b]
+  0x638705 mov qword ptr [rip + 0x47dac7c], rax
+GetTeamId 0x3c61028 0x638974
+  0x638974 lea rax, [rip + 0x36286ad]
+  0x63897b mov qword ptr [rip + 0x47db57e], rax
+  0x638982 lea rax, [rip + 0x8acf57]
+  0x638989 mov qword ptr [rip + 0x47db578], rax
+IsInBattleUnitSelectActionTargetMode 0x3c619c8 0x638eb4
+  0x638eb4 lea rax, [rip + 0x3628b0d]
+  0x638ebb mov qword ptr [rip + 0x47dc57e], rax
+  0x638ec2 lea rax, [rip + 0x8b0f37]
+  0x638ec9 mov qword ptr [rip + 0x47dc578], rax

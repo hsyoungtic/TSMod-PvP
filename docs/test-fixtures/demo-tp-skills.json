@@ -1,0 +1,40 @@
+{
+  "version": 2,
+  "map": "hall",
+  "teams": [
+    [
+      {
+        "unit": "p001",
+        "cell": "9:15",
+        "facing": "north"
+      },
+      {
+        "unit": "p011",
+        "cell": "8:15",
+        "facing": "north"
+      },
+      {
+        "unit": "p005",
+        "cell": "10:15",
+        "facing": "north"
+      }
+    ],
+    [
+      {
+        "unit": "p002",
+        "cell": "9:7",
+        "facing": "south"
+      },
+      {
+        "unit": "p009",
+        "cell": "8:7",
+        "facing": "south"
+      },
+      {
+        "unit": "rider",
+        "cell": "10:7",
+        "facing": "south"
+      }
+    ]
+  ]
+}

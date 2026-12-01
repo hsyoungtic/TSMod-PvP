@@ -3,6 +3,9 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/AGENTS.md
+!/CURRENT_STATUS.md
+!/start_pvp.ps1
 !/LICENSE
 !/SAVE_FORMAT.md
 !/SYSTEMS.md
@@ -13,6 +16,22 @@
 # Character pages for players (docs/ is the private developer notes)
 !/characters/
 !/STEAM_DECK.md
+
+# PvP handoff files and reproducible research only
+!/docs/
+/docs/*
+!/docs/README.md
+!/docs/CHANGELOG.md
+!/docs/TODO.md
+!/docs/architecture.md
+!/docs/native-research.md
+!/docs/coverage.md
+!/docs/skill-coverage.csv
+!/docs/skill-evidence.json
+!/docs/testing.md
+!/docs/worktree.md
+!/docs/research/
+!/docs/test-fixtures/
 
 # Mod sources (data edits and Lua; the game's own files are never included)
 !/mods/
@@ -92,3 +111,6 @@ tools/saveeditor/backups/
 # so the repository can build the whole release pak.
 !/mods/dragan_trap/src/out/**
 !/mods/cut_battles/maps/out/**
+!/mods/tavern_coop/
+!/mods/tavern_pvp/
+!/mods/title_pvp/

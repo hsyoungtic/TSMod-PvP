@@ -1,0 +1,7 @@
+{
+  "name": "TSMod_TavernCoop",
+  "lua_append": {
+    "src/battlebase_append.lua": "Newera_Handling/Battle/BattleBase",
+    "src/battleprep_append.lua": "Newera_Handling/Battle/BattlePreparation"
+  }
+}

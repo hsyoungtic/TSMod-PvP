@@ -1,0 +1,176 @@
+"""Check the guest write adapter's stock entry points and isolated deployment."""
+
+import os
+from pathlib import Path
+import struct
+import sys
+import tempfile
+
+from capstone import CS_ARCH_X86, CS_MODE_64, Cs
+
+
+MOD = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(MOD))
+import buff_read_lab as buff
+import inventory_lab as inventory
+import optional_host as host
+import status_duration_lab as duration
+import status_write_lab as status
+import terrain_lab as terrain
+
+
+def verify(stock):
+    source = stock.read_bytes()
+    terrain.verify_stock(source)
+    binding, stub, *row_patches = status.patches()
+    for address, expected, _ in (binding, stub, *row_patches, *duration.patches()):
+        offset = host.file_offset(source, address)
+        assert source[offset:offset + len(expected)] == expected
+    address, _, callback = binding
+    assert address + len(callback) + struct.unpack_from("<i", callback, 3)[0] == status.STUB
+    start, _, code = stub
+    selector_lea = 10
+    assert code[selector_lea:selector_lea + 3] == b"\x4c\x8d\x15"
+    selector_offset = selector_lea + 7 + struct.unpack_from("<i", code, selector_lea + 3)[0]
+    instructions = list(Cs(CS_ARCH_X86, CS_MODE_64).disasm(code[:selector_offset], start))
+    assert sum(i.size for i in instructions) == selector_offset
+    selectors = "PSBTKGMDRIVFAEYJLXZHNUOW"
+    expected_rows = (
+        (2, b"POISON", b"POISON_THROW"),
+        (3, b"SLEEP", b"SLEEPY_DAGGER"),
+        (4, b"BLIND", b"BLIND_ARROW"),
+        (3, b"SLEEP", b"TRANQUILIZER"),
+        (3, b"SLEEP", b"BREAK_SKULL"),
+        (2, b"POISON", b"POISON_DANCE"),
+        (2, b"POISON_P019", b"AUTO_POSION"),
+        (4, b"BLIND", b"DARKNESS_ARROW"),
+        (30, b"REGENE", b"REGEN"),
+        (8, b"IMMOVABLE", b""),
+        (7, b"STEALTH", b""),
+        (22, b"ABSORB_FIRE", b""),
+        (1, b"PARALYSIS", b""),
+        (5, b"SILENCE", b""),
+        (14, b"AMBUSH_BY_BOW", b""),
+        (9, b"COUNTER_FIRE", b""),
+        (34, b"DELAY_DAMAGE_1T", b""),
+        (1, b"PARALYSIS", b"SPARK"),
+        (1, b"PARALYSIS", b"LIGHTNING"),
+        (11, b"INVINCIBLE_COUNT", b""),
+        (13, b"REFLECT_ICE", b""),
+        (48, b"INVINCIBLE_COUNT_REFLECT_ICE", b""),
+        (29, b"AUTO_REVIVE", b""),
+        (1, b"PARALYSIS_1T", b""),
+    )
+    table_end = selector_offset + 8 * len(selectors)
+    assert table_end <= len(code)
+    assert instructions[6].op_str == f"r8d, {len(selectors):#x}"
+    assert [(i.mnemonic, i.op_str) for i in instructions[7:14] if i.mnemonic in ("cmp", "add", "dec")] == [
+        ("cmp", "al, byte ptr [r10]"), ("add", "r10, 8"), ("dec", "r8d"),
+    ]
+    assert int(instructions[8].op_str, 16) == instructions[13].address
+    assert int(instructions[11].op_str, 16) == instructions[7].address
+    assert instructions[13].op_str == "r8d, byte ptr [r10 + 1]"
+    assert [i.op_str for i in instructions[14:19]] == [
+        "r11d, byte ptr [r10 + 2]", "rax, word ptr [r10 + 4]", "rax, r10",
+        "r9, word ptr [r10 + 6]", "r10, r9",
+    ]
+
+    def name_at(pointer):
+        address, _, payload = next(
+            patch for patch in (stub, *row_patches) if patch[0] <= pointer < patch[0] + len(patch[2])
+        )
+        return payload[pointer - address:].split(b"\0", 1)[0]
+
+    for index, (prefix, (enum, effect, attack)) in enumerate(zip(selectors, expected_rows)):
+        entry = selector_offset + 8 * index
+        tag, effect_enum, base_field, relative_row, relative_attack = struct.unpack_from("<BBBxhh", code, entry)
+        assert (tag, effect_enum, base_field) == (ord(prefix), enum, 0x34 if prefix in "HNUO" else 0x30)
+        assert name_at(start + entry + relative_row) == b"BATTLE_STATUSEFFECT_" + effect
+        assert name_at(start + entry + relative_attack) == (b"BATTLE_ABILITY_" + attack if attack else b"")
+    calls = [int(i.op_str, 16) for i in instructions if i.mnemonic == "call"]
+    assert calls == [duration.FIND_ACTOR, duration.FIND_ACTOR, status.TO_FNAME,
+                     status.FIND_EFFECT_ROW, status.TO_FNAME, status.REMOVE_EFFECT, status.APPLY_EFFECT]
+    stock_fallback = instructions[12]
+    assert stock_fallback.mnemonic == "jmp" and int(stock_fallback.op_str, 16) == status.STOCK_ADD
+    assert sum(i.mnemonic in ("je", "jne", "ja") and int(i.op_str, 16) == stock_fallback.address
+               for i in instructions) == 4
+    assert any(i.mnemonic == "sub" and i.op_str == "eax, dword ptr [rcx + rdx]" for i in instructions)
+    assert [(i.mnemonic, i.op_str) for i in instructions[-9:]] == [
+        ("mov", "qword ptr [rsp + 0x30], rax"),
+        ("mov", "r9, qword ptr [rsp + 0x50]"),
+        ("mov", "r8, qword ptr [rsp + 0x48]"),
+        ("mov", "rdx, qword ptr [rsp + 0x40]"),
+        ("mov", "rcx, qword ptr [r8]"),
+        ("add", "rcx, 0x180"),
+        ("call", hex(status.APPLY_EFFECT)),
+        ("add", "rsp, 0x78"),
+        ("ret", ""),
+    ]
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        stock_copy = root / "stock.exe"
+        stock_copy.write_bytes(source)
+        for mode, with_terrain, with_buffs in (
+            ("title-pvp", False, False),
+            ("title-pvp-peer", False, False),
+            ("title-pvp-peer", True, False),
+            ("title-pvp-peer", False, True),
+        ):
+            exe = (root / f"{with_terrain}-{with_buffs}" / "pvp_lab" / mode / "runtime" / "TRIANGLE_STRATEGY" / "Binaries" / "Win64" / terrain.EXE)
+            exe.parent.mkdir(parents=True)
+            os.link(stock_copy, exe)
+            if with_terrain:
+                terrain.patch_lab_copy(exe)
+            duration.patch_lab_copy(exe, terrain_bridge=with_terrain)
+            if mode == "title-pvp":
+                try:
+                    status.patch_lab_copy(exe)
+                except ValueError as error:
+                    assert "isolated guest" in str(error)
+                else:
+                    raise AssertionError("the write patch accepted the host")
+            else:
+                if with_buffs:
+                    buff.patch_lab_copy(exe, write=True, status_bridge=True)
+                status.patch_lab_copy(exe, terrain_bridge=with_terrain, buff_read=with_buffs)
+                status.verify_status_write_bridge(exe, terrain_bridge=with_terrain, buff_read=with_buffs)
+        for mode in ("title-pvp", "title-pvp-peer"):
+            exe = (root / "inventory" / "pvp_lab" / mode / "runtime"
+                   / "TRIANGLE_STRATEGY" / "Binaries" / "Win64" / terrain.EXE)
+            exe.parent.mkdir(parents=True)
+            os.link(stock_copy, exe)
+            optional_host = mode == "title-pvp"
+            if optional_host:
+                host.patch_lab_copy(exe)
+            duration.patch_lab_copy(exe, optional_host=optional_host)
+            if not optional_host:
+                status.patch_lab_copy(exe)
+            status_only = exe.read_bytes()
+            inventory.patch_lab_copy(exe, optional_host=optional_host, status_bridge=True)
+            inventory.verify_inventory_bridge(exe, optional_host=optional_host, status_bridge=True)
+            combined = bytearray(exe.read_bytes())
+            binding, _, installed = inventory.patches(status_bridge=True)[0]
+            assert binding + len(installed) + struct.unpack_from("<i", installed, 3)[0] == inventory.COMBINED_STUB
+            callback = host.file_offset(combined, inventory.COMBINED_STUB)
+            dispatch = list(Cs(CS_ARCH_X86, CS_MODE_64).disasm(combined[callback:callback + 29],
+                                                            inventory.COMBINED_STUB))
+            assert [int(i.op_str, 16) for i in dispatch if i.mnemonic in ("je", "jne")] == [duration.STUB] * 3
+            inventory.apply_inventory_patches(combined, reverse=True, status_bridge=True)
+            assert combined == status_only
+        exe = (root / "host-buffs" / "pvp_lab" / "title-pvp" / "runtime"
+               / "TRIANGLE_STRATEGY" / "Binaries" / "Win64" / terrain.EXE)
+        exe.parent.mkdir(parents=True)
+        os.link(stock_copy, exe)
+        host.patch_lab_copy(exe)
+        duration.patch_lab_copy(exe, optional_host=True)
+        buff.patch_lab_copy(exe, optional_host=True, status_bridge=True)
+        buff.verify_buff_read_bridge(exe, optional_host=True, status_bridge=True)
+        terrain.verify_stock(stock_copy.read_bytes())
+    terrain.verify_stock(stock.read_bytes())
+
+
+if __name__ == "__main__":
+    exe = MOD.parents[2] / "TRIANGLE_STRATEGY" / "Binaries" / "Win64" / terrain.EXE
+    verify(exe)
+    print("Verified status ABI, exact rows, stock fallback, and reversible inventory/status composition.")

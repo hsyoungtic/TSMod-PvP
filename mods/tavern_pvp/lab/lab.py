@@ -1,0 +1,380 @@
+"""Build and launch a scratch Triangle Strategy runtime for map-load tests."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from contextlib import contextmanager
+
+PVP = Path(__file__).resolve().parents[1]
+ROOT = PVP.parents[1]
+sys.path[:0] = [str(PVP), str(ROOT / "tools")]
+import build as arena
+import build_mod
+import lubcrypt
+import paths
+import tspak
+import uasset_edit
+
+APP_ID = "1850510"
+GAME = Path(build_mod.GAME_PAK).resolve().parents[3]
+PROJECT = "TRIANGLE_STRATEGY"
+PAKS = Path(PROJECT, "Content", "Paks")
+SHIPPING = Path(PROJECT, "Binaries", "Win64", f"{PROJECT}-Win64-Shipping.exe")
+TITLE = "Newera_Handling/Title/Title"
+WORLD = "Newera_Handling/WorldMap/WorldMapMain"
+QUEST = "Newera_Handling/Scenario/CommonDef/QuestCommon"
+BATTLE = "Newera_Handling/Battle/BattleBase"
+LEVEL = f"{arena.LUA_ROOT}/{arena.SOURCE}"
+ALIAS = f"{arena.LUA_ROOT}/{arena.ARENA}"
+SCRIPTS = f"{arena.CONTENT}/LuaScriptBin/Src"
+REGISTRY = f"{PROJECT}/AssetRegistry.bin"
+OUT = ROOT / "build" / "pvp_lab"
+MODES = ("baseline", "alias-short", "alias-long", "registered-pvp", "clone-pvp", "native-turn", "title-smoke", "title-pvp")
+
+
+def package_hash(path):
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def save_hashes():
+    return {
+        str(file): package_hash(file)
+        for root in paths.save_roots()
+        for file in Path(root).glob("*/SaveGames/*.sav")
+    }
+
+
+def inspect():
+    with open_pak() as pak:
+        registry = pak.read(REGISTRY)
+        for name in (arena.SOURCE, arena.ARENA):
+            print(f"{name}: {registry.count(name.encode())} native registry string occurrences")
+        for root, extension in (("Story", ".umap"), ("WBAsset", ".uasset")):
+            package = f"{arena.CONTENT}/Newera/Map/{root}/sq01/{arena.SOURCE}{extension}"
+            data = pak.read(package)
+            header = uasset_edit.read_summary(data)
+            names, _ = uasset_edit.read_names(data, header)
+            print(f"{root}: header {len(data)} bytes; {len(names)} names")
+            for name, _ in names:
+                if "/Game/Newera/Map/" in name and "." not in name:
+                    print(f"  {name}")
+
+
+@contextmanager
+def open_pak():
+    pak = tspak.Pak(build_mod.GAME_PAK)
+    try:
+        yield pak
+    finally:
+        pak.f.close()
+
+
+def disassemble(pak, target, folder):
+    source = folder / (target.rsplit("/", 1)[-1] + ".lua")
+    chunk = source.with_suffix(".luac")
+    encrypted = pak.read(f"{SCRIPTS}/{target}.lub")
+    chunk.write_bytes(lubcrypt.xor(encrypted, lubcrypt.find_offset(encrypted)))
+    subprocess.run(["java", "-jar", ROOT / "build/unluac.jar", chunk, "-o", source], check=True)
+    return source
+
+
+def compile_script(pak, original, dest, source, build_dir, stage):
+    chunk = build_dir / (dest.rsplit("/", 1)[-1] + ".luac")
+    subprocess.run([build_mod.LUAC, "-o", chunk, source], check=True)
+    bytecode = chunk.read_bytes()
+    if not bytecode.startswith(lubcrypt.HDR):
+        raise ValueError("Lua compiler produced an incompatible header")
+    old = pak.read(f"{SCRIPTS}/{original}.lub")
+    out = stage / f"{SCRIPTS}/{dest}.lub"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(lubcrypt.xor(bytecode, lubcrypt.find_offset(old)))
+
+
+def trace_prefix(path, tag):
+    return f"""function TSModLabTrace(message)
+  pcall(function()
+    local file = io.open({json.dumps(path.as_posix())}, "ab")
+    if file then file:write(message, "\\n"); file:close() end
+  end)
+end
+TSModLabTrace({json.dumps(tag)})
+"""
+
+def probe_target(mode):
+    if mode == "baseline":
+        return arena.SOURCE
+    if mode == "title-smoke":
+        return "/Game/Newera/Map/TestMap/Battle/BattleUnitTest"
+    if mode == "alias-long":
+        return f"/Game/Newera/Map/Story/sq01/{arena.ARENA}"
+    return arena.ARENA
+
+
+def build_probe(mode, auto=False, with_fixture=False):
+    directory = OUT / mode
+    directory.mkdir(parents=True, exist_ok=True)
+    if mode == "title-pvp":
+        return directory
+    stage = directory / ("probe_fixture" if with_fixture else "probe_title")
+    stage.mkdir(exist_ok=True)
+    with open_pak() as pak:
+        title = disassemble(pak, TITLE, directory)
+        trace = directory / "trace.txt"
+        with title.open("a", encoding="utf-8") as file:
+            file.write("\n" + trace_prefix(trace, "title script initialized"))
+            if not with_fixture and not mode.endswith("-pvp"):
+                file.write(f"local TSModLabTarget = {json.dumps(probe_target(mode))}\n")
+                file.write((PVP / "lab/title_probe.lua").read_text(encoding="utf-8"))
+                if auto:
+                    file.write('''\nlocal probeStarted = false
+function TSModLabAutoProbe()
+  if probeStarted then return end
+  probeStarted = true
+  OnOpenTitleStaffRoll()
+end
+AddEventTrigger("TSModLabAutoProbe", 1, CMP, SysInfo.Get(SysInfo.RESEARCH_START) == 0, {undo = true})
+''')
+        compile_script(pak, TITLE, TITLE, title, directory, stage)
+
+        if with_fixture:
+            for target, hook in ((WORLD, "station_probe.lua"), (QUEST, "quest_probe.lua")):
+                source = disassemble(pak, target, directory)
+                with source.open("a", encoding="utf-8") as file:
+                    file.write("\n" + trace_prefix(trace, hook + " installed"))
+                    override = probe_target(mode) if mode.startswith("alias-") else ""
+                    file.write(f"local TSModLabOverride = {json.dumps(override)}\n")
+                    file.write((PVP / "lab" / hook).read_text(encoding="utf-8"))
+                compile_script(pak, target, target, source, directory, stage)
+
+        if mode in ("baseline", "alias-short", "alias-long", "native-turn"):
+            destination = LEVEL
+            if mode.startswith("alias-"):
+                arena.clone_packages(pak, stage)
+                destination = ALIAS
+            original = disassemble(pak, LEVEL, directory)
+            source = directory / "level_probe.lua"
+            source.write_text(trace_prefix(trace, "level chunk started") + original.read_text(encoding="utf-8")
+                              + '\nTSModLabTrace("level chunk returned")\n', encoding="utf-8")
+            compile_script(pak, LEVEL, destination, source, directory, stage)
+        if mode == "native-turn":
+            original = disassemble(pak, BATTLE, directory)
+            with original.open("a", encoding="utf-8") as file:
+                file.write("\n" + trace_prefix(trace, "native turn probe installed"))
+                file.write((PVP / "lab/native_turn.lua").read_text(encoding="utf-8"))
+            compile_script(pak, BATTLE, BATTLE, original, directory, stage)
+        if mode == "title-smoke":
+            target = "Newera_Handling/Develop/BattleUnitTest"
+            source = disassemble(pak, target, directory)
+            body = source.read_text(encoding="utf-8")
+            source.write_text(trace_prefix(trace, "developer battle Lua started") + body
+                              + '\nTSModLabTrace("developer battle Lua loaded")\n', encoding="utf-8")
+            compile_script(pak, target, target, source, directory, stage)
+    patch = directory / "PvPLab_P.pak"
+    subprocess.run([build_mod.REPAK, "pack", "--version", "V11", "--mount-point", "../../../",
+                    stage, patch], check=True)
+    return directory
+
+
+def copy_runtime(directory):
+    runtime = directory / "runtime"
+    runtime.mkdir(exist_ok=True)
+    shutil.copytree(GAME / "Engine", runtime / "Engine", dirs_exist_ok=True)
+    shutil.copytree(GAME / PROJECT / "Binaries", runtime / PROJECT / "Binaries", dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("*.log", "TSMod*.txt"))
+    for entry in (GAME / PROJECT / "Content").iterdir():
+        if entry.name == "Paks":
+            continue
+        if entry.is_dir():
+            shutil.copytree(entry, runtime / PROJECT / "Content" / entry.name, dirs_exist_ok=True)
+        else:
+            shutil.copy2(entry, runtime / PROJECT / "Content" / entry.name)
+    existing = runtime / PAKS
+    existing.mkdir(parents=True, exist_ok=True)
+    vanilla_pak = Path(build_mod.GAME_PAK)
+    shared = existing / vanilla_pak.name
+    if not shared.exists():
+        os.link(vanilla_pak, shared)
+    return runtime
+
+
+def running_game():
+    return subprocess.run(
+        ["tasklist", "/FI", f"IMAGENAME eq {SHIPPING.name}", "/FO", "CSV", "/NH"],
+        capture_output=True, text=True, check=True,
+    ).stdout.lstrip().startswith('"')
+
+
+def peer_can_launch():
+    command = (
+        "Get-CimInstance Win32_Process -Filter "
+        f"\"Name = '{SHIPPING.name}'\" | "
+        "Select-Object -ExpandProperty ExecutablePath"
+    )
+    result = subprocess.run(
+        ["powershell.exe", "-NoProfile", "-Command", command],
+        capture_output=True, text=True, check=True,
+    )
+    expected = (OUT / "title-pvp" / "runtime" / SHIPPING).resolve()
+    paths = [Path(path.strip()).resolve() for path in result.stdout.splitlines() if path.strip()]
+    return paths == [expected]
+
+
+def launch(mode, test_pak, fixture, auto, peer=False, optional_host=False, terrain_bridge=False,
+           overheal_bridge=False, status_duration=False, status_write=False, buff_read=False, move_read=False,
+           inventory_probe=False):
+    if running_game() and (not peer or not peer_can_launch()):
+        raise SystemExit("Close Triangle Strategy before starting the lab")
+    if mode == "native-turn" and fixture is None:
+        raise SystemExit("--fixture is required for the native turn probe")
+    if mode.endswith("-pvp") != (test_pak is not None):
+        raise SystemExit("--test-pak is required for PvP modes and excluded from map probes")
+    directory = OUT / "title-pvp-peer" if peer else build_probe(mode, auto, fixture is not None)
+    directory.mkdir(parents=True, exist_ok=True)
+    runtime = copy_runtime(directory)
+    if test_pak is not None:
+        shutil.copy2(test_pak, runtime / PAKS / "TSMod_P.pak")
+    (runtime / PAKS / "PvPLab_P.pak").unlink(missing_ok=True)
+    if mode != "title-pvp":
+        shutil.copy2(directory / "PvPLab_P.pak", runtime / PAKS / "ZZZ_PvPLab_1_P.pak")
+    else:
+        (runtime / PAKS / "ZZZ_PvPLab_1_P.pak").unlink(missing_ok=True)
+
+    trace = directory / "trace.txt"
+    trace.write_text("", encoding="ascii")
+    for name in ("TSMod_PvP_trace.txt", "TSMod_TitlePvP.log", "TSMod_TitlePvP.online"):
+        (runtime / SHIPPING.parent / name).unlink(missing_ok=True)
+    user_dir = directory / "profile"
+    user_dir.mkdir(exist_ok=True)
+    if fixture is not None:
+        users = {sav.parent.parent.name for root in paths.save_roots()
+                 for sav in Path(root).glob("*/SaveGames/*.sav")}
+        if len(users) != 1:
+            raise SystemExit("Cannot identify exactly one local Steam save profile")
+        slots = user_dir / "Steam_PvPLab" / users.pop() / "SaveGames"
+        slots.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(fixture, slots / f"{PROJECT}-SaveData_0.sav")
+    (directory / "live_saves_before.json").write_text(json.dumps(save_hashes(), indent=2), encoding="utf-8")
+    exe = runtime / SHIPPING
+    if optional_host or terrain_bridge or overheal_bridge or status_duration or buff_read or move_read or inventory_probe:
+        sys.path.insert(0, str(ROOT / "mods" / "title_pvp"))
+    if optional_host:
+        from optional_host import patch_lab_copy
+        patch_lab_copy(exe)
+    if terrain_bridge:
+        from terrain_lab import patch_lab_copy
+        patch_lab_copy(exe)
+    if overheal_bridge:
+        from overheal_lab import patch_lab_copy
+        patch_lab_copy(exe, terrain_bridge=terrain_bridge)
+    if status_duration:
+        from status_duration_lab import patch_lab_copy
+        patch_lab_copy(exe, optional_host=optional_host, terrain_bridge=terrain_bridge,
+                       overheal_bridge=overheal_bridge)
+    if buff_read:
+        from buff_read_lab import patch_lab_copy
+        patch_lab_copy(exe, optional_host=optional_host, write=peer, status_bridge=status_duration)
+    if status_write:
+        from status_write_lab import patch_lab_copy
+        patch_lab_copy(exe, terrain_bridge=terrain_bridge, overheal_bridge=overheal_bridge, buff_read=buff_read)
+    if move_read:
+        from move_read_lab import patch_lab_copy
+        patch_lab_copy(exe, optional_host=optional_host, buff_read=buff_read)
+    if inventory_probe:
+        from inventory_lab import patch_lab_copy
+        patch_lab_copy(exe, optional_host=optional_host, status_bridge=status_duration)
+    environment = dict(os.environ, SteamAppId=APP_ID, SteamGameId=APP_ID)
+    # The first two switches select an isolated user directory and a separate
+    # Saved suffix for the native save-path builder in the Steam executable.
+    suffix = "PvPLabPeer" if peer else "PvPLab"
+    arguments = [str(exe), f"-UserDir={user_dir}", "-SaveToUserDir", f"-saveddirsuffix={suffix}",
+                 "-windowed", "-ResX=1280", "-ResY=720"]
+    if mode == "title-pvp":
+        # Pass the Engine overrides together, including both viewport sections.
+        arguments.append("-ini:Engine:[SystemSettings]:t.IdleWhenNotForeground=0,"
+                         "[SystemSettings]:Slate.bAllowThrottling=0,"
+                         "[/Script/Newera.NeweraGameViewportClient]:bPauseOnLossOfFocus=False,"
+                         "[/Script/Engine.GameViewportClient]:bPauseOnLossOfFocus=False")
+    process = subprocess.Popen(
+        arguments, cwd=exe.parent, env=environment, creationflags=subprocess.DETACHED_PROCESS,
+    )
+    print(f"Started lab process {process.pid}: {exe}")
+    print(f"Trace: {trace}")
+
+
+def status(mode):
+    directory = OUT / mode
+    trace = directory / "trace.txt"
+    if trace.is_file():
+        print(trace.read_text(encoding="utf-8"))
+    for name in ("TSMod_PvP_trace.txt", "TSMod_TitlePvP.log"):
+        arena_trace = directory / "runtime" / SHIPPING.parent / name
+        if arena_trace.is_file():
+            print(arena_trace.read_text(encoding="utf-8"))
+    snapshot = directory / "live_saves_before.json"
+    if snapshot.is_file():
+        changed = json.loads(snapshot.read_text(encoding="utf-8")) != save_hashes()
+        print("Live save hashes changed" if changed else "Live save hashes match the snapshot")
+        if changed:
+            raise SystemExit(1)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("inspect", "build", "launch", "status"))
+    parser.add_argument("mode", choices=MODES, nargs="?", default="baseline")
+    parser.add_argument("--test-pak", type=Path)
+    parser.add_argument("--fixture", type=Path, help="copy a manual save into lab slot 1")
+    parser.add_argument("--auto", action="store_true", help="run a map probe automatically from the title")
+    parser.add_argument("--peer", action="store_true", help="use the second isolated title PvP runtime")
+    parser.add_argument("--optional-host", action="store_true", help="enable native confirmation in the host lab")
+    parser.add_argument("--terrain-bridge", action="store_true", help="enable snow melt readback in an isolated PvP lab")
+    parser.add_argument("--overheal-bridge", action="store_true", help="enable excess HP in the isolated PvP guest")
+    parser.add_argument("--status-duration", action="store_true", help="read native status durations in the PvP lab")
+    parser.add_argument("--status-write", action="store_true", help="mirror native statuses in the PvP guest lab")
+    parser.add_argument("--buff-read", action="store_true", help="sample original buff durations in title PvP")
+    parser.add_argument("--move-read", action="store_true", help="observe native movement flags in an isolated title PvP runtime")
+    parser.add_argument("--inventory-probe", action="store_true", help="enable isolated battle inventory readback")
+    args = parser.parse_args()
+    if args.peer and (args.mode != "title-pvp" or args.action not in ("launch", "status") or args.fixture):
+        parser.error("--peer is available for title-pvp launch/status without a fixture")
+    if args.optional_host and (args.peer or args.mode != "title-pvp" or args.action != "launch"):
+        parser.error("--optional-host requires a title-pvp host launch")
+    if args.terrain_bridge and (args.mode != "title-pvp" or args.action != "launch"):
+        parser.error("--terrain-bridge requires a title-pvp launch")
+    if args.overheal_bridge and (not args.peer or args.mode != "title-pvp" or args.action != "launch"):
+        parser.error("--overheal-bridge requires a title-pvp guest launch")
+    if args.status_duration and (args.mode != "title-pvp" or args.action != "launch"):
+        parser.error("--status-duration requires a title-pvp launch")
+    if args.status_write and (not args.peer or not args.status_duration):
+        parser.error("--status-write requires a peer launch with --status-duration")
+    if args.buff_read and (args.mode != "title-pvp" or args.action != "launch"
+                          or args.terrain_bridge or args.overheal_bridge):
+        parser.error("--buff-read requires a title-pvp launch without terrain or overheal patches")
+    if args.move_read and (args.mode != "title-pvp" or args.action != "launch"
+                          or args.terrain_bridge or args.overheal_bridge or args.status_duration):
+        parser.error("--move-read requires a dedicated title-pvp launch")
+    if args.inventory_probe and (args.mode != "title-pvp" or args.action != "launch"
+                                or args.terrain_bridge or args.overheal_bridge
+                                or args.buff_read or args.move_read):
+        parser.error("--inventory-probe requires a title-pvp launch without terrain, overheal, buff or move patches")
+    if args.inventory_probe and args.peer and args.status_duration and not args.status_write:
+        parser.error("Combined guest inventory and status bridges require --status-write")
+    if args.action == "inspect":
+        inspect()
+    elif args.action == "build":
+        print(build_probe(args.mode, args.auto, args.fixture is not None))
+    elif args.action == "launch":
+        launch(args.mode, args.test_pak, args.fixture, args.auto, args.peer, args.optional_host, args.terrain_bridge,
+               args.overheal_bridge, args.status_duration, args.status_write, args.buff_read, args.move_read,
+               args.inventory_probe)
+    else:
+        status("title-pvp-peer" if args.peer else args.mode)
+
+
+if __name__ == "__main__":
+    main()

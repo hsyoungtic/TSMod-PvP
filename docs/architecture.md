@@ -1,0 +1,90 @@
+# 架构与接口
+
+## 运行路径与模块
+
+| 路径 | 职责 |
+| --- | --- |
+| `mods/title_pvp/rules.json`、`match_rules.py` | 声明预算 5000、最多每侧三人、对称人数、英雄唯一、部署分区和起始朝向。常规目录含 30 名原版可玩角色和 6 个士兵模板，默认 50 级，配置了 `hall`、`harbour`、`street`、`mine` 四个原版关卡。 |
+| `original_combat.py`、`build.py` | 从已安装 PAK 读取单位、单位成长、职业、装备、技能、攻击参数、增益和 WB 地图。分出 `moves`（近似浏览器原型）、`native_moves`（允许走原引擎）、`native_blocked`（原因列表）。生成 Python 与 Lua 共用的部署目录。合并标题、进度、四关卡、BattleBase 和中英文菜单文案。 |
+| `planner.py`、`match_rules.py` | 本地图形布阵与 JSON 导出。用技能点和金币扩展规则应从这里与 `rules.json` 一起变更。 |
+| `src/config.lua`、`title.lua`、`progress.lua` | 校验本地部署串/联机 profile。标题用原 Credits 挂钩进入自定义 PvP，创建新游戏上下文，进度挂钩打开已注册关卡。避免酒馆存档依赖。 |
+| `src/arena.lua`、`match.lua` | 阵容、等级、英雄装备/能力和阵营；禁用教学，跳过原剧情部署，处理撤退/胜负并返回 Startup。英雄可能使用 Master ID 当 actor 名，士兵使用 `PVP1_A` 一类名称，双方共用匹配的 slot ID。 |
+| `mods/tavern_pvp/src/battlebase_append.lua` | 共享原版回合、远程友敌关系、暂停和指令面板支撑。通常把注册阵容的回合转为玩家，保留 `UNIT_ABILITY`。离线每回合切换友敌关系，Steam 各端始终以本席为友军。接管自动存档，不使用剧情战斗命令存回正式存档。 |
+| `src/steam_match.lua` | 当前联网 Lua。选择、等回执、应用快照、旁观、主机远程施法、原版回合交接和回报。 |
+| `sync_match.py` | 房间 `Match`、同一实现上的 HTTP 同步战斗原型。维护席位、动作所有权、快照和超时。其 `cast` 路径可用近似公式。目标开发走 `--native-attack --host-actions`。 |
+| `steam_game.py` | `GameBridge` 在各端用文件连 Lua 与房间。脚本本身可不经 Steam 联网层，以同一房间驱动两个隔离实例。 |
+| `steam_pvp.py`、`steam_native.py` | Steam Lobby 和 SteamNetworkingMessages 的桥接。房间只在主机进程。无 `--game-dir` 会进入浏览器模式。 |
+| `optional_host.py` | 独立的原版 Lua 绑定跳板补丁。仅用于固定哈希的隔离主机 EXE，给 Teleport 提供原版玩家两次确认路径。 |
+| `src/effects_probe.lua`、`mods/tavern_pvp/lab/` | 诊断与隔离运行时。探针须 `--effects-probe` 构建、离线 PvP 并在 Win64 置 `TSMod_TitlePvP.effects-probe` 内容 `trace`。 |
+| `room.py`、`battle_link.py`、`src/network.lua` | 较早的 localhost 房间和文件战报实验，使用 12 位十六进制房间码。当前 `build.py` 仍复制两个 Python 文件，但不将 `network.lua` 合入关卡。`sync_match.py` 浏览器使用 8 位十六进制公共房间码或 24 位席位邀请码。两种码均与 Steam Lobby ID 独立。 |
+| `mods/tavern_coop/`、`mods/tavern_pvp/` | 早期酒馆/部署/原生 NPC 接管实验。除共享 BattleBase 及 lab 外，标题包不依赖单独安装它们。 |
+
+跟踪游戏资源时从 `decompiled/Newera_Handling/Battle/BattleBase.lua` 找 Lua 调度，以实际 PAK 的 DataTable 和原 EXE 校验。编译后 Lua 在生成的 `stage`，上游反编译资源无需随源发布。
+
+## 主机权威
+
+主机选招和客机选招都使用原版指令面板与目标光标。客机选择成功后先退出本地施法上下文，将技能 ID、目标格，以及 Teleport 的第二落点交给房间。`native_begin` 校验活动单位、版本、动作余额、TP、支持目录、格子和部分预检射程。房间的几何预检目前仍可能对带属性变化的原版目标过严。获得执行权后，主机验证活动 actor，使用 `SetCurrentAttackCommand(name,"UNIT_ATTACK",category,commandId,"")`、`ChangeBattleUnitAttackMode(category,commandId)`、`MoveBattleCursor(x,y)`、`DecideAITarget()` 和原版消息确认。读取 `GetCurrentAttackCommand()` 的类别和攻击参数，防止 Lua 选单与引擎参数错配。房间使用 `native_pending` 保存发动席、施术者、对象、攻击表、剩余时间、初次格和目的格。
+
+- 原版即时结算由 `BeginPlaySequenceForBattle(name,index,Category,InfoGopId)` 执行。Lua 执行原版 `OnStartUnitAction`、保留面向、等陷阱和处置伤害/未命中、动作后的连锁与动作结束事件。Swap Unit 先用 `IsAssignUnitSelectAbility`、`GetDefenderInfo()[1].Id` 验证实际目标，再 `SwapUnitPosition` 后运行原版序列及原版收尾。
+- 施法前后遍历存活单位。已知只纳入 HP、TP、位置、朝向及少数专项效果；数目变化且无法解释的异常状态使行动中止，避免默默接受遗漏状态。房间以 before/after 的差更新 HP、TP 并做范围/占位检查。原版状态缺失时可以失败。没有把原版伤害公式移植到这条路径。
+- `native_reject` 是主机在执行前退回客机招式，恢复剩余时间和输入，未扣房间动作或 TP。`native_abort` 适用于已执行而无法结算等故障，房间结束作平局。
+- 移动和撤销主要由房间计算可达范围并权威更新坐标，Lua 调用原版格位接口；这条路径不重放主机原版完整路径结算。移动后可攻击，攻击后也可移动。动作余量以及额外行动由房间显式约束。
+- 主机原版 `OnEndActiveUnitTurn` 推进 CT。房间等待 `engine_next`，主机在新回调中先执行 `OnPreStartActiveUnitCommandSelect`，再读取当时的 HP、TP、格位和朝向。原版跳过或行动前阵亡的单位由主机继续推进，主机在交接中完成原版跳过或额外触发，再回报下一名可行动单位。行为值为移动位 1 加行动位 2，首回合调度为 -1。交接期间至多剩一方存活时，主机可回报 `0-0@<rows>`，房间据此结束对局。Heavy Smash 与 `PENETRATE_ARROW_II` 在实验模式登记蓄力，释放后的结果随交接回报。
+- 房间的 `turn_preview` 为程序列表。主机原版引擎负责 CT 调度与行动顺序。客机行动条镜像实验导致客机崩溃，已撤掉；后续方案只同步单位集气值，让本地原版行动条自行更新。安全的 CT 读取接口尚未实现，因此集气值同步仍未接入。
+
+## 原版动作与回合交接
+
+| 阶段 | 推进条件 |
+| --- | --- |
+| 可选指令 | 房间检查当前版本、活动席位、动作余量及技能目录。客机提交后进入观察，文件桥 ACK 带回处理结果。 |
+| 原版确认和执行 | 房间持有 `native_pending`，主机确认原版目标并执行。确认失败走 `native_reject`，恢复计时。执行完成且无法同步结果时走 `native_abort` 或等待租约到期，房间判平局。 |
+| 结算入房间 | 房间校验 `native_result` 的单位、效果与地形后应用结果。需要换人时由主机推进原版 CT。 |
+| 等待原版交接 | 房间等待 `engine_next`。主机处理原版跳过、回合边界及迟发回调。房间校验交接后公布下一次行动或胜负。 |
+| 客机应用快照 | 客机等待 ACK 和主机待办清除，在本地引擎读回已启用的同步项。等到本席可行动且读回一致，才恢复指令输入。 |
+
+移动确认与撤销目前使用房间可达格和落点更新。Lua 的原版移动范围读数用于诊断。接入路径陷阱、梯子或改变移动属性的效果时，需要明确主机执行路径、移动反应与撤销的结算边界。
+
+## Steam 线上包
+
+`steam_native.py` 为 Windows x64 Steamworks flat ABI，App ID 1850510，默认 DLL 为 `Engine/Binaries/ThirdParty/Steamworks/Steamv151/Win64/steam_api64.dll`。接口使用 Matchmaking v009、NetworkingMessages v002、Utils v010、User v021，发送通道 49、标志 `8|32`，上限 50000 字节。为两人创建好友 Lobby，标记 `tsmod-pvp=1`，使用 Steam 64 位十进制 Lobby ID。只有同一 Lobby 中的对端会被接收，首个通过 PING 的合格 Steam 身份绑定客机。跨机器要求两个不同 Steam 账号；相同账号的双端验证走 `steam_game.py`。标题没有 Steam 输入房间码的组件，外部 Python CLI 负责加入。
+
+UTF-8 JSON envelope 包含 `protocol=16`、十进制字符串 `lobby`、请求 ID `request`、`kind`。有 `ping/pong`、`setup`、`view`、`command` 和 `response`。setup 结果为 `match/catalog/native_attack`，catalog 是生成的 `deployment.json` 文件 SHA-256。command 的 action 字段是带 `revision/action/target` 的对象。主机以完整当前 view 或 error 回应。guest RPC 当前请求超时 4 秒，无持久重连或房主迁移。确认手段为原版对局日志、房间状态和真实 Steam 测试，连接/握手可用不等同跨机器完整对局已验证。
+
+## Lua/Python 文件协议
+
+Steam 消息版本与这里的本地 ASCII 格式各自独立。原版结算和回合交接目标容量为 768 字符，其余命令目标容量为 512 字符。快照容量为 8192 字节。规划新增回报时按满编双方各三人及可同时出现的效果检查容量。
+
+属性增减益接入由原版攻击表和效果表驱动。普通单格、原版条件选人及全体友军效果复用同一条回报路径。构建检查基础效果、已装备的替换效果和时长强化能否用当前协议完整表达。主机在动作结算与交接时回报逐效果时长，客机逐项对齐并在读回后开放输入。已有机制新增技能时，按实际新增的目标模式或副作用补自动回归，共用已验证的双端机制证据。覆盖表仍逐招保留各自的证据范围。
+
+开启新的机制时先确认它会改变哪些主机状态以及客机何时读回。剩余机制包括原版可达格、精确异常状态变体及来源、库存与次数、动态战场对象、天气及全局地形、延迟与额外行动，以及复制和回溯涉及的历史状态。每类机制须验证其代表性的同回合结算、交接和边界情况，后续技能按原版参数复用接口。
+
+以下都在每端隔离 `Binaries/Win64`。房间短令牌是 Steam Lobby 低 48 位或本地随机 48 位的 12 位十六进制值。
+
+- `TSMod_TitlePvP.online`：`steam[-native] <session> <seat> <map> <p1 ids> <p2 ids> <p1 grids> <p2 grids> <p1 facings> <p2 facings>`。配置兼容省略格位/朝向的历史串。标题将校验后的串以前缀 `TSMod.TitlePvP.1` 写到 `TSMod_TitlePvP.request`，关卡一次性读取并清空。`TSMod_TitlePvP.txt` 是本地布阵器文件。
+- `TSMod_TitlePvP.steam-command`：ASCII 单行 `<session> <sequence> <revision> <verb> <target-or-none>`。`native_result` 和 `engine_next` 的目标最大 768 字符，其余目标最大 512 字符。verb 为 `ready/move/undo_move/move_wait/cast/native_begin/native_result/native_abort/native_reject/engine_next/wait/withdraw`。动作序号只增，桥单文件串行，每端独立 ACK。
+- `TSMod_TitlePvP.steam-state`：Python 临时文件后原子替换。Lua 最大读 8192 字节，心跳旧于 12 秒视为失联数据。以管道分段 `header | ready | reach | units | turn_preview | completed | frozen | bulwark | remote | visual`，异常状态桥开启时再附 `| statuses`。实际分隔符两侧无空格。header 严格依次为 `session revision ack failed winner active remain moved undo actionsLeft freeUsed schedule iceTest hostActions engineOrder unixHeartbeat`。随后按顺序附上可选标志 `optional_targets`、`terrain_bridge`、`overheal_bridge`，前置未启用的标志用 0 补齐。winner 0 运行、1/2 胜、3 平，active `0-0` 未开赛，schedule 破折号表示无交接。
+- 单位段每个记录 `seat-slot,x:y,hp,maxhp,tp,skill,facing`，分号隔开。技能始发 `skill@x:y`，Teleport 为 `skill@sourceX:sourceY@destX:destY`。技能结算目标 `attackFacing@id:oldHP:newHP:oldTP:newTP:x:y:facing;...`，冰箭另附 `@ice` 或 `@dry`。主机权威交接 `id@key:hp:tp:x:y:facing;...` 自首回合起携带单位回报。房间兼容旧首回合的单独活动 id，终局 id 可用 `0-0`。位置交换由目标和两条单位回报表达。
+- 地形段为冰格列表，出现火格时附加 `/火格列表`。隔离融雪试验可再附 `/x:y:revision,...`，用 `-` 补齐前面的空列表。范围火或冰的结算末尾附 `@x:y;x:y;...` 或 `@dry`。启用融雪时，范围火可再附一段 `@x:y;x:y;...`，仅记录这次原版施法后积雪消失且产生积水的格。客机按格和回报版本去重，在读回雪已消失且积水存在后才开放操作。Bulwark 列表为 `id:castRevision:remainingTurns`，视效段记录 revision、actor、facing、effect、sound 及受影响单位的 HP/TP 变化、优先行动提示。Steam wire 和文件 IPC 是独立层。
+
+### 原版回报的公共字段
+
+`native_result` 的动作前后单位记录和 `engine_next` 的交接单位记录各自保留自己的格式。Lua 在二者末尾按同一顺序拼接以下可选段，Python 房间先校验，再应用公共状态。招式特有的目标、落点和地形范围仍由各自的规则验证。
+
+| 后缀 | 内容 |
+| --- | --- |
+| `@F:` | 自然熄灭或被清除的已记录火格。 |
+| `@R:` | 冰面解除、清雪、积水生成及消退的格位变化。 |
+| `@S:` | 状态桥回报每个存活单位的毒、黑暗、睡眠和活化。新版 `X;` 格式逐槽传持续回合、状态行、技能名代码与施术者 ID。旧格式按动作推断施术者。 |
+| `@V:` | 增益桥开启时，每个存活单位按 `buff_schema.py` 排列的原版效果时长。 |
+
+两个效果桥开启后都要求完整的存活单位记录。原版增益读取失败时，动作走现有中止分支，交接则等待下一次采样或交接超时。
+
+新版隔离状态桥在每端独立解析原版行名。精确记录按顺序编码槽、回合数、状态行、技能名和施术者，`0` 表示空技能名，`00` 表示无可解析的施术者。客机以原版状态行的基础回合数计算写入偏移，并在状态行、余量、施术者与技能名读回一致后恢复输入。旧版大厅已验证普通毒和黑暗到期。精确协议已在大厅验证普通毒和黑暗的来源与到期，并通过房间和 Lua 回归覆盖毒变体、空来源及未知值。原版变体、复施和来源失效待实机。
+
+生成的房间最大 HP 包含已装备武器的永久固定 HP 修正。大厅的原版首回合回报与安娜 490、修艾特 487 的目录上限一致。被动回复沿用主机的回合交接回报。
+
+## 客机接收与输入
+
+`submitOrder` 将 guest 指令写入文件后进入观察模式，允许镜头/光标和本地引擎所在格的单位详情，但只读观察时无下一条提交。等 ACK、主机远程动作/回合交接结束，再从引擎读回 HP、TP、格位和四向朝向。位置对换先拿有效空部署格做临时放置，使用 `SetActorMapGridLocation` 完成两格，再读回以免以旧格开始下一步。此修复已自动验证。客机详情在快照版本变化时关闭，之后可重新检查。未收到回执 20 秒会退出该场，旧命令不会被静默重发。此输入门控用于当前主机权威路径。旧的本端原版攻击租约 `send` 仍用同步返回。
+
+死亡时尝试销毁 actor，当前活动单位延后处理。客机可按启用的实验模式读回火、冰、积水、清雪、专项异常状态以及逐 ID 增减益。客机集气值同步仍待实现安全的单位级原版读取与写入接口。完整状态表、陷阱对象和任意地形变化仍属后续范围。

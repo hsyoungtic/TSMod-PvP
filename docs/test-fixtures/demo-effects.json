@@ -1,0 +1,40 @@
+{
+  "version": 2,
+  "map": "harbour",
+  "teams": [
+    [
+      {
+        "unit": "p003",
+        "cell": "2:10",
+        "facing": "east"
+      },
+      {
+        "unit": "p004",
+        "cell": "2:11",
+        "facing": "east"
+      },
+      {
+        "unit": "p010",
+        "cell": "2:12",
+        "facing": "east"
+      }
+    ],
+    [
+      {
+        "unit": "p001",
+        "cell": "22:10",
+        "facing": "west"
+      },
+      {
+        "unit": "bow",
+        "cell": "22:11",
+        "facing": "west"
+      },
+      {
+        "unit": "p005",
+        "cell": "22:12",
+        "facing": "west"
+      }
+    ]
+  ]
+}

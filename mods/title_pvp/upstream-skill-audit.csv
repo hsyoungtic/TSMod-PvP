@@ -1,0 +1,390 @@
+﻿角色,类型,技能或节点,按说明识别的依赖,来源
+Booker,武器技能,At Your Service,移动与本回合历史; 行动队列与触发时机; 当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#weapon-skill
+Booker,passive,Act Again ★,移动与本回合历史,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#moves
+Booker,command,Throw Poison ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#moves
+Booker,command,Charge TP ★,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#moves
+Booker,passive,Assailing the Afflicted ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#moves
+Booker,command,Sleeping Draught,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#moves
+Booker,command,Antidote Kit,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#moves
+Booker,passive,Resist Sleep/Immobility/Fury ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#moves
+Booker,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#weapon-and-upgrade-tree
+Booker,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#weapon-and-upgrade-tree
+Booker,武器升级节点,Strength Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#weapon-and-upgrade-tree
+Booker,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#weapon-and-upgrade-tree
+Booker,武器升级节点,Throw Poison Success Rate Up,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#weapon-and-upgrade-tree
+Booker,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#weapon-and-upgrade-tree
+Booker,武器升级节点,Strength Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#weapon-and-upgrade-tree
+Booker,武器升级节点,Throw Poison TP -1,当前HP、TP或资源; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#weapon-and-upgrade-tree
+Booker,武器升级节点,Sleeping Draught Success Rate Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#weapon-and-upgrade-tree
+Booker,武器升级节点,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#weapon-and-upgrade-tree
+Booker,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#weapon-and-upgrade-tree
+Booker,武器升级节点,Throw Poison Range +1,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Booker.md#weapon-and-upgrade-tree
+Clarus,武器技能,Smuggle,当前HP、TP或资源; 出战成员或实体,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#weapon-skill
+Clarus,command,Coin Toss ★,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#moves
+Clarus,command,Money Talks ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#moves
+Clarus,passive,Knight's Bane ★,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#moves
+Clarus,command,Embargo,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#moves
+Clarus,passive,Resist Poison/Immobility/Blindness ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#moves
+Clarus,passive,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#moves
+Clarus,command,Everyone Has a Price,行动队列与触发时机; 当前HP、TP或资源; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#moves
+Clarus,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#weapon-and-upgrade-tree
+Clarus,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#weapon-and-upgrade-tree
+Clarus,武器升级节点,Strength Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#weapon-and-upgrade-tree
+Clarus,武器升级节点,Magic Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#weapon-and-upgrade-tree
+Clarus,武器升级节点,Coin Toss Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#weapon-and-upgrade-tree
+Clarus,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#weapon-and-upgrade-tree
+Clarus,武器升级节点,Strength Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#weapon-and-upgrade-tree
+Clarus,武器升级节点,Money Talks Range +1,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#weapon-and-upgrade-tree
+Clarus,武器升级节点,Embargo Range +1,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#weapon-and-upgrade-tree
+Clarus,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#weapon-and-upgrade-tree
+Clarus,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#weapon-and-upgrade-tree
+Clarus,武器升级节点,Everyone Has a Price TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Clarus.md#weapon-and-upgrade-tree
+Dragan,武器技能,Ignite,当前HP、TP或资源; 状态、时限或免疫; 位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#weapon-skill
+Dragan,command,Scorch ★,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#moves
+Dragan,command,Oil,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#moves
+Dragan,command,Sticky Charge,行动队列与触发时机; 反击与伤害触发,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#moves
+Dragan,command,Blasting Charge,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#moves
+Dragan,passive,Fireproof,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#moves
+Dragan,passive,Resist Poison/Silence/Fury,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#moves
+Dragan,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#weapon-and-upgrade-tree
+Dragan,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#weapon-and-upgrade-tree
+Dragan,武器升级节点,Magic Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#weapon-and-upgrade-tree
+Dragan,武器升级节点,Magic Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#weapon-and-upgrade-tree
+Dragan,武器升级节点,Scorch Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#weapon-and-upgrade-tree
+Dragan,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#weapon-and-upgrade-tree
+Dragan,武器升级节点,Magic Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#weapon-and-upgrade-tree
+Dragan,武器升级节点,Scorch TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#weapon-and-upgrade-tree
+Dragan,武器升级节点,Sticky Charge Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#weapon-and-upgrade-tree
+Dragan,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#weapon-and-upgrade-tree
+Dragan,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#weapon-and-upgrade-tree
+Dragan,武器升级节点,Oil Range +1,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Dragan.md#weapon-and-upgrade-tree
+Erika,武器技能,Smoke Bomb,当前HP、TP或资源; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#weapon-skill
+Erika,command,Playing with Fire ★,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#moves
+Erika,command,Oil ★,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#moves
+Erika,command,You're Welcome ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#moves
+Erika,command,Withering Glance,当前HP、TP或资源; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#moves
+Erika,passive,Blessing of Fire ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#moves
+Erika,passive,Resist Paralysis/Silence/Blindness ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#moves
+Erika,passive,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#moves
+Erika,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#weapon-and-upgrade-tree
+Erika,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#weapon-and-upgrade-tree
+Erika,武器升级节点,Strength Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#weapon-and-upgrade-tree
+Erika,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#weapon-and-upgrade-tree
+Erika,武器升级节点,Playing with Fire Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#weapon-and-upgrade-tree
+Erika,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#weapon-and-upgrade-tree
+Erika,武器升级节点,Strength Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#weapon-and-upgrade-tree
+Erika,武器升级节点,Playing with Fire TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#weapon-and-upgrade-tree
+Erika,武器升级节点,Oil Range +1,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#weapon-and-upgrade-tree
+Erika,武器升级节点,Magic Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#weapon-and-upgrade-tree
+Erika,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#weapon-and-upgrade-tree
+Erika,武器升级节点,Withering Glance TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Erika.md#weapon-and-upgrade-tree
+Exharme,武器技能,Rouse Troops ★,当前HP、TP或资源; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#weapon-skill
+Exharme,command,Sandstorm ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#moves
+Exharme,passive,Knight's Bane ★,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#moves
+Exharme,passive,Opportune Attack,移动与本回合历史; 位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#moves
+Exharme,command,Charisma ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#moves
+Exharme,passive,Resist Immobility/Blindness/Fury ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#moves
+Exharme,passive,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#moves
+Exharme,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#weapon-and-upgrade-tree
+Exharme,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#weapon-and-upgrade-tree
+Exharme,武器升级节点,Strength Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#weapon-and-upgrade-tree
+Exharme,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#weapon-and-upgrade-tree
+Exharme,武器升级节点,Sandstorm Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#weapon-and-upgrade-tree
+Exharme,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#weapon-and-upgrade-tree
+Exharme,武器升级节点,Strength Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#weapon-and-upgrade-tree
+Exharme,武器升级节点,Sandstorm TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#weapon-and-upgrade-tree
+Exharme,武器升级节点,Sandstorm Effect Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#weapon-and-upgrade-tree
+Exharme,武器升级节点,Speed Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#weapon-and-upgrade-tree
+Exharme,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#weapon-and-upgrade-tree
+Exharme,武器升级节点,Charisma Success Rate Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Exharme.md#weapon-and-upgrade-tree
+Gustadolph,武器技能,Fire the Deathsknell,当前HP、TP或资源; 位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#weapon-skill
+Gustadolph,command,Icy Edge ★,状态、时限或免疫; 位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#moves
+Gustadolph,command,Blizzard ★,状态、时限或免疫; 位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#moves
+Gustadolph,passive,Blessing of Ice ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#moves
+Gustadolph,command,Absolute Zero ★,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#moves
+Gustadolph,passive,Resist Sleep/Silence/Fury ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#moves
+Gustadolph,passive,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#moves
+Gustadolph,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#weapon-and-upgrade-tree
+Gustadolph,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#weapon-and-upgrade-tree
+Gustadolph,武器升级节点,Strength Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#weapon-and-upgrade-tree
+Gustadolph,武器升级节点,Magic Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#weapon-and-upgrade-tree
+Gustadolph,武器升级节点,Icy Edge Damage Up,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#weapon-and-upgrade-tree
+Gustadolph,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#weapon-and-upgrade-tree
+Gustadolph,武器升级节点,Strength Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#weapon-and-upgrade-tree
+Gustadolph,武器升级节点,Blizzard TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#weapon-and-upgrade-tree
+Gustadolph,武器升级节点,Absolute Zero TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#weapon-and-upgrade-tree
+Gustadolph,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#weapon-and-upgrade-tree
+Gustadolph,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#weapon-and-upgrade-tree
+Gustadolph,武器升级节点,Absolute Zero Range Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Gustadolph.md#weapon-and-upgrade-tree
+Idore,武器技能,Puppet Master ★,当前HP、TP或资源; 位置、朝向或地图状态; 出战成员或实体,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#weapon-skill
+Idore,command,Raging Winds ★,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#moves
+Idore,command,TP Region ★,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#moves
+Idore,command,Icy Impediment ★,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#moves
+Idore,command,Spell for Speed ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#moves
+Idore,command,Drain Life ★,当前HP、TP或资源; 位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#moves
+Idore,command,Issue Orders ★,行动队列与触发时机; 当前HP、TP或资源; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#moves
+Idore,command,Bolt of Judgment ★,状态、时限或免疫; 位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#moves
+Idore,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#weapon-and-upgrade-tree
+Idore,武器升级节点,Initial TP+ ★,行动队列与触发时机; 当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#weapon-and-upgrade-tree
+Idore,武器升级节点,Magic Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#weapon-and-upgrade-tree
+Idore,武器升级节点,Resist All ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#weapon-and-upgrade-tree
+Idore,武器升级节点,Raging Winds Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#weapon-and-upgrade-tree
+Idore,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#weapon-and-upgrade-tree
+Idore,武器升级节点,Act Again ★,移动与本回合历史,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#weapon-and-upgrade-tree
+Idore,武器升级节点,Icy Impediment Range +1,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#weapon-and-upgrade-tree
+Idore,武器升级节点,Bolt of Judgment TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#weapon-and-upgrade-tree
+Idore,武器升级节点,Divine Blessing ★,行动队列与触发时机; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#weapon-and-upgrade-tree
+Idore,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#weapon-and-upgrade-tree
+Idore,武器升级节点,Puppet Master TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Idore.md#weapon-and-upgrade-tree
+Jerrom,武器技能,Uprising,行动队列与触发时机; 当前HP、TP或资源; 位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#weapon-skill
+Jerrom,command,Skyward Spear ★,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#moves
+Jerrom,passive,Lateral Jump +1 ★,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#moves
+Jerrom,command,Rise Up,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#moves
+Jerrom,command,Allure ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#moves
+Jerrom,passive,Resist Blind/Fury ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#moves
+Jerrom,passive,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#moves
+Jerrom,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#weapon-and-upgrade-tree
+Jerrom,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#weapon-and-upgrade-tree
+Jerrom,武器升级节点,Strength Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#weapon-and-upgrade-tree
+Jerrom,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#weapon-and-upgrade-tree
+Jerrom,武器升级节点,Skyward Spear Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#weapon-and-upgrade-tree
+Jerrom,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#weapon-and-upgrade-tree
+Jerrom,武器升级节点,Strength Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#weapon-and-upgrade-tree
+Jerrom,武器升级节点,Skyward Spear TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#weapon-and-upgrade-tree
+Jerrom,武器升级节点,Rise Up Range +1,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#weapon-and-upgrade-tree
+Jerrom,武器升级节点,Speed Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#weapon-and-upgrade-tree
+Jerrom,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#weapon-and-upgrade-tree
+Jerrom,武器升级节点,Allure Success Rate Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Jerrom.md#weapon-and-upgrade-tree
+Kamsell,武器技能,Summary Judgment,当前HP、TP或资源; 状态、时限或免疫; 位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#weapon-skill
+Kamsell,command,Unstoppable Spear ★,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#moves
+Kamsell,passive,Physical Counter ★,反击与伤害触发,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#moves
+Kamsell,command,Curfew,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#moves
+Kamsell,command,Landing Impact ★,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#moves
+Kamsell,passive,Absorb Lightning ★,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#moves
+Kamsell,passive,Resist Paralysis/Silence/Blindness ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#moves
+Kamsell,passive,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#moves
+Kamsell,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#weapon-and-upgrade-tree
+Kamsell,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#weapon-and-upgrade-tree
+Kamsell,武器升级节点,Strength Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#weapon-and-upgrade-tree
+Kamsell,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#weapon-and-upgrade-tree
+Kamsell,武器升级节点,Unstoppable Spear Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#weapon-and-upgrade-tree
+Kamsell,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#weapon-and-upgrade-tree
+Kamsell,武器升级节点,Strength Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#weapon-and-upgrade-tree
+Kamsell,武器升级节点,Unstoppable Spear TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#weapon-and-upgrade-tree
+Kamsell,武器升级节点,Curfew Range +1,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#weapon-and-upgrade-tree
+Kamsell,武器升级节点,Magic Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#weapon-and-upgrade-tree
+Kamsell,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#weapon-and-upgrade-tree
+Kamsell,武器升级节点,Landing Impact TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Kamsell.md#weapon-and-upgrade-tree
+Landroi,武器技能,Heroic End,当前HP、TP或资源; 状态、时限或免疫; 出战成员或实体,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#weapon-skill
+Landroi,command,Shadowstitching Arrow ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#moves
+Landroi,command,Staggering Arrow ★,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#moves
+Landroi,command,Scorched Harvest,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#moves
+Landroi,command,Loyal Vigil,行动队列与触发时机; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#moves
+Landroi,passive,Resist Blind/Fury ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#moves
+Landroi,passive,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#moves
+Landroi,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#weapon-and-upgrade-tree
+Landroi,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#weapon-and-upgrade-tree
+Landroi,武器升级节点,Strength Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#weapon-and-upgrade-tree
+Landroi,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#weapon-and-upgrade-tree
+Landroi,武器升级节点,Staggering Arrow TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#weapon-and-upgrade-tree
+Landroi,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#weapon-and-upgrade-tree
+Landroi,武器升级节点,Strength Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#weapon-and-upgrade-tree
+Landroi,武器升级节点,Shadowstitching Arrow Success Rate Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#weapon-and-upgrade-tree
+Landroi,武器升级节点,Scorched Harvest Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#weapon-and-upgrade-tree
+Landroi,武器升级节点,Magic Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#weapon-and-upgrade-tree
+Landroi,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#weapon-and-upgrade-tree
+Landroi,武器升级节点,Loyal Vigil TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Landroi.md#weapon-and-upgrade-tree
+Lyla,武器技能,Stop Time,移动与本回合历史; 行动队列与触发时机; 当前HP、TP或资源; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#weapon-skill
+Lyla,command,Slow ★,行动队列与触发时机; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#moves
+Lyla,command,Delayed Casting ★,行动队列与触发时机,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#moves
+Lyla,passive,Extending Your Reach,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#moves
+Lyla,command,Temporal Suspension ★,行动队列与触发时机; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#moves
+Lyla,passive,Resist Poison/Silence/Fury ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#moves
+Lyla,passive,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#moves
+Lyla,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#weapon-and-upgrade-tree
+Lyla,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#weapon-and-upgrade-tree
+Lyla,武器升级节点,Magic Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#weapon-and-upgrade-tree
+Lyla,武器升级节点,Magic Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#weapon-and-upgrade-tree
+Lyla,武器升级节点,Slow Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#weapon-and-upgrade-tree
+Lyla,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#weapon-and-upgrade-tree
+Lyla,武器升级节点,Magic Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#weapon-and-upgrade-tree
+Lyla,武器升级节点,Delayed Casting TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#weapon-and-upgrade-tree
+Lyla,武器升级节点,Slow Range +1,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#weapon-and-upgrade-tree
+Lyla,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#weapon-and-upgrade-tree
+Lyla,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#weapon-and-upgrade-tree
+Lyla,武器升级节点,Stop Time TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Lyla.md#weapon-and-upgrade-tree
+Patriatte,武器技能,Patriatte's Gambit,当前HP、TP或资源; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#weapon-skill
+Patriatte,command,Blinding Arrow ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#moves
+Patriatte,command,Embolden ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#moves
+Patriatte,command,Propaganda,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#moves
+Patriatte,command,Edged Arrow ★,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#moves
+Patriatte,passive,Resist Poison/Silence/Sleep ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#moves
+Patriatte,passive,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#moves
+Patriatte,command,Royal Decree,行动队列与触发时机,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#moves
+Patriatte,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#weapon-and-upgrade-tree
+Patriatte,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#weapon-and-upgrade-tree
+Patriatte,武器升级节点,Strength Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#weapon-and-upgrade-tree
+Patriatte,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#weapon-and-upgrade-tree
+Patriatte,武器升级节点,Blinding Arrow Success Rate Up,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#weapon-and-upgrade-tree
+Patriatte,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#weapon-and-upgrade-tree
+Patriatte,武器升级节点,Strength Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#weapon-and-upgrade-tree
+Patriatte,武器升级节点,Embolden Range +1,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#weapon-and-upgrade-tree
+Patriatte,武器升级节点,Edged Arrow Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#weapon-and-upgrade-tree
+Patriatte,武器升级节点,Magic Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#weapon-and-upgrade-tree
+Patriatte,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#weapon-and-upgrade-tree
+Patriatte,武器升级节点,Edged Arrow TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Patriatte.md#weapon-and-upgrade-tree
+Plinius,武器技能,Cryostasis,行动队列与触发时机; 当前HP、TP或资源; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#weapon-skill
+Plinius,command,Icy Breath ★,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#moves
+Plinius,command,Cold Compress,行动队列与触发时机; 当前HP、TP或资源; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#moves
+Plinius,command,Frozen Fortitude,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#moves
+Plinius,command,Winter's Touch,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#moves
+Plinius,passive,Blessing of Ice ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#moves
+Plinius,passive,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#moves
+Plinius,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#weapon-and-upgrade-tree
+Plinius,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#weapon-and-upgrade-tree
+Plinius,武器升级节点,Magic Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#weapon-and-upgrade-tree
+Plinius,武器升级节点,Magic Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#weapon-and-upgrade-tree
+Plinius,武器升级节点,Icy Breath Damage Up,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#weapon-and-upgrade-tree
+Plinius,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#weapon-and-upgrade-tree
+Plinius,武器升级节点,Magic Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#weapon-and-upgrade-tree
+Plinius,武器升级节点,Cold Compress Range +1,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#weapon-and-upgrade-tree
+Plinius,武器升级节点,Icy Breath TP -1,当前HP、TP或资源; 位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#weapon-and-upgrade-tree
+Plinius,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#weapon-and-upgrade-tree
+Plinius,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#weapon-and-upgrade-tree
+Plinius,武器升级节点,Cryostasis Range +1,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Plinius.md#weapon-and-upgrade-tree
+Rufus,武器技能,Knock Back ★,当前HP、TP或资源; 位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#weapon-skill
+Rufus,command,Bolster ★,当前HP、TP或资源; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#moves
+Rufus,command,Pitch ★,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#moves
+Rufus,command,Armor Break ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#moves
+Rufus,command,Herosbane,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#moves
+Rufus,passive,Resist Paralysis/Silence/Sleep ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#moves
+Rufus,passive,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#moves
+Rufus,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#weapon-and-upgrade-tree
+Rufus,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#weapon-and-upgrade-tree
+Rufus,武器升级节点,Strength Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#weapon-and-upgrade-tree
+Rufus,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#weapon-and-upgrade-tree
+Rufus,武器升级节点,Pitch Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#weapon-and-upgrade-tree
+Rufus,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#weapon-and-upgrade-tree
+Rufus,武器升级节点,Strength Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#weapon-and-upgrade-tree
+Rufus,武器升级节点,Armor Break Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#weapon-and-upgrade-tree
+Rufus,武器升级节点,Armor Break TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#weapon-and-upgrade-tree
+Rufus,武器升级节点,Physical Defense Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#weapon-and-upgrade-tree
+Rufus,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#weapon-and-upgrade-tree
+Rufus,武器升级节点,Herosbane Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Rufus.md#weapon-and-upgrade-tree
+Silvio,武器技能,Embezzle,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#weapon-skill
+Silvio,command,TP Break ★,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#moves
+Silvio,command,Marching Orders ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#moves
+Silvio,command,Seize the Moment,移动与本回合历史; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#moves
+Silvio,command,Enrage ★,行动队列与触发时机; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#moves
+Silvio,passive,Resist Poison/Immobility/Blindness ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#moves
+Silvio,passive,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#moves
+Silvio,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#weapon-and-upgrade-tree
+Silvio,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#weapon-and-upgrade-tree
+Silvio,武器升级节点,Strength Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#weapon-and-upgrade-tree
+Silvio,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#weapon-and-upgrade-tree
+Silvio,武器升级节点,TP Break Damage Up,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#weapon-and-upgrade-tree
+Silvio,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#weapon-and-upgrade-tree
+Silvio,武器升级节点,Strength Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#weapon-and-upgrade-tree
+Silvio,武器升级节点,TP Break TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#weapon-and-upgrade-tree
+Silvio,武器升级节点,Enrage Success Rate Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#weapon-and-upgrade-tree
+Silvio,武器升级节点,Magic Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#weapon-and-upgrade-tree
+Silvio,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#weapon-and-upgrade-tree
+Silvio,武器升级节点,Marching Orders Range +1,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Silvio.md#weapon-and-upgrade-tree
+Sorsley,武器技能,Salt Tax,当前HP、TP或资源; 反击与伤害触发; 位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#weapon-skill
+Sorsley,command,Slumber Stab ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#moves
+Sorsley,passive,Hinder Offenses ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#moves
+Sorsley,command,Salt Spray,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#moves
+Sorsley,command,Delegate,行动队列与触发时机; 当前HP、TP或资源; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#moves
+Sorsley,passive,Resist Paralysis/Silence/Sleep ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#moves
+Sorsley,passive,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#moves
+Sorsley,passive,Hoarded Wealth,移动与本回合历史; 当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#moves
+Sorsley,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#weapon-and-upgrade-tree
+Sorsley,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#weapon-and-upgrade-tree
+Sorsley,武器升级节点,Magic Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#weapon-and-upgrade-tree
+Sorsley,武器升级节点,Magic Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#weapon-and-upgrade-tree
+Sorsley,武器升级节点,Salt Spray Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#weapon-and-upgrade-tree
+Sorsley,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#weapon-and-upgrade-tree
+Sorsley,武器升级节点,Magic Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#weapon-and-upgrade-tree
+Sorsley,武器升级节点,Slumber Stab Success Rate Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#weapon-and-upgrade-tree
+Sorsley,武器升级节点,Delegate TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#weapon-and-upgrade-tree
+Sorsley,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#weapon-and-upgrade-tree
+Sorsley,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#weapon-and-upgrade-tree
+Sorsley,武器升级节点,Salt Tax Range +1,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sorsley.md#weapon-and-upgrade-tree
+Svarog,武器技能,Eruption ★,当前HP、TP或资源; 位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#weapon-skill
+Svarog,command,Knock Back ★,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#moves
+Svarog,passive,Fireproof ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#moves
+Svarog,command,Forge Strike,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#moves
+Svarog,command,Fortify,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#moves
+Svarog,command,Moment of Truth,当前HP、TP或资源; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#moves
+Svarog,passive,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#moves
+Svarog,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#weapon-and-upgrade-tree
+Svarog,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#weapon-and-upgrade-tree
+Svarog,武器升级节点,Strength Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#weapon-and-upgrade-tree
+Svarog,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#weapon-and-upgrade-tree
+Svarog,武器升级节点,Forge Strike Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#weapon-and-upgrade-tree
+Svarog,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#weapon-and-upgrade-tree
+Svarog,武器升级节点,Strength Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#weapon-and-upgrade-tree
+Svarog,武器升级节点,Knock Back TP -1,当前HP、TP或资源; 位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#weapon-and-upgrade-tree
+Svarog,武器升级节点,Forge Strike TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#weapon-and-upgrade-tree
+Svarog,武器升级节点,Magic Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#weapon-and-upgrade-tree
+Svarog,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#weapon-and-upgrade-tree
+Svarog,武器升级节点,Knock Back Damage Up,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Svarog.md#weapon-and-upgrade-tree
+Sycras,武器技能,Crackdown,当前HP、TP或资源; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#weapon-skill
+Sycras,command,Cheer ★,当前HP、TP或资源; 状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#moves
+Sycras,command,Apprehend ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#moves
+Sycras,command,Detain,行动队列与触发时机,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#moves
+Sycras,command,Knock Back ★,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#moves
+Sycras,passive,Resist Poison/Silence/Sleep ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#moves
+Sycras,passive,Keep the Peace,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#moves
+Sycras,passive,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#moves
+Sycras,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#weapon-and-upgrade-tree
+Sycras,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#weapon-and-upgrade-tree
+Sycras,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#weapon-and-upgrade-tree
+Sycras,武器升级节点,Magic Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#weapon-and-upgrade-tree
+Sycras,武器升级节点,Cheer Range Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#weapon-and-upgrade-tree
+Sycras,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#weapon-and-upgrade-tree
+Sycras,武器升级节点,HP Up II,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#weapon-and-upgrade-tree
+Sycras,武器升级节点,Apprehend TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#weapon-and-upgrade-tree
+Sycras,武器升级节点,Apprehend Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#weapon-and-upgrade-tree
+Sycras,武器升级节点,Physical Defense Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#weapon-and-upgrade-tree
+Sycras,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#weapon-and-upgrade-tree
+Sycras,武器升级节点,Cheer Effect Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Sycras.md#weapon-and-upgrade-tree
+Symon,武器技能,Under Conviction's Banner,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#weapon-skill
+Symon,command,Great Spinning Slash ★,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#moves
+Symon,passive,Desperate Might ★,当前HP、TP或资源; 反击与伤害触发,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#moves
+Symon,command,Saltiron Valor,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#moves
+Symon,command,Shielding Stance,当前HP、TP或资源; 状态、时限或免疫; 反击与伤害触发; 位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#moves
+Symon,passive,Resist Paralysis/Silence/Sleep,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#moves
+Symon,passive,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#moves
+Symon,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#weapon-and-upgrade-tree
+Symon,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#weapon-and-upgrade-tree
+Symon,武器升级节点,Strength Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#weapon-and-upgrade-tree
+Symon,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#weapon-and-upgrade-tree
+Symon,武器升级节点,Great Spinning Slash Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#weapon-and-upgrade-tree
+Symon,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#weapon-and-upgrade-tree
+Symon,武器升级节点,Strength Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#weapon-and-upgrade-tree
+Symon,武器升级节点,Great Spinning Slash TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#weapon-and-upgrade-tree
+Symon,武器升级节点,Saltiron Valor Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#weapon-and-upgrade-tree
+Symon,武器升级节点,Magic Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#weapon-and-upgrade-tree
+Symon,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#weapon-and-upgrade-tree
+Symon,武器升级节点,Shielding Stance TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Symon.md#weapon-and-upgrade-tree
+Thalas,武器技能,Gale of State,当前HP、TP或资源; 位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#weapon-skill
+Thalas,command,Windstorm ★,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#moves
+Thalas,command,Good Grief ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#moves
+Thalas,command,Fierce Wind ★,位置、朝向或地图状态,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#moves
+Thalas,command,Flame Ward ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#moves
+Thalas,passive,Blessing of Wind ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#moves
+Thalas,passive,Resist Poison/Silence/Fury ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#moves
+Thalas,passive,Resist Temptation/Instant Death ★,状态、时限或免疫,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#moves
+Thalas,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#weapon-and-upgrade-tree
+Thalas,武器升级节点,HP Up I,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#weapon-and-upgrade-tree
+Thalas,武器升级节点,Magic Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#weapon-and-upgrade-tree
+Thalas,武器升级节点,Magic Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#weapon-and-upgrade-tree
+Thalas,武器升级节点,Windstorm Damage Up,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#weapon-and-upgrade-tree
+Thalas,武器升级节点,Weapon Damage Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#weapon-and-upgrade-tree
+Thalas,武器升级节点,Magic Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#weapon-and-upgrade-tree
+Thalas,武器升级节点,Fierce Wind Range +1,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#weapon-and-upgrade-tree
+Thalas,武器升级节点,Flame Ward Range +1,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#weapon-and-upgrade-tree
+Thalas,武器升级节点,Physical Defense Up I,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#weapon-and-upgrade-tree
+Thalas,武器升级节点,Weapon Damage Up II,静态数值或一次性效果，仍需验证执行,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#weapon-and-upgrade-tree
+Thalas,武器升级节点,Gale of State TP -1,当前HP、TP或资源,https://github.com/tmoneymcgetbunz/TSMod/blob/e7eabf02ae6362aaeda6d69fb31c83c421207bc5/characters/Thalas.md#weapon-and-upgrade-tree

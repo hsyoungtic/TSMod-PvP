@@ -10,12 +10,15 @@ import paths
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dtparse, tspak, uasset_edit as U
 
-GAME_PAK = paths.game_pak()
 mod = sys.argv[1]
 stage = os.path.join(mod, 'stage') if os.path.isdir(os.path.join(mod, 'stage')) else os.path.join(mod, 'build', 'stage')
-pak = tspak.Pak(GAME_PAK)
+if not os.path.isdir(stage):
+    raise SystemExit(f'No staging directory for {mod}')
+pak = tspak.Pak(paths.game_pak())
 ok_all = True
+asset_count = 0
 for root, _, files in os.walk(stage):
+    asset_count += len(files)
     for fn in files:
         if not fn.endswith('.uasset'): continue
         p = os.path.join(root, fn)
@@ -42,4 +45,8 @@ for root, _, files in os.walk(stage):
         if unsplit or dupes: print(f'    !! {rel.split("/")[-1]}: unsplit numbered names {unsplit[:5]} dupes={dupes}')
         ok_all &= good
         print(f"{'OK ' if good else 'BAD'} {rel.split('/')[-1]}: rows {len(vrows)}->{len(rows)} changed={changed} added={[(k, rows[k].get('SelfId', {}).get('v')) for k in added]} sizes={sizes} newbadhash={sorted(set(bad) - set(vbad))}")
-print('ALL OK' if ok_all else 'PROBLEMS FOUND')
+if not asset_count:
+    raise SystemExit(f'Empty staging directory: {stage}')
+if not ok_all:
+    raise SystemExit('PROBLEMS FOUND')
+print('ALL OK')

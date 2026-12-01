@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PvP 同步测试</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#151a1c;color:#eee3cf}
+*{box-sizing:border-box}body{margin:0}main{max-width:1240px;margin:auto;padding:24px}
+h1{font-size:28px;color:#e9c17b;margin:0 0 8px}p{margin:8px 0}
+button,input{font:inherit;border:1px solid #665639;border-radius:5px;padding:8px 12px;background:#282a28;color:inherit}
+button:enabled{cursor:pointer}button:disabled{opacity:.44}button[aria-pressed=true]{outline:2px solid #e9c17b}
+#battle{gap:14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,250px)}[hidden]{display:none!important}
+header,#join{padding:12px 0}header{display:flex;gap:14px;flex-wrap:wrap;align-items:center}#clock{font-variant-numeric:tabular-nums;color:#e9c17b}
+.boardwrap,aside{background:#1e2528;border:1px solid #3c4343;border-radius:8px;padding:12px}
+.boardwrap{overflow:auto}#board{display:grid;gap:2px;justify-content:start;justify-items:stretch}
+.cell{height:27px;min-width:27px;padding:0;border-radius:2px;font-size:11px;white-space:nowrap}
+.cell.terrain{background:#303a3c;border:1px solid #3b4848}
+.cell.move{background:#3b636c}.cell.mine{background:#39647e}.cell.enemy{background:#823e36}
+.cell.selected{outline:2px solid #f3cd88;outline-offset:-2px}.cell:disabled{opacity:1}
+.buttons{display:flex;flex-wrap:wrap;gap:6px;margin-block:8px 15px}#error{color:#ffab9f;min-height:24px}
+#units,#log{padding-left:20px}#log{font-size:13px}#status{font-weight:600}
+@media(max-width:720px){main{padding:14px}#battle{grid-template-columns:1fr}}
+</style>
+<main>
+<h1>PvP 同步测试</h1>
+<form id="join"><label>邀请码 <input id="code" maxlength="24" autocomplete="off" required></label> <button>加入</button></form>
+<p id="error" role="alert"></p>
+<header id="info" hidden><strong id="status"></strong><span id="clock"></span><button id="ready">准备</button></header>
+<section id="battle" hidden>
+  <div class="boardwrap"><div id="board" aria-label="战场"></div></div>
+  <aside><div class="buttons" id="controls">
+  <button data-mode="move">移动</button><button data-mode="attack">攻击</button><button data-mode="skill">技能</button>
+  <button data-action="wait">待机</button><button data-action="withdraw">撤退</button></div>
+  <ul id="units"></ul><ol id="log"></ol></aside>
+</section>
+</main>
+<script>
+const el = id => document.getElementById(id);
+let token = sessionStorage.getItem("pvp-session"), state, pending = false, mode = "move", request = 0;
+let disconnected = false;
+const error = message => el("error").textContent = message;
+async function call(path, data) {
+  const options = {headers: {Authorization: "Bearer " + (token || "")}};
+  if (data) {
+    options.method = "POST";
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(data);
+  }
+  const response = await fetch(path, options);
+  const body = await response.json();
+  if (!response.ok) {
+    if (response.status === 401) { token = null; sessionStorage.removeItem("pvp-session"); el("join").hidden = false; el("info").hidden = true; el("battle").hidden = true; state = null; }
+    throw new Error(body.error);
+  }
+  return body;
+}
+function list(id, items) {
+  el(id).replaceChildren(...items.map(text => {
+    const li = document.createElement("li"); li.textContent = text; return li;
+  }));
+}
+function render(newState) {
+  if (state && newState.revision < state.revision) return;
+  if (!state || newState.active !== state.active) mode = "move";
+  state = newState;
+  const actor = state.units[state.active];
+  const own = state.winner === null && actor && actor.seat === state.seat;
+  el("join").hidden = true;
+  el("info").hidden = false;
+  el("battle").hidden = false;
+  el("status").textContent = state.title + " · 玩家 " + state.seat + " · " +
+    (state.winner ? "玩家 " + state.winner + " 获胜" : actor ?
+      (own ? "你的回合" : "等待对方") + " · " + actor.name : "等待双方准备");
+  el("clock").textContent = state.remaining === null ? "" : state.remaining + " 秒";
+  el("ready").hidden = Boolean(actor) || state.ready.includes(state.seat);
+  el("ready").disabled = pending;
+  for (const button of el("controls").querySelectorAll("button")) {
+    const key = button.dataset.mode || button.dataset.action;
+    button.disabled = pending || (key === "withdraw" ? !actor || state.winner !== null :
+      !own || key === "move" && state.moved || key === "skill" && (!actor.skill || actor.tp < 2));
+    if (button.dataset.mode) button.setAttribute("aria-pressed", key === mode);
+  }
+  const positions = Object.keys(state.board).map(key => key.split(":").map(Number));
+  const minX = Math.min(...positions.map(p => p[0])), minY = Math.min(...positions.map(p => p[1]));
+  const maxX = Math.max(...positions.map(p => p[0]));
+  el("board").style.gridTemplateColumns = "repeat(" + (maxX - minX + 1) + ", 27px)";
+  const occupied = Object.fromEntries(Object.entries(state.units).filter(([, u]) => u.hp > 0).map(([id,u]) => [u.cell, id]));
+  const reachable = new Set(state.reachable);
+  const rendered = Object.keys(state.board).map((key, index) => {
+    const [x,y] = positions[index], id = occupied[key], unit = state.units[id];
+    const cell = document.createElement("button");
+    cell.className = "cell terrain" + (reachable.has(key) ? " move" : "") +
+      (unit ? (unit.seat === state.seat ? " mine" : " enemy") : "") + (id && id === state.active ? " selected" : "");
+    cell.style.gridColumn = x - minX + 1; cell.style.gridRow = y - minY + 1;
+    cell.title = unit ? unit.name + " · " + unit.hp + " HP" : key + " · 高度 " + state.board[key];
+    cell.setAttribute("aria-label", cell.title);
+    if (unit) cell.textContent = {north:"↑", east:"→", south:"↓", west:"←"}[unit.facing] || "●";
+    cell.disabled = !own || pending || !(mode === "move" ? reachable.has(key) : unit && unit.seat !== state.seat);
+    cell.onclick = () => send(mode, mode === "move" ? key : id);
+    return cell;
+  });
+  el("board").replaceChildren(...rendered);
+  list("units", Object.values(state.units).map(u => (u.seat === state.seat ? "己方 " : "敌方 ") + u.name +
+    " · HP " + u.hp + "/" + u.max_hp + " · TP " + u.tp));
+  list("log", state.history.slice(-8).reverse());
+}
+async function send(action, target) {
+  if (pending || !state) return;
+  pending = true;
+  error("");
+  const revision = state.revision;
+  render(state);
+  try {
+    const next = await call("/action", {action, target, revision});
+    if (action === "move") mode = "attack";
+    render(next);
+  } catch (e) { error(e.message); }
+  finally { pending = false; if (state) render(state); }
+}
+el("join").onsubmit = async event => {
+  event.preventDefault();
+  error("");
+  const submit = el("join").querySelector("button");
+  submit.disabled = true;
+  try {
+    const result = await call("/join", {code: el("code").value});
+    token = result.token;
+    state = null;
+    sessionStorage.setItem("pvp-session", token);
+    render(await call("/state"));
+  } catch (e) { error(e.message); }
+  finally { submit.disabled = false; }
+};
+el("ready").onclick = () => send("ready");
+el("controls").onclick = event => {
+  const {mode: next, action} = event.target.dataset;
+  if (next) { mode = next; render(state); }
+  if (action === "wait" || action === "withdraw" && confirm("结束本局并判负？")) send(action);
+};
+async function poll() {
+  if (token && !pending) {
+    const id = ++request;
+    try {
+      const next = await call("/state");
+      if (id === request) {
+        if (disconnected) { disconnected = false; error(""); }
+        render(next);
+      }
+    } catch (e) {
+      disconnected = true;
+      error(token ? "连接暂时中断，正在重试。" : e.message);
+    }
+  }
+  setTimeout(poll, 500);
+}
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState === "visible" && token && !pending) {
+    const id = ++request;
+    try { const next = await call("/state"); if (id === request) render(next); }
+    catch (e) { error(e.message); }
+  }
+});
+poll();
+</script>
+</html>
