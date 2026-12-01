@@ -587,6 +587,63 @@ def verify(folder):
     print("Gelid Barrage settles the chosen direction past its cursor and mirrors ice and extinguished fire.")
 
 
+def verify_native_preview(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    setup = json.loads((build.ROOT / "docs/test-fixtures/demo-effects.json").read_bytes())
+    room = Match(rules, setup, 60, original=True, native=True, host_actions=True, ice_test=True)
+
+    def command(seat, action, target=None):
+        room.command(seat, dict(revision=room.revision, action=action, target=target))
+
+    def reject(seat, action, target):
+        before = room.revision, room.turn_preview()
+        try:
+            command(seat, action, target)
+        except ValueError:
+            assert before == (room.revision, room.turn_preview())
+        else:
+            raise AssertionError(f"{action}: invalid preview accepted")
+
+    command(1, "ready")
+    command(2, "ready")
+    handoff = "2-2@" + ";".join(
+        f"{key}:{unit['hp']}:{int(unit['tp'])}:{unit['cell']}:{unit['facing']}"
+        for key, unit in room.units.items())
+    reject(2, "engine_next", handoff + "@AT:1-1")
+    reject(1, "engine_next", handoff + "@AT:9-9")
+    reject(1, "engine_next", handoff + "@AT:" + ";".join(["1-1"] * 6))
+    reject(1, "engine_next", handoff + "@CT:00000000")
+    reject(1, "engine_next", handoff + "@CT:" + ";".join(["42c800007f80000000000000"] * len(room.units)))
+    ct = ";".join(["42c800004120000000000000"] * len(room.units))
+    command(1, "engine_next", handoff + "@AT:1-1;2-2;1-1@CT:" + ct)
+    assert room.turn_preview() == ["2-2", "1-1", "2-2", "1-1"]
+    snapshot = state_line("abcdefabcdef", room.view(2), 0, 0)
+    assert "|2-2,1-1,2-2,1-1|" in snapshot
+    assert snapshot.endswith(f"|CT:{room.revision}:{ct}\n")
+    assert state_line("abcdefabcdef", room.view(2), 0, 0, native_turn_bar=False) == (
+        snapshot.removesuffix(f"|CT:{room.revision}:{ct}\n") + "\n")
+
+    command(2, "move", "21:11")
+    command(2, "native_begin", "BATTLE_ABILITY_ICE_ARROW@18:11")
+    report = "west@" + ";".join(
+        f"{key}:{unit['hp']}:{0 if key == '1-3' else unit['hp']}:{int(unit['tp'])}:"
+        f"{int(unit['tp']) - 2 * (key == '2-2')}:{unit['cell']}:{unit['facing']}"
+        for key, unit in room.units.items()) + "@ice"
+    reject(2, "native_result", report + "@AT:1-2")
+    reject(1, "native_result", report + "@AT:1-3")
+    command(1, "native_result", report + "@AT:1-2")
+    assert room.native_preview == ("1-2",)
+    assert room.turn_preview() == []
+    handoff = "1-2@" + ";".join(
+        f"{key}:{unit['hp']}:{int(unit['tp'])}:{unit['cell']}:{unit['facing']}"
+        for key, unit in room.units.items() if unit["hp"] > 0)
+    command(1, "engine_next", handoff)
+    assert room.turn_preview() == ["1-2"]
+    assert not room.view(2)["native_ct"]
+    print("Native preview authority, duplicate units, wire snapshot, and stale preview clearing verified.")
+
+
 if __name__ == "__main__":
     verify_buff_catalog()
     verify(Path(sys.argv[1]))
+    verify_native_preview(Path(sys.argv[1]))

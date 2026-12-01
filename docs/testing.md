@@ -49,6 +49,40 @@ py tools/verify_stage.py build/title_pvp_stage_check
 
 历史构建的 `stage/` 已清理。手动运行 `verify_stage.py` 时使用带 `--keep-stage` 的新构建。
 
+### 原版行动顺序预览
+
+`build/title_pvp_turn_preview_v3` 使用 `start_pvp.ps1 -TurnPreview -Pak build/title_pvp_turn_preview_v3/TitlePvP_P.pak -Match docs/test-fixtures/demo-net-launcher-icy-tomb.json` 启动隔离双端。只读原版探针仅装在主机，需要 Python `keystone-engine`。双方 Ready 后先待机交接，再由客机延斯向主机剑兵投网。对照主机原版行动条、主机 `engine handoff` 或 `native result` 里的 `@AT:`，以及客机暂停菜单 `PvP turn order` 和 `turn preview` 日志。记录首位、后续位次、投网命中及下一次成功交接。空回报 `@AT:-` 表示该次只有实际活动者可用。
+
+房间回归通过权限校验、重复单位、退场单位拒绝、快照编码和交接清理。Lua 桩通过重复项、无效首槽和采样不可用回退。Windows Steam 原版 EXE 已验证只读补丁和原版确认补丁可共同应用并逐字节撤销。`build/title_pvp_turn_preview_v2/run-hall` 记录了投网命中、扣 1 TP 和后续交接。该轮的预览回退为空，现场读取确认队列前六项是 `DE4FA0` 布局。v3 补入该布局并修正窄字符串的 FName 查询。
+
+v3 大厅双端日志归档于 `build/title_pvp_turn_preview_v3/run-hall`。逐项比对了七次主机回报和客机读回，六个位置与重复单位一致。延斯在 rev 16 对 `1-1` 投网命中并扣 1 TP。客机在 rev 14 看到 `1-1` 排在 `1-2` 前，在 rev 19 看到两者反转。投网结算当下回报 `@AT:-`，有效新顺序在随后一次 `engine_next` 到达。这轮实机验证覆盖首轮、待机和投网后的低频交接预览。技能回报即时更新仍缺实机样本。
+
+### 客机原版行动条与普通 CT
+
+`build/title_pvp_native_bar_lab_v2/run-hall` 记录首次交接的单字段 `@CT:` 和后续交接中该段缺失。原版单位常有非零 `+0x434`，旧版增量调用会清掉它。该轮已确认延斯投网命中并扣 1 TP，客机日志未记录原版条成功重建。
+
+新版启动命令如下。
+
+```powershell
+pwsh -NoProfile -File ./start_pvp.ps1 -NativeTurnBar -Pak build/title_pvp_native_bar_lab_v5/TitlePvP_P.pak -Match docs/test-fixtures/demo-net-launcher-icy-tomb.json
+```
+
+主机每次交接按存活阵容键排序回报普通 CT、同分结余和延迟。客机确认活动者一致后批量校正并读回三个字段，再经 `ResetAtBar` 重建常规队列。只有队列前六项与主机相符才保留原版条。队列不符时尝试恢复原值，暂停菜单仍提供主机的只读预览。v4 通过房间回归、Lua 桩、原版 EXE 补丁逐字节撤销、Win64 合成内存的三字段读写及权限检查，以及 11 个 PAK 文件校验。
+
+大厅双端 Ready 后，待机到客机延斯的可操作回合，对照两边原版条，再向主机剑兵投网并待机。核对主机 `@CT:` 有四个三字段值。客机 `guest native bar` 中 `corrected` 是校正的单位数，`queue=true` 表示本机队列与主机相符。
+
+v4 日志归档在 `build/title_pvp_native_bar_lab_v4/run-hall`。rev 9 校正两个单位后前六项一致。rev 12 三字段已一致，三个同分单位的位次仍不同，客机按预期隐藏原版条。rev 14 延斯投网命中主机剑兵并扣 1 TP。rev 17 主机队列将剑兵移到延斯之后，客机只读预览同步。rev 20、24、33 客机重建相同的六项队列。
+
+v5 校正普通单位预测排序的阵营键。Win64 合成内存验证仅交换排序值 0 和 1，保留其他阵营值，补丁可逐字节撤销。
+
+v5 大厅双端日志归档于 `build/title_pvp_native_bar_lab_v5/run-hall`。用户确认客机行动时可见原版行动条。逐项核对九次主机交接与客机只读预览，六个位置均一致。客机原版队列在 rev 9、13、22、25、36 五次刷新均为 `queue=true`。延斯先后对主机剑兵和奈维投网，两次均命中并扣 1 TP，后续交接均对齐。
+
+v5 跨阵营同分补验已归档在 `build/title_pvp_native_bar_lab_v5/run-hall-cross-team-tie`。前三名单位原地待机，延斯在 rev 12 登场时三名单位均为 CT 25、结余 20、延迟 0，复现了 v4 的同分条件。客机无需校正 CT，原版队列与主机逐项一致，为 `2-2;1-1;1-2;2-1;2-2;1-1`。
+
+主线构建 `build/title_pvp_native_bar_main_v2` 默认启用原版行动条。标准、状态、增益、状态加增益、冰墙五种组合的双端 EXE 均通过补丁安装和逐字节还原，回退快照保留只读顺序。启动脚本可用 `-NoNativeTurnBar` 关闭原版行动条，或用 `-TurnPreview` 只启用主机队列采样。
+
+主线状态加增益组合的大厅双端日志归档于 `build/title_pvp_native_bar_main_v2/run-hall-status-buff`。启动传入 `-StatusBridge -BuffRead`，由构建默认启用行动条。用户确认原版行动条显示正常。十次主机交接同时携带状态、增益、队列和 CT，客机只读顺序均匹配。六次原版行动条刷新均与主机前六位一致。吉拉先后对自己和客机剑兵施放加速，每次扣 1 TP。客机剑兵在 rev 30 读回 4 回合速度增益，rev 34 取得行动权，原版队列再次匹配。状态桥在本场回报了空状态槽，有效异常状态的组合施加与冰墙组合仍沿用各自专项证据。
+
 ## 场地单位接口验证
 
 由仓库根构建常规包，再运行 `py -B -X utf8 mods/title_pvp/tests/verify_field_objects.py build/title_pvp_field_objects_checked`。回归覆盖主机权限、无效回报拒绝、墙格阻挡、创建、更新、移除、文件 IPC 与 Lua 客机读回。新版 `--effects-probe` 离线包记录原版地图机关的模板、位置、HP 变化和原版陷阱检查及激活返回值，跳过选向用的 `GHOST_TRAP`。冰墙的客机原版阻挡登记、正式陷阱管理器与踩格结算仍待实机验证。
@@ -71,7 +105,7 @@ py tools/verify_stage.py build/title_pvp_stage_check
 
 ## 双端本地回环
 
-使用 `pwsh -File .\start_pvp.ps1` 启动隔离主客机和本地文件桥。不指定 `-Pak` 时优先使用 `build/title_pvp_ready_handoff/TitlePvP_P.pak`，该目录不存在则自动选取 `build/title_pvp_*` 中最新的含 `TitlePvP_P.pak` 构建，并读取同目录的 `demo-teleport.json`。可用 `-Pak` 指定其他构建，或用 `-NoBridge` 仅启动两个游戏窗口。文件桥运行在当前终端。按 Ctrl+C 结束文件桥及其焦点辅助进程。
+使用 `pwsh -File .\start_pvp.ps1` 启动隔离主客机和本地文件桥。不指定 `-Pak` 时优先选取最新的默认启用行动条构建，其次使用 `build/title_pvp_ready_handoff/TitlePvP_P.pak`，最后选取最新的标题 PvP 构建。默认读取同目录的 `demo-teleport.json`。可用 `-Pak` 指定其他构建，或用 `-NoBridge` 仅启动两个游戏窗口。文件桥运行在当前终端。按 Ctrl+C 结束文件桥及其焦点辅助进程。
 
 Ready 回归在主客两席模拟库存或状态尚未读回、首次提交失败以及提交后收到滞后的大厅快照。主机交接回归验证满血单位的 HP 上限修正，以及受伤单位和越界读值的拒绝。启动脚本和失焦行为本批完成静态检查，待双端游戏复核。
 
@@ -97,7 +131,7 @@ py "$pack/steam_pvp.py" host "$pack/demo-teleport.json" --game-dir $hostRuntime 
 py "$pack/steam_pvp.py" join <Steam64-lobby-id> --game-dir $guestRuntime
 ```
 
-两条命令分别在两台机器执行并设置本机目录，替换尖括号内占位符。主机副本须用 `--optional-host` 启动，客机使用原版 EXE。若排查 Steam DLL，使用 `--dll <absolute-path>`。命令 `host --probe` 和 `join <id> --probe` 仅验证通信。
+两条命令分别在两台机器执行并设置本机目录，替换尖括号内占位符。按上述命令用同一主线包准备隔离副本，主机用 `--optional-host`，客机用 `--peer`。主机在提供大厅配置前校验其行动条读桥，客机校验本地写桥。兼容客机默认显示原版条，其他客机继续使用暂停菜单的顺序预览。跨两台机器的 Steam 实测尚待完成。若排查 Steam DLL，使用 `--dll <absolute-path>`。命令 `host --probe` 和 `join <id> --probe` 仅验证通信。
 
 日志分别在两端 Win64 下 `TSMod_TitlePvP.log`，房间命令错误先看桥进程标准输出。关键日志用于依次确认 `host remote confirmed`、`native sequence returned`、`native result`、本地位置 `expected/applied`、`engine handoff` 和胜负。运行 `py mods/tavern_pvp/lab/lab.py status title-pvp`，客机加 `--peer`，可同时看正式存档哈希是否变化。原版大 PAK 通过硬链接提供；只替换隔离目录中的 Mod PAK 和独立测试 EXE。
 
@@ -476,3 +510,21 @@ Lua 桩回归：`py mods/title_pvp/tests/verify_skill_probe.py`。
 `build/title_pvp_cover_pair_v2` 将写桥标记移出 FName 的栈槽。客机对单个房间修订只执行一轮配对写入，后续轮询继续精确读回，匹配后恢复输入。原版 EXE 字节回归、模拟实测坏值的 Lua 回归、房间回报、73 条结算、107 条准入及 11 项打包资源验证通过。隔离大厅 `75299500a227` 已实测两种技能的双端配对读回。弗拉纳甘施放后客机读回 `h`，只安装一次，随后剑兵接管、移动并攻击琥珀。主机报告弗拉纳甘与琥珀各损失 90 HP，客机同步两笔伤害。瑟雷诺亚施放后客机读回 `e`，亦只安装一次。弗拉纳甘同时持有两个不同方向的护卫状态后，在修订 45 的客机本地回合推进中提前清除了琥珀的护卫。主机仍报告计时 1，客机当时限制同一修订的任何再次写入，导致客机等待同步。日志保存在 `build/title_pvp_cover_pair_v2/run-hall-75299500a227`。
 
 `build/title_pvp_cover_pair_v3` 在客机原版行动顺序追赶期间暂缓配对写入，抵达主机指定行动者后再对齐。此时只对写入后仍无法读回的修订停止重试，已成功读回的配对可在客机本地提前到期后恢复。Lua 回归覆盖上述两条路径。双端复测 `59fb83ec90ce` 先由瑟雷诺亚保护弗拉纳甘，再由弗拉纳甘保护琥珀。两次剑兵命中分别触发每人 185 和 74 HP 的分担，双端同步。瑟雷诺亚下一次待机后，修订 57 双端读回计时 2→1，弗拉纳甘的计时仍为 2。客机本地追赶期间曾短暂递减，恢复主机快照后继续接受操作，双端最终对齐到修订 70。自然归零由房间与 Lua 回归覆盖，这次实机结束时仍有有效配对。归档在 `build/title_pvp_cover_pair_v3/run-hall-59fb83ec90ce`。
+
+## 自施额外行动与 Gold Rush 金钱对照
+
+- `build/title_pvp_double_turn_self` 通过双席房间回归、73 条结算与 103 条准入契约。翠西仅可选自身，扣 3 TP。本尼迪克仍按原路径选择其他队友。验证翠西时，记录自施当轮、下一次正常行动和同一轮追加系列，检查追加时移动与行动次数重置、TP 沿用且此后能正常交接。
+- `build/title_pvp_extra_series_whisper` 通过 73 条结算与 104 条准入契约。两席均验证 Whisper 命中时的两回合精确魅惑、未命中仍耗 1 TP、主机独占回报及强制行动交接。客机命令用生成目录的原版参数与坐标在 Lua 桩中重建。Act Again 与 Whisper 的真实引擎路径仍待实测。
+- 旧隔离验证包使用两端各自的原版余额。新余额协议见 [双席战斗余额](#双席战斗余额)。
+- `build/title_pvp_gold_rush_probe` 在隔离版开放莱昂纳尔 Gold Rush，复用一回合魅惑状态行。大厅阵容 `demo-gold-rush-host.json` 和 `demo-gold-rush-guest.json` 随验证包提供。使用 `start_pvp.ps1 -StatusBridge -NoNativeTurnBar` 并显式传入对应的 `-Pak` 和 `-Match`。
+- 两端隔离 Win64 目录各有 `TSMod_GoldRush.funds`。高余额轮已从两端原版读回 0 → 10000。之后用相同主机阵容和站位设为 0 再试。以各自 `TSMod_TitlePvP.log` 中的 `configured` 实际读回和 `verified=true` 确认金额生效。如果读回为 nil 或设置未验证，保留原始日志。可随后交换主客余额，用客机阵容对比客机预测与主机权威结算。
+- 让莱昂纳尔攒足 4 TP，保持相同目标、站位与高度，范围内安排两名相邻敌人及一名友军。先记录技能可选性、预测和提示，确认后比对主机 `Gold Rush funds before/after`、`Steam PvP native result` 与客机 HP、魅惑和后续轮转。若零金时技能不可选，也记录原版提示及当时读回的余额。本轮已完成有款可施放、扣款后余款不足无法再次施放的对照。修订 42 主机余额 10000 → 2500，TP 5 → 1，两名敌人各受 362 点伤害。客机读回两名敌人的一回合魅惑，随后同步原版强制行动与状态清除。再次轮到莱昂纳尔时日志显示至少 4 TP，用户确认技能因余额不足无法再次施放。本轮未单独执行零余额开局或客机主动施放。归档位于 `build/title_pvp_gold_rush_probe/evidence`。
+
+## 双席战斗余额
+
+- 布阵器的「起始战斗余额」两栏或对局 JSON 的 `battle_funds: [5000, 10000]` 按主机、客机顺序配置。两项均为 0 到 100,000 的整数。两栏都留空可导出旧格式。战斗余额独立于部署预算。
+- 隔离双端用 `start_pvp.ps1 -StatusBridge -NoNativeTurnBar`，显式传入 `build/title_pvp_battle_funds_v3/TitlePvP_P.pak` 和 `docs/test-fixtures/demo-battle-funds.json`。Steam 主机使用 `--native-attack --host-actions --status-bridge`，主客均需兼容的隔离状态桥。跨机器 Steam 实测待完成。
+- 房间将两席余额放进快照。打开莱昂纳尔指令菜单时，Lua 临时提供本机席位余额。主机处理客机施放时，按客机余额重建原版确认和结算。如果原版已扣 7,500，就采用原版扣款。若客机出招时原版余额保持不变，则必须读到准确的 TP 消耗和敌方命中或未命中，房间才通过 `@G:<席位>:<扣前>:<扣后>` 一次扣费。两条路径均恢复运行时原余额，再提交 HP、格位及状态回报。
+- v2 大厅修订 41 确认客机的原版技能序列已执行，金币仍为 10,000，旧版因此执行 `native_abort`，双端显示平局。修订 42 的快照余额仍为 5,000／10,000。日志与快照在 `build/title_pvp_battle_funds_v2/evidence`。
+- v3 的 Lua 桩覆盖原版扣款、房间补扣、原版未命中，以及错误 TP、无目标结果和异常部分扣费。大厅实测修订 41 中，客机莱昂纳尔扣 4 TP，主机剑兵 HP 从 522 降至 160，客机在修订 42 读回一回合魅惑，并在修订 50 读回清除。双端修订 77 仍显示主机 5,000、客机 2,500，莱昂纳尔已回到 5 TP，用户确认无法第二次施放。日志和快照归档在 `build/title_pvp_battle_funds_v3/evidence`。
+- v3 实测命令显式关闭了原版行动条。用当前主线构建复测余额与行动条时，仅传入 `-StatusBridge`，由启动器默认启用行动条。客机可操作回合的 `guest native bar` 日志应出现 `queue=true`。两项功能各有双端实测，余额施放与原版行动条同场仍待复验。

@@ -32,7 +32,7 @@ def atomic(path, value):
     temporary.replace(path)
 
 
-def state_line(session, state, ack, failed):
+def state_line(session, state, ack, failed, *, native_turn_bar=True):
     active = state["active"] or "0-0"
     winner = state["winner"] or 0
     remain = state["remaining"] if state["remaining"] is not None else 0
@@ -103,16 +103,21 @@ def state_line(session, state, ack, failed):
         visual += "|_"
     if objects is not None:
         visual += "|" + encode_objects(objects)
+    if native_turn_bar and state.get("native_ct"):
+        visual += f"|CT:{state['native_ct_revision']}:{state['native_ct']}"
+    if (funds := state.get("battle_funds")) is not None:
+        visual += f"|G:{funds[0]}:{funds[1]}"
     return f"{header}|{ready}|{reach}|{units}|{turn_preview}|{completed}|{frozen}|{bulwark}|{remote}|{visual}\n"
 
 
 
 class GameBridge:
-    def __init__(self, path, rules, setup, lobby, seat, backend, native=False):
+    def __init__(self, path, rules, setup, lobby, seat, backend, native=False, *, native_turn_bar=True):
         if not (path / EXE).is_file():
             raise ValueError("--game-dir must be the game's isolated Binaries/Win64 directory")
         self.path, self.backend = path, backend
         self.number = seat
+        self.native_turn_bar = native_turn_bar
         self.session = f"{lobby & ((1 << 48) - 1):012x}"
         self.ack, self.failed, self.next_snapshot = 0, 0, 0
         self.last = None
@@ -141,7 +146,7 @@ class GameBridge:
             self.next_snapshot = now + 0.35
             try:
                 state = self.backend.view(self.number)
-                value = state_line(self.session, state, self.ack, self.failed)
+                value = state_line(self.session, state, self.ack, self.failed, native_turn_bar=self.native_turn_bar)
                 if value != self.last:
                     atomic(self.path / STATE, value)
                     self.last = value
@@ -170,6 +175,8 @@ def main():
     parser.add_argument("--status-bridge", action="store_true", help="verify isolated status read and write functions")
     parser.add_argument("--buff-read", action="store_true", help="verify both isolated buff readers")
     parser.add_argument("--move-read", action="store_true", help="verify both isolated movement observers")
+    parser.add_argument("--turn-preview", action="store_true", help="verify the isolated host action queue reader")
+    parser.add_argument("--native-turn-bar", action="store_true", help="verify the isolated guest CT and action queue bridge")
     parser.add_argument("--field-objects", action="store_true", help="enable native ice wall snapshots")
     inventory = parser.add_mutually_exclusive_group()
     inventory.add_argument("--inventory-probe", action="store_true", help="verify both isolated inventory probes")
@@ -197,6 +204,11 @@ def main():
                            or args.terrain_bridge or args.overheal_bridge):
         parser.error("--move-read requires a dedicated host-actions lab")
     inventory_enabled = args.inventory_probe or args.inventory_bridge
+    if args.native_turn_bar and not args.turn_preview:
+        parser.error("--native-turn-bar requires --turn-preview")
+    if args.turn_preview and (not args.host_actions or any((args.overheal_bridge, args.move_read,
+                              inventory_enabled)) or (args.terrain_bridge and args.status_bridge)):
+        parser.error("--turn-preview requires a compatible host-actions runtime")
     if args.field_objects and (not args.terrain_bridge or inventory_enabled or args.status_bridge
                                or args.overheal_bridge or args.buff_read or args.move_read):
         parser.error("Ice wall snapshots require a dedicated terrain bridge match")
@@ -204,7 +216,28 @@ def main():
                               or args.overheal_bridge or args.buff_read or args.move_read):
         parser.error("Inventory options require host actions without terrain, overheal, buff or move patches")
     try:
-        if args.field_objects:
+        if args.turn_preview:
+            from turn_preview_lab import verify_turn_preview_bridge
+            verify_turn_preview_bridge(args.host / EXE, optional_targeting=args.optional_targets,
+                                       status_bridge=args.status_bridge, terrain_bridge=args.terrain_bridge,
+                                       buff_read=args.buff_read)
+            if args.native_turn_bar:
+                verify_turn_preview_bridge(args.guest / EXE, peer=True, status_bridge=args.status_bridge,
+                                           terrain_bridge=args.terrain_bridge, field_objects=args.field_objects,
+                                           buff_read=args.buff_read)
+            elif args.status_bridge:
+                from status_write_lab import verify_status_write_bridge
+                verify_status_write_bridge(args.guest / EXE, buff_read=args.buff_read)
+            elif args.field_objects:
+                from wall_hp_lab import verify_wall_hp_bridge
+                verify_wall_hp_bridge(args.guest / EXE, terrain_bridge=True)
+            elif args.terrain_bridge:
+                from terrain_lab import verify_terrain_bridge
+                verify_terrain_bridge(args.guest / EXE)
+            elif args.buff_read:
+                from buff_read_lab import verify_buff_read_bridge
+                verify_buff_read_bridge(args.guest / EXE, write=True)
+        elif args.field_objects:
             from terrain_lab import verify_terrain_bridge
             from wall_hp_lab import verify_wall_hp_bridge
             verify_terrain_bridge(args.host / EXE, optional_host=args.optional_targets)
@@ -255,7 +288,8 @@ def main():
                   overheal_bridge=args.overheal_bridge, status_bridge=args.status_bridge, buff_read=args.buff_read,
                   inventory_bridge=args.inventory_bridge, field_objects=args.field_objects)
     lobby = secrets.randbits(48)
-    bridges = [GameBridge(path, rules, setup, lobby, seat, match, native=args.native_attack)
+    bridges = [GameBridge(path, rules, setup, lobby, seat, match, native=args.native_attack,
+                          native_turn_bar=seat == 2 and args.native_turn_bar)
                for seat, path in enumerate((args.host, args.guest), 1)]
     print("Both game profiles ready. Choose Play PvP in each window.", flush=True)
     try:

@@ -24,7 +24,7 @@ function MoveBattleCursor(x, y) cursor = {X = x, Y = y} end
 function GetBattleCursorMapCoordinate() return cursor end
 function DecideAITarget() return mode == "refused" and -1 or 0 end
 function GetAttackTargetCoordinate()
-  if mode == "wrong_cell" then return {X = 9, Y = 11} end
+  if mode == "wrong_cell" then return {X = cursor.X + 1, Y = cursor.Y} end
   return cursor
 end
 function GetCurrentAttackCommand() return command end

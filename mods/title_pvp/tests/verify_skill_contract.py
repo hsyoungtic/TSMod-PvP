@@ -163,6 +163,8 @@ class Scenario:
         setup = json.loads(Path(__file__).with_name("teleport-match.json").read_bytes())
         setup["teams"][seat - 1][0]["unit"] = skill.unit
         setup["teams"][2 - seat][0]["unit"] = "sword"
+        if funds_cost := move.get("funds_cost"):
+            setup["battle_funds"] = [funds_cost, funds_cost]
         buffs = move.get("buff_sync", False)
         statuses = bool(move.get("status"))
         room = Match(rules, setup, 60, clock=lambda: 0, original=True, native=True, host_actions=True,
@@ -429,7 +431,13 @@ def main(folder):
         item, count = move["item_cost"]["item"], move["item_cost"]["count"]
         item_cases.append(("p019", command, command, move["parameter"], scenarios[-1].cell, item, count))
         print(f"INVENTORY p019/{command}: {total} transition checks")
-    verify_lua(folder, cases + item_cases)
+    extra_remote_cases = []
+    for unit, key in (("p015", "DOUBLE_TURN"), ("p025", "WHISPER")):
+        command = "BATTLE_ABILITY_" + key
+        move = rules["units"][unit]["combat"]["native_moves"][command]
+        scenario = Scenario(rules, Skill(unit, command, int(move["tp"])), 2, move, admission_only=True)
+        extra_remote_cases.append((unit, command, command, move["parameter"], scenario.cell))
+    verify_lua(folder, cases + item_cases + extra_remote_cases)
     verified = {(unit, key) for unit, key, *_ in cases}
     admission_cases, admission_states, admission_checks = [], 0, 0
     for unit, fighter in rules["units"].items():

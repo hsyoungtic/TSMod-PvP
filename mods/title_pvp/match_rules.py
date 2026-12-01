@@ -2,6 +2,7 @@
 
 
 MAX_NATIVE_REPORT_LENGTH = 3072
+MAX_BATTLE_FUNDS = 100_000
 DIRECTIONS = {"north", "east", "south", "west"}
 
 
@@ -29,8 +30,13 @@ def validate_team(rules, arena, side, team):
 
 
 def validate_match(rules, match):
-    if not isinstance(match, dict) or set(match) != {"version", "map", "teams"}:
+    if not isinstance(match, dict) or set(match) - {"battle_funds"} != {"version", "map", "teams"}:
         raise ValueError("对战配置格式无效。")
+    if "battle_funds" in match:
+        funds = match["battle_funds"]
+        if (not isinstance(funds, list) or len(funds) != 2
+                or any(type(amount) is not int or not 0 <= amount <= MAX_BATTLE_FUNDS for amount in funds)):
+            raise ValueError(f"战斗余额需填写双方各一个 0–{MAX_BATTLE_FUNDS} 的整数。")
     arena, teams = match["map"], match["teams"]
     if type(match["version"]) is not int or match["version"] != rules["version"]:
         raise ValueError("对战规则版本不兼容。")

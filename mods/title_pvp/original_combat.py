@@ -56,7 +56,7 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             blocked.append("special_movement")
         if definition and (definition["LuaEvent"] or
                            (enum(definition["eAbilityClassType"]) != "NONE"
-                            and enum(definition["eAbilityClassType"]) not in {"WHISPER"}
+                            and not native_whisper(data, definition)
                             and not transfers_all_tp(data, definition)
                             and not advances_turn(data, definition)
                             and not grants_extra_series(data, definition)
@@ -69,6 +69,13 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
         if not action(data, definition):
             blocked.append("unsupported_effect")
         return blocked
+
+    def native_whisper(data, definition):
+        return (enum(definition["eAbilityClassType"]) == "WHISPER"
+                and (data["SelfId"], data["StatusEffectId"]) == (
+                    "BATTLE_ATTACKPARAM_ABILITY_WHISPER", "BATTLE_STATUSEFFECTATK_APLLY_TEMPTATION",
+                )
+                and (enum(data["eTargetCategory"]), enum(data["eEffectableRangeType"])) == ("FOR_ENEMY", "POINT"))
 
     def ailment(data):
         return {
@@ -106,6 +113,7 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             ("BATTLE_ATTACKPARAM_ABILITY_KOT", "BATTLE_STATUSEFFECTATK_APLLY_TEMPTATION_1T"): "g",
             ("BATTLE_ATTACKPARAM_ABILITY_GOLD_RUSH", "BATTLE_STATUSEFFECTATK_APLLY_TEMPTATION_1T"): "g",
             ("BATTLE_ATTACKPARAM_ABILITY_SUCKER", "BATTLE_STATUSEFFECTATK_APLLY_TEMPTATION_II"): "g",
+            ("BATTLE_ATTACKPARAM_ABILITY_WHISPER", "BATTLE_STATUSEFFECTATK_APLLY_TEMPTATION"): "g",
             ("BATTLE_ATTACKPARAM_ABILITY_COVER_P001", "BATTLE_STATUSEFFECTATK_APLLY_COVER"): "c",
             ("BATTLE_ATTACKPARAM_ABILITY_COVER", "BATTLE_STATUSEFFECTATK_APLLY_COVER"): "c",
             ("BATTLE_ATTACKPARAM_ABILITY_GUARDIAN", "BATTLE_STATUSEFFECTATK_APLLY_GUARDIAN"): "k",
@@ -200,6 +208,11 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
                 and data["bMustHit"] and enum(data["eTargetCategory"]) == "FOR_FRIEND"
                 and enum(data["eEffectableRangeType"]) == "POINT")
 
+    def self_extra_series(data):
+        return ((data["SelfId"], data["StatusEffectId"]) == (
+                    "BATTLE_ATTACKPARAM_ABILITY_DOUBLE_TURN", "BATTLE_STATUSEFFECTATK_APLLY_DOUBLE_TURN",
+                ) and data["iMinTargetRange"] == data["iMaxTargetRange"] == 0)
+
     def grants_extra_series(data, definition):
         extra_series = {
             ("BATTLE_ATTACKPARAM_ABILITY_MULTI_ACTION",
@@ -208,7 +221,9 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
              "BATTLE_STATUSEFFECTATK_APLLY_DOUBLE_TURN"),
         }
         return (definition is not None and enum(definition["eAbilityClassType"]) == "ACT_TWICE"
-                and (data["SelfId"], data["StatusEffectId"]) in extra_series
+                and ((data["SelfId"], data["StatusEffectId"]) == (
+                    "BATTLE_ATTACKPARAM_ABILITY_MULTI_ACTION", "BATTLE_STATUSEFFECTATK_APLLY_MULTI_ACTION",
+                ) or self_extra_series(data))
                 and data["bMustHit"] and enum(data["eTargetCategory"]) == "FOR_FRIEND"
                 and enum(data["eEffectableRangeType"]) == "POINT")
 
@@ -359,7 +374,10 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             "parameter": data["SelfId"],
             "delays_turn": delays_turn,
             "target": target, "shape": shape, "impact": impact,
+            "self_series": impact == "EXTRA_SERIES" and self_extra_series(data),
             "global_status": global_status,
+            "funds_cost": 7500 if (data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_GOLD_RUSH"
+                                  and enum(data["eDamageType"]) == "GOLD_BASE") else 0,
             "minimum": data["iMinTargetRange"], "maximum": data["iMaxTargetRange"],
             "native_range": enum(data["eAttackableRangeType"]) == "THROW_PARABOLA"
                             and (impact in {"DELAY_TURN", "TURN_ORDER"} or ailment(data) == "M"),

@@ -5,7 +5,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import filedialog, messagebox, ttk
 
-from match_rules import game_profile
+from match_rules import MAX_BATTLE_FUNDS, game_profile
 
 DIRECTORY = Path(__file__).resolve().parent
 LAB_EXPORT = DIRECTORY.parent / "pvp_lab/title-pvp/runtime/TRIANGLE_STRATEGY/Binaries/Win64"
@@ -94,6 +94,7 @@ class Planner:
         roster = ttk.Frame(root)
         roster.grid(row=2, column=1, sticky="ew", padx=(0, 20))
         self.lists, self.balance = [], []
+        self.battle_funds = [tk.StringVar(), tk.StringVar()]
         for side in range(2):
             roster.columnconfigure(side, weight=1, uniform="teams")
             frame = ttk.Frame(roster, padding=10, style="Panel.TFrame")
@@ -105,6 +106,11 @@ class Planner:
             label = tk.Label(top, fg=SIDE_TEXT[side], bg=PANEL, font=(FONT, 10))
             label.pack(side="right")
             self.balance.append(label)
+            funds = ttk.Frame(frame, style="Panel.TFrame")
+            funds.pack(fill="x", pady=(5, 0))
+            ttk.Label(funds, text="起始战斗余额", style="Panel.TLabel").pack(side="left")
+            ttk.Spinbox(funds, from_=0, to=MAX_BATTLE_FUNDS, width=9,
+                        textvariable=self.battle_funds[side]).pack(side="right")
             listing = tk.Listbox(frame, height=3, exportselection=False, background=BACKGROUND,
                                  foreground=TEXT, selectbackground=SIDE_COLORS[side],
                                  selectforeground=TEXT, highlightthickness=0, borderwidth=0,
@@ -310,6 +316,11 @@ class Planner:
     def export(self):
         match = {"version": self.rules["version"], "map": self.arena.get(), "teams": self.teams}
         try:
+            funds = [value.get().strip() for value in self.battle_funds]
+            if any(funds):
+                if not all(value.isascii() and value.isdecimal() and len(value) <= 6 for value in funds):
+                    raise ValueError("请填写双方起始战斗余额，或将两项都留空。")
+                match["battle_funds"] = list(map(int, funds))
             profile = game_profile(self.rules, match)
         except ValueError as error:
             messagebox.showerror("无法导出", str(error), parent=self.root)

@@ -36,6 +36,7 @@ EXACT_STATUS = re.compile(
 )
 BUFF_UNIT = re.compile(rf"([12]-[1-9]):([0-9]{{{len(BUFF_IDS)}}})")
 STATUS_KIND = {"P": "P", "B": "B", "S": "S", "T": "S", "K": "S", "G": "P"}
+FUNDS_RECEIPT = re.compile(r"([12]):([0-9]{1,6}):([0-9]{1,6})")
 ITEM_RECEIPT = re.compile(r"(ITEM_[A-Z0-9_]{1,59}):([0-9]{1,2}):([0-9]{1,2})")
 MOVE_BUFFS = {"BATTLE_BUFFEFFECT_B_MOV_UP_II": 1, "BATTLE_BUFFEFFECT_DB_MOV_DOWN_II": -1}
 JUMP_BUFFS = {"BATTLE_BUFFEFFECT_B_JMP_UP_II": 1}
@@ -102,11 +103,18 @@ class Match:
         self.overheal_bridge = overheal_bridge
         self.status_bridge = status_bridge
         self.buff_read = buff_read
+        balances = setup.get("battle_funds")
+        if balances is not None and not (host_actions and status_bridge):
+            raise ValueError("战斗余额需要主机原版结算和状态同步。")
+        self.battle_funds = dict(enumerate(balances, 1)) if balances is not None else None
         self.inventory = {1: {}, 2: {}} if inventory_bridge else None
         self.field_objects = {} if field_objects else None
         self.buff_durations = {}
         self.statuses = {}
         self.schedule = None
+        self.native_preview = ()
+        self.native_ct = ""
+        self.native_ct_revision = 0
         self.acted = False
         self.completed_move = False
         self.frozen = set()
@@ -251,6 +259,8 @@ class Match:
     def accept_engine_turn(self, target):
         if not isinstance(target, str) or len(target) > MAX_NATIVE_REPORT_LENGTH:
             raise ValueError("主机引擎返回了无效行动单位")
+        target, ct_separator, ct = target.partition("@CT:")
+        target, preview = self.split_native_preview(target)
         target, object_rows = split_object_receipt(target, self.field_objects is not None)
         target, statuses, buffs = self.split_effect_receipts(target)
         target, reactions = self.split_reactions(target)
@@ -295,12 +305,22 @@ class Match:
             raise ValueError("终局交接仍有双方存活单位")
         if len(sides) > 1 and (actor not in resolved or resolved[actor]["hp"] <= 0):
             raise ValueError("主机引擎返回了无效行动单位")
+        self.validate_native_preview(preview, resolved)
+        if ct_separator:
+            rows = ct.split(";")
+            if (not self.host_actions or len(rows) != sum(unit["hp"] > 0 for unit in resolved.values())
+                    or any(not re.fullmatch(r"[0-9a-f]{24}", row) for row in rows)
+                    or any(int(row[index:index + 8], 16) >= 0x7f800000 for row in rows for index in (0, 8, 16))):
+                raise ValueError("原版集气回报无效")
         status_snapshot = self.read_status_receipt(statuses, resolved)
         buff_snapshot = self.read_buff_receipt(buffs, resolved)
         remaining_water = (self.puddles | self.snow_melt.keys() | reactions["W"]) - reactions["D"]
         if remaining_water & ((self.burning - expired_fire) | (self.frozen - reactions["I"])):
             raise ValueError("原版地形反应结果重叠")
         self.apply_native_state(updated, status_snapshot, buff_snapshot, expired_fire, reactions)
+        self.native_preview = preview or ()
+        self.native_ct = ct
+        self.native_ct_revision = self.revision + 1
         if self.field_objects is not None:
             self.field_objects = objects
         for key in updated:
@@ -399,7 +419,9 @@ class Match:
                     status_bridge=self.status_bridge, statuses=self.statuses,
                     buff_read=self.buff_read, buff_durations=self.buff_durations,
                     inventory=self.inventory, field_objects=self.field_objects,
-                    turn_preview=self.turn_preview(),
+                    battle_funds=list(self.battle_funds.values()) if self.battle_funds is not None else None,
+                    turn_preview=self.turn_preview(), native_ct=self.native_ct,
+                    native_ct_revision=self.native_ct_revision,
                     history=self.history, impact=self.impact, replays=self.replays,
                     remaining=max(0, math.ceil(self.deadline - self.clock()))
                     if self.deadline is not None and self.winner is None else None,
@@ -409,7 +431,9 @@ class Match:
         if not self.active or self.winner is not None:
             return []
         if self.engine_order:
-            return [] if self.schedule is not None else [self.active]
+            if self.schedule is not None:
+                return []
+            return [self.active, *(key for key in self.native_preview if self.units[key]["hp"] > 0)]
         pivot = self.order.index(self.active)
         planned = list(self.upcoming) if self.native else self.order[pivot + 1:]
         pending_bonus = self.extra_series.copy()
@@ -426,6 +450,20 @@ class Match:
             if len(preview) >= 6:
                 break
         return preview[:6]
+
+    def split_native_preview(self, report):
+        base, separator, fields = report.partition("@AT:")
+        if not separator:
+            return report, None
+        keys = () if fields == "-" else tuple(fields.split(";"))
+        if not self.host_actions or len(keys) > 5 or any(key not in self.units for key in keys):
+            raise ValueError("原版行动顺序回报格式无效")
+        return base, keys
+
+    @staticmethod
+    def validate_native_preview(preview, units):
+        if preview and any(units[key]["hp"] <= 0 for key in preview):
+            raise ValueError("原版行动顺序包含已退场单位")
 
     def record_impact(self, actor, attack, affected, native_seat=None, facing=None, tp_changes=None,
                       priority_unit=None):
@@ -528,6 +566,9 @@ class Match:
             raise ValueError("超量治疗需要隔离实验补丁")
         if attack.get("status") and not self.status_bridge:
             raise ValueError("此异常状态技能需要隔离实验补丁")
+        funds_cost = attack.get("funds_cost", 0)
+        if funds_cost and (self.battle_funds is None or self.battle_funds[seat] < funds_cost):
+            raise ValueError("当前席位战斗余额不足或尚未配置")
         if cost := attack.get("item_cost"):
             if self.inventory[seat].get(cost["item"], 0) < cost["count"]:
                 raise ValueError("战斗库存不足")
@@ -612,9 +653,10 @@ class Match:
             raise ValueError("原版招式范围内没有目标")
         if key == "BATTLE_ABILITY_ANGRY_SKY" and not targets:
             raise ValueError("怒天需要选择一个存活的敌军目标")
-        self_series = attack.get("parameter") == "BATTLE_ATTACKPARAM_ABILITY_DOUBLE_TURN"
-        if (attack.get("impact") in {"EXTRA_SERIES", "BULWARK"} and targets[0] == self.active
-                and not self_series):
+        if attack.get("self_series"):
+            if cell != actor["cell"] or targets != [self.active]:
+                raise ValueError("此技能只能对自身施加")
+        elif attack.get("impact") in {"EXTRA_SERIES", "BULWARK"} and self.active in targets:
             raise ValueError("此技能暂时只支持施加给队友")
         a, b = self.xy(actor["cell"]), self.xy(cell)
         distance = sum(abs(x - y) for x, y in zip(a, b))
@@ -789,6 +831,16 @@ class Match:
             raise ValueError("原版结算格式无效")
         if len(report) > MAX_NATIVE_REPORT_LENGTH:
             raise ValueError("原版结算格式无效")
+        report, preview = self.split_native_preview(report)
+        report, funds_separator, funds_fields = report.partition("@G:")
+        funds_cost = attack.get("funds_cost", 0)
+        if funds_cost:
+            current_funds = self.battle_funds[owner]
+            funds = FUNDS_RECEIPT.fullmatch(funds_fields)
+            if not funds or tuple(map(int, funds.groups())) != (owner, current_funds, current_funds - funds_cost):
+                raise ValueError("原版金币消耗与施术席位战斗余额不符")
+        elif funds_separator:
+            raise ValueError("此招式没有金币消耗回报")
         report, item_separator, item_fields = report.partition("@I:")
         cost = attack.get("item_cost")
         if cost:
@@ -871,8 +923,8 @@ class Match:
             max_tp = self.stats[key]["max_tp"]
             if before_tp > max_tp or after_tp > max_tp or cell not in self.board:
                 raise ValueError("原版结算的 TP 或坐标无效")
-            if effect == "ice_wall" and key == actor and before_tp - after_tp != attack["tp"]:
-                raise ValueError("原版冰墙回报的 TP 消耗不符")
+            if (effect == "ice_wall" or funds_cost) and key == actor and before_tp - after_tp != attack["tp"]:
+                raise ValueError("原版技能回报的 TP 消耗不符")
             spends_all_tp = attack.get("all_tp") and key == actor
             if spends_all_tp and (before_tp < 1 or after_tp != 0):
                 raise ValueError("原版技能未完整交付施术者的 TP")
@@ -895,6 +947,7 @@ class Match:
                 tp_changes[key] = int(tp - unit["tp"])
         if updated.keys() != alive:
             raise ValueError("原版结算缺少存活单位")
+        self.validate_native_preview(preview, self.units | updated)
         objects = read_objects(object_rows, self.units | updated, self.board)
         if effect == "ice_wall":
             created = [obj for key, obj in objects.items() if key not in self.field_objects]
@@ -928,10 +981,15 @@ class Match:
         elif attack.get("impact") == "BULWARK" and not self.buff_read and updated[targets[0]]["hp"] > 0:
             self.bulwark[targets[0]] = {"cast": self.revision + 1, "turns": attack["buff_turns"]}
         self.apply_native_state(updated, status_snapshot, buff_snapshot, expired_fire, reactions)
+        if preview is not None:
+            self.native_preview = preview
+        self.native_ct = ""
         if self.field_objects is not None:
             self.field_objects = objects
         if cost:
             self.inventory[owner][item] = current - cost["count"]
+        if funds_cost:
+            self.battle_funds[owner] = current_funds - funds_cost
         for key in tuple(self.bulwark):
             if self.units[key]["hp"] == 0:
                 del self.bulwark[key]

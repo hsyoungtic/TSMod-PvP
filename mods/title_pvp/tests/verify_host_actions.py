@@ -114,6 +114,7 @@ def verify(folder):
     order(1, "wait")
     order(1, "engine_next", handoff("1-1"))
     room.units["1-1"]["tp"] = 3
+    reject(1, "native_begin", "BATTLE_ABILITY_MULTI_ACTION@9:11")
     settle("MULTI_ACTION")
     order(1, "wait")
     order(1, "engine_next", handoff("1-2"))
@@ -123,25 +124,41 @@ def verify(folder):
     assert room.schedule == 1
     print("Weapon attack, native priority and chained movement CT verified.")
 
-    setup = json.loads((Path(__file__).with_name("teleport-match.json")).read_bytes())
-    setup["teams"][0][0]["unit"] = "p015"
-    room = Match(rules, setup, 60, original=True, native=True, host_actions=True)
-    order(1, "ready")
-    order(2, "ready")
-    order(1, "engine_next", "1-1")
-    room.units["1-1"].update(cell="9:11", tp=3)
-    room.units["1-2"]["cell"] = "8:11"
-    room.units["2-1"]["cell"] = "10:11"
-    order(1, "native_begin", "BATTLE_ABILITY_DOUBLE_TURN@9:11")
-    rows = ";".join(
-        f"{key}:{u['hp']}:{u['hp']}:{int(u['tp'])}:{0 if key == '1-1' else int(u['tp'])}:"
-        f"{u['cell']}:{u['facing']}" for key, u in room.units.items())
-    order(1, "native_result", "east@" + rows)
-    assert "1-1" in room.extra_series
-    order(1, "wait")
-    order(1, "engine_next", handoff("1-1"))
-    assert room.active == "1-1" and room.repeat_active
-    print("Double Turn grants the native extra series, matching Twofold Turn.")
+    double_turn = "BATTLE_ABILITY_DOUBLE_TURN"
+    for seat in (1, 2):
+        setup = json.loads((Path(__file__).with_name("teleport-match.json")).read_bytes())
+        setup["teams"][seat - 1][0]["unit"] = "p015"
+        room = Match(rules, setup, 60, original=True, native=True, host_actions=True)
+        actor, ally, enemy = f"{seat}-1", f"{seat}-2", f"{3-seat}-1"
+        order(1, "ready")
+        order(2, "ready")
+        order(1, "engine_next", actor)
+        room.units[actor].update(cell="9:11", tp=3)
+        room.units[ally]["cell"] = "8:11"
+        room.units[enemy]["cell"] = "10:11"
+        reject(seat, "native_begin", f"{double_turn}@8:11")
+        reject(seat, "native_begin", f"{double_turn}@10:11")
+        order(seat, "native_begin", f"{double_turn}@9:11")
+        assert room.units[actor]["tp"] == 3
+        rows = ";".join(
+            f"{key}:{u['hp']}:{u['hp']}:{int(u['tp'])}:{0 if key == actor else int(u['tp'])}:"
+            f"{u['cell']}:{u['facing']}" for key, u in room.units.items()
+        )
+        if seat == 2:
+            reject(2, "native_result", "east@" + rows)
+        order(1, "native_result", "east@" + rows)
+        assert room.units[actor]["tp"] == 0 and room.extra_series == {actor}
+        order(seat, "wait")
+        order(1, "engine_next", handoff(actor))
+        assert room.active == actor and room.repeat_active and not room.moved and not room.acted
+        next_tp = room.units[actor]["tp"]
+        order(seat, "wait")
+        assert room.active == actor and room.schedule is None and not room.repeat_active
+        assert room.units[actor]["tp"] == next_tp and not room.moved and room.actions_left > 0
+        order(seat, "wait")
+        order(1, "engine_next", handoff(enemy))
+        assert room.active == enemy and not room.repeat_active and not room.extra_series
+    print("Both seats can self-cast Double Turn and receive one host-reported extra series.")
 
 
 def verify_added_heroes(folder):
@@ -966,14 +983,12 @@ def verify_forced_status_handoff(folder):
     for command, kind, row, duration, caster in (
         ("PROVOCATION", "Q", "Q", 2, "p008"),
         ("KOT", "g", "c", 1, "p012"),
-        ("GOLD_RUSH", "g", "c", 1, "p025"),
         ("WHISPER", "g", "g", 2, "p025"),
     ):
         for seat in (1, 2):
             setup = {**fixture, "teams": [[slot.copy() for slot in team] for team in fixture["teams"]]}
-            for side in (1, 2):
-                setup["teams"][side - 1][0]["unit"] = caster if side == seat else (
-                    "p012" if caster != "p012" else "p008")
+            setup["teams"][seat - 1][0]["unit"] = caster
+            setup["teams"][2 - seat][0]["unit"] = "p012" if caster != "p012" else "p008"
             room = Match(rules, setup, 60, original=True, native=True,
                          host_actions=True, status_bridge=True)
             actor, forced, ally = f"{seat}-1", f"{3 - seat}-2", f"{3 - seat}-3"
@@ -991,6 +1006,26 @@ def verify_forced_status_handoff(folder):
                 f"{key}:{u['hp']}:{u['hp']}:{int(u['tp'])}:{int(u['tp']) - (move['tp'] if key == actor else 0):g}:"
                 f"{u['cell']}:{u['facing']}" for key, u in start.items()
             )
+            if command == "WHISPER":
+                # A failed charm roll still consumes the action and TP.
+                move_revision = room.revision
+                empty = ";".join(f"{key}:-" for key in start)
+                if seat == 2:
+                    assert room.view(1)["remote_order"] == {"skill": skill, "cell": target}
+                    try:
+                        room.command(2, dict(action="native_result", target=f"north@{rows}@S:X;{empty}",
+                                             revision=move_revision))
+                    except ValueError:
+                        assert room.revision == move_revision
+                    else:
+                        raise AssertionError("Guest settled its own Whisper")
+                room.command(1, dict(action="native_result", target=f"north@{rows}@S:X;{empty}",
+                                     revision=move_revision))
+                assert room.units[actor]["tp"] == 4 and room.actions_left == 0
+                assert not room.statuses.get(forced)
+                room.begin_turn(actor)
+                room.units[actor]["tp"] = 5
+                room.begin_native(seat, f"{skill}@{target}")
             record = f"{kind}{duration}{row}0{actor.replace('-', '')}"
             armed = ";".join(f"{key}:{record if key == forced else '-'}" for key in start)
             room.command(1, dict(action="native_result", target=f"north@{rows}@S:X;{armed}", revision=room.revision))
@@ -1012,6 +1047,68 @@ def verify_forced_status_handoff(folder):
             assert room.units[forced]["seat"] == 3 - seat
             assert room.statuses[forced] == ({kind: (1, actor, "0", row)} if duration == 2 else {})
     print("Forced status handoff preserves the native outcome and does not transfer control or allegiance.")
+
+
+def verify_battle_funds(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    skill = "BATTLE_ABILITY_GOLD_RUSH"
+    for seat in (1, 2):
+        setup = json.loads((folder / "demo-forced-status.json").read_bytes())
+        setup["teams"][seat - 1][0]["unit"] = "p025"
+        balances = [10000, 9000] if seat == 1 else [9000, 10000]
+        setup["battle_funds"] = balances
+        room = Match(rules, setup, 60, original=True, native=True, host_actions=True, status_bridge=True)
+        actor, enemy, second = f"{seat}-1", f"{3-seat}-2", f"{3-seat}-3"
+        room.begin_turn(actor)
+        room.units[actor].update(cell="9:10", tp=5)
+        room.units[enemy]["cell"], room.units[second]["cell"] = "9:11", "10:11"
+        order = f"{skill}@9:11"
+
+        def command(player, action, target=None, revision=None):
+            room.command(player, dict(action=action, target=target,
+                                      revision=room.revision if revision is None else revision))
+
+        def reject(player, action, target=None, revision=None):
+            before = room.revision, room.battle_funds.copy(), room.native_pending, room.remote_order
+            try:
+                command(player, action, target, revision)
+            except ValueError:
+                assert before == (room.revision, room.battle_funds, room.native_pending, room.remote_order)
+            else:
+                raise AssertionError(f"Unexpected acceptance: {action} {target}")
+
+        command(seat, "native_begin", order)
+        if seat == 2:
+            command(1, "native_reject")
+            assert room.battle_funds[seat] == 10000
+            command(seat, "native_begin", order)
+        lease = room.revision
+        row = f"g1c0{actor.replace('-', '')}"
+        rows = ";".join(
+            f"{key}:{u['hp']}:{u['hp'] - (362 if key in (enemy, second) else 0)}:"
+            f"{int(u['tp'])}:{int(u['tp']) - (4 if key == actor else 0)}:{u['cell']}:{u['facing']}"
+            for key, u in room.units.items()
+        )
+        statuses = ";".join(f"{key}:{row if key in (enemy, second) else '-'}" for key in room.units)
+        receipt = f"north@{rows}@S:X;{statuses}"
+        reject(1, "native_result", receipt)
+        reject(1, "native_result", f"{receipt}@G:{3-seat}:10000:2500")
+        reject(1, "native_result", f"{receipt}@G:{seat}:10000:2501")
+        reject(2, "native_result", f"{receipt}@G:{seat}:10000:2500")
+        command(1, "native_result", f"{receipt}@G:{seat}:10000:2500")
+        assert room.battle_funds == {seat: 2500, 3-seat: 9000}
+        assert room.units[actor]["tp"] == 1
+        assert all(room.statuses[key]["g"] == (1, actor, "0", "c") for key in (enemy, second))
+        for player in (1, 2):
+            state = room.view(player)
+            assert state["battle_funds"] == [room.battle_funds[1], room.battle_funds[2]]
+            assert state_line("0123456789ab", state, 0, 0).endswith(
+                f"|G:{room.battle_funds[1]}:{room.battle_funds[2]}\n")
+        reject(1, "native_result", f"{receipt}@G:{seat}:10000:2500", lease)
+        room.begin_turn(actor)
+        room.units[actor]["tp"] = 5
+        reject(seat, "native_begin", order)
+    print("Gold Rush debits only the acting seat after a valid host receipt, on either seat.")
 
 
 def verify_kings_shield(folder):
@@ -1314,6 +1411,7 @@ if __name__ == "__main__":
     verify_angry_sky(folder)
     verify_forced_status_handoff(folder)
     verify_kings_shield(folder)
+    verify_battle_funds(folder)
     verify_disabling_statuses(folder)
     verify_speech(folder)
     verify_native_status_triggers(folder)

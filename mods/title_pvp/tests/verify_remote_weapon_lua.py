@@ -91,6 +91,23 @@ remote(state, "Roland")
 assert(#calls == 2 and calls[2] == "native_reject")
 print("Remote weapon resolved to the expected native command. A mismatched engine command was rejected.")
 
+local useFunds = upvalue(OnActiveUnitPlayer, "withBattleFunds")
+local closeFunds = upvalue(useFunds, "restoreBattleFunds")
+local money = 200
+function GetGameMoney() return money end
+function AddGameMoney(delta) money = money + delta end
+local applied, receipt = useFunds(function(_, _, scope)
+  assert(GetGameMoney() == 10000)
+  AddGameMoney(-7500)
+  local remaining = GetGameMoney()
+  assert(closeFunds(scope) and GetGameMoney() == 200)
+  return "result", remaining
+end, {}, "Roland", 10000)
+assert(applied == "result" and receipt == 2500 and money == 200)
+useFunds(function() assert(GetGameMoney() == 0) end, {}, "Roland", 0)
+assert(money == 200)
+print("Scoped battle funds provide the casting seat's balance and restore native money after previews or settlement.")
+
 local report = upvalue(OnActiveUnitPlayer, "reportEngineHandoff")
 local endState = {units = {["2-1"] = {hp = 140, cell = "8:11"}}}
 assert(report(endState, "2-1") == "2-1@2-1:124:3:9:11:east")
@@ -118,6 +135,72 @@ assert(report(endState, "2-1") == nil, "handoff sent a receipt without its requi
 buffDuration = 3
 assert(report(endState, "2-1") == "2-1@2-1:124:3:9:11:east@F:8:11@R:I7:11@S:2-1:2:0:0@V:2-1:3")
 print("Handoff waits for readable buffs and emits fire, terrain reactions, status and buff sections in order.")
+
+local readPreview = upvalue(report, "nativeTurnPreviewReceipt")
+steamActors["1-1"] = {name = "Serenoa"}
+local masks = {Roland = 5, Serenoa = 10}
+function GetStatusEffectCount(query)
+  if query == "@AT:" then return -1 end
+  return masks[query:sub(5)]
+end
+local alive = {["2-1"] = {hp = 124}, ["1-1"] = {hp = 124}}
+assert(readPreview(alive, "2-1") == "1-1;2-1;1-1")
+assert(readPreview(alive, "1-1") == "-")
+alive["1-1"].hp = 0
+assert(readPreview(alive, "2-1") == "2-1")
+masks.Roland = -2
+assert(readPreview(alive, "2-1") == "-")
+print("Host preview preserves repeated units and drops a sample with an invalid active slot or unavailable cache.")
+
+local refreshBar = upvalue(OnActiveUnitPlayer, "refreshGuestNativeBar")
+local beforeCharge, targetCharge = "42c400000000000000000000", "42c800004120000041000000"
+local charge = {Roland = beforeCharge, Serenoa = targetCharge}
+local writes, refreshes, open = 0, 0, false
+BATTLE_STATUS_AT_BAR = "action-bar"
+function GetStatusEffectCount(query)
+  if query == "@CT:" then return -1 end
+  if query == "@CT!" then return 0 end
+  local start = ({T = 1, R = 9, D = 17})[query:sub(3, 3)]
+  if query:sub(1, 2) == "@C" and start then
+    return tonumber(charge[query:sub(5)]:sub(start, start + 7), 16)
+  end
+  local value, name = query:match("^@CW:(%x+):(%a+)$")
+  if value then
+    assert(value == targetCharge or value == beforeCharge)
+    charge[name], writes = value, writes + 1
+    return 0
+  end
+  return masks[query:sub(5)]
+end
+function IsOpen() return open end
+local updating = true
+function IsUpdating() return updating end
+function OpenMenu() open = true end
+function CloseMenu() open = false end
+function ResetAtBar() refreshes = refreshes + 1 end
+setup.seat = 2
+alive["1-1"].hp = 124
+masks.Roland, masks.Serenoa = 5, 10
+local barState = {active = "2-1", ctRevision = 31, chargeWords = targetCharge .. ";" .. targetCharge, units = alive,
+  turns = {"2-1", "1-1", "2-1", "1-1"}}
+refreshBar(barState, "Serenoa", true)
+assert(writes == 0 and refreshes == 0 and not open)
+refreshBar(barState, "Roland", true)
+assert(writes == 0 and refreshes == 0 and not open)
+updating = false
+refreshBar(barState, "Roland", true)
+refreshBar(barState, "Roland", true)
+assert(writes == 1 and refreshes == 1 and open and charge.Roland == targetCharge)
+refreshBar(barState, "Roland", false)
+assert(not open)
+refreshBar(barState, "Roland", true)
+assert(writes == 1 and refreshes == 2 and open)
+barState.ctRevision, barState.turns = 35, {"2-1", "2-1", "1-1"}
+charge.Roland = beforeCharge
+refreshBar(barState, "Roland", true)
+assert(writes == 3 and refreshes == 3 and not open and charge.Roland == beforeCharge)
+setup.seat = 1
+print("Guest CT refresh applies once per handoff and restores corrected CT when the native queue differs.")
 
 local lease = {hostActions = true, statusBridge = true, winner = 0, revision = 38}
 upvalue(GetAIType, "snapshot", function() return lease end)

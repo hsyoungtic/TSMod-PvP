@@ -105,7 +105,7 @@ p014,特拉维斯,BATTLE_ABILITY_ROBBERY,BATTLE_ABILITY_ROBBERY,尚未实现,关
 p014,特拉维斯,BATTLE_ABILITY_THROW_AWAY,Backward Toss,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟主机回报伤害与目标落点，覆盖落点被占用和客机格位同步
 p014,特拉维斯,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派
 p015,翠西,BATTLE_ABILITY_ALWAYS_HIT,BATTLE_ABILITY_ALWAYS_HIT,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派
-p015,翠西,BATTLE_ABILITY_DOUBLE_TURN,BATTLE_ABILITY_DOUBLE_TURN,尚未实现,关闭,"status,special_rule,unsupported_effect"
+p015,翠西,BATTLE_ABILITY_DOUBLE_TURN,BATTLE_ABILITY_DOUBLE_TURN,自动测试通过,host/guest,开放原版零射程自施。双席房间验证 3 TP 与额外系列，生成目录 Lua 桩验证客机重建原版命令。原版状态实际触发及额外系列重置待实机。
 p015,翠西,BATTLE_ABILITY_HOOK_MOVE,BATTLE_ABILITY_HOOK_MOVE,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟落点、行动次数与 TP 回报
 p015,翠西,BATTLE_ABILITY_LONG_FIRE_ARROW,BATTLE_ABILITY_LONG_FIRE_ARROW,自动测试通过,host/guest --effects-test,verify_engine_ice；模拟命中格起火、邻格拒绝、TP 回报
 p015,翠西,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派
@@ -165,10 +165,10 @@ p024,艾泽娜,BATTLE_ABILITY_PRAY_RAINY,BATTLE_ABILITY_PRAY_RAINY,尚未实现,
 p024,艾泽娜,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派
 p025,莱昂纳尔,BATTLE_ABILITY_CLOTHES_OFF,BATTLE_ABILITY_CLOTHES_OFF,自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,verify_engine_ice；模拟扣 1 TP 与主机双防下降回报，基础及强化效果实机待验证
 p025,莱昂纳尔,BATTLE_ABILITY_FULL_SWING,BATTLE_ABILITY_FULL_SWING,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派
-p025,莱昂纳尔,BATTLE_ABILITY_GOLD_RUSH,BATTLE_ABILITY_GOLD_RUSH,尚未实现,关闭,"status,unsupported_effect"
+p025,莱昂纳尔,BATTLE_ABILITY_GOLD_RUSH,Golden Opportunity,已实机验证,host/guest --host-actions --status-bridge + battle_funds,隔离双端客机实测扣 7500，主机余额维持 5000。双方同步 362 点伤害、一回合魅惑和到期，余额 2500 时无法再次施放。
 p025,莱昂纳尔,BATTLE_ABILITY_SLANDER,BATTLE_ABILITY_SLANDER,自动测试通过,host/guest --host-actions --status-bridge,双席位准入、权限、退回与撤销。精确 ANGRY 槽及交接复用 Provoke 专项。
 p025,莱昂纳尔,BATTLE_ABILITY_SPEECH,BATTLE_ABILITY_SPEECH,已实机验证,host/guest --effects-test --host-actions --buff-read（隔离回环） --host-actions --status-bridge,大厅客机两次发起，主机各扣 3 TP，两名目标分别读回沉默和睡眠，并与速度下降同一快照。继续交接至 rev 60。
-p025,莱昂纳尔,BATTLE_ABILITY_WHISPER,BATTLE_ABILITY_WHISPER,尚未实现,关闭,"status,special_rule,unsupported_effect"
+p025,莱昂纳尔,BATTLE_ABILITY_WHISPER,BATTLE_ABILITY_WHISPER,自动测试通过,host/guest --host-actions --status-bridge,双席共用原版 1 TP 单体诱惑，主机结算命中与未命中，客机读回两回合魅惑及递减。房间和 Lua 桩通过，技能实机待验证。
 p025,莱昂纳尔,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派
 p026,格罗马,BATTLE_ABILITY_COME_ON,BATTLE_ABILITY_COME_ON,自动测试通过,host/guest --host-actions --status-bridge,双席位准入、权限、退回与撤销。精确 ANGRY 槽及交接复用 Provoke 专项。
 p026,格罗马,BATTLE_ABILITY_FOOT_SWEEP,BATTLE_ABILITY_FOOT_SWEEP,自动测试通过,host/guest --host-actions --status-bridge,verify_host_actions / verify_spectator_lua。 主机前方三格路径。房间回归检查扣费、受击 HP、禁移回报和交接

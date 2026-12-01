@@ -33,6 +33,7 @@ if setup and setup.steam and TSModTitlePvPActive then
   local engineAdvancedRevision = nil
   local executedRemoteRevision = nil
   local nativeTurnBar = false
+  local guestBarRevision
   local spectator = false
   local restoreSelectionCamera = true
   local guestOrder
@@ -269,6 +270,16 @@ if setup and setup.steam and TSModTitlePvPActive then
     local header, ready, reachable, units, turns, completed, frozen, bulwark, remote, visual =
       raw:match("^([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^\r\n]+)")
     if not header then return nil end
+    local visualWithoutFunds, hostFunds, guestFunds = visual:match("^(.-)|G:(%d+):(%d+)$")
+    if visualWithoutFunds then
+      visual = visualWithoutFunds
+      hostFunds, guestFunds = tonumber(hostFunds), tonumber(guestFunds)
+      if hostFunds > 100000 or guestFunds > 100000 then return nil end
+    elseif visual:find("|G:", 1, true) then
+      return nil
+    end
+    local visualWithoutCT, ctRevision, chargeWords = visual:match("^(.-)|CT:(%d+):([0-9a-f;]+)$")
+    visual = visualWithoutCT or visual
     local statusText, inventoryText, objectsText
     visual, statusText = visual:match("^([^|]+)|?(.*)$")
     if not visual then return nil end
@@ -295,6 +306,8 @@ if setup and setup.steam and TSModTitlePvPActive then
       statusBridge = statusText ~= "", statuses = {},
       hostActions = hostActions == "1", engineOrder = engineOrder == "1", optionalTargets = optionalTargets == " 1",
       remote = remote ~= "-" and remote or nil,
+      ctRevision = tonumber(ctRevision), chargeWords = chargeWords,
+      battleFunds = hostFunds and {hostFunds, guestFunds} or nil,
       ready = ready, reach = {}, units = {}, turns = {}, completed = {}, bulwark = {}, visual = visual}
     if objectsText ~= "" then
       result.fieldObjects = fieldObjects.decode(objectsText, setup.map.battlefield)
@@ -822,6 +835,12 @@ if setup and setup.steam and TSModTitlePvPActive then
     observeBuffDurations(state)
     if not observed or observed.seconds ~= state.seconds then SetBattleTurnCount(state.seconds) end
     announceHP(state)
+    if setup.seat == 2 and #state.turns > 1 then
+      local preview = table.concat(state.turns, ";")
+      if not observed or preview ~= table.concat(observed.turns, ";") then
+        log("Steam PvP turn preview rev=" .. state.revision .. " " .. preview)
+      end
+    end
     observed = state
     return aligned
   end
@@ -1200,6 +1219,133 @@ if setup and setup.steam and TSModTitlePvPActive then
     return suffix
   end
 
+  local function readNativeTurnSlots(units)
+    local slots = {}
+    for key, unit in pairs(units) do
+      if unit.hp > 0 then
+        local mask = GetStatusEffectCount("@AT:" .. steamActors[key].name)
+        if type(mask) ~= "number" or mask < 0 or mask > 63 then return nil end
+        for index = 1, 6 do
+          if mask % 2 == 1 then
+            if slots[index] then return nil end
+            slots[index] = key
+          end
+          mask = math.floor(mask / 2)
+        end
+      end
+    end
+    return slots
+  end
+
+  local function nativeTurnPreviewReceipt(units, active)
+    if setup.seat ~= 1 or type(GetStatusEffectCount) ~= "function" or GetStatusEffectCount("@AT:") ~= -1 then
+      return nil
+    end
+    local slots = readNativeTurnSlots(units)
+    if (not slots or slots[1] ~= active) and BATTLE_STATUS_AT_BAR
+        and IsOpen(BATTLE_STATUS_AT_BAR) and not IsUpdating(BATTLE_STATUS_AT_BAR) then
+      ResetAtBar()
+      slots = readNativeTurnSlots(units)
+    end
+    if not slots or slots[1] ~= active then return "-" end
+    local keys = {}
+    for index = 2, 6 do
+      if slots[index] then keys[#keys + 1] = slots[index] end
+    end
+    return #keys > 0 and table.concat(keys, ";") or "-"
+  end
+
+  local function ordinaryChargeState(name)
+    local words = {}
+    for index, prefix in ipairs({"@CT:", "@CR:", "@CD:"}) do
+      local word = GetStatusEffectCount(prefix .. name)
+      if type(word) ~= "number" or word < 0 or word >= 0x7f800000 then return nil end
+      words[index] = string.format("%08x", word)
+    end
+    return table.concat(words)
+  end
+
+  local function chargeRoster(units)
+    local keys = {}
+    for key, unit in pairs(units) do
+      if unit.hp > 0 then keys[#keys + 1] = key end
+    end
+    table.sort(keys)
+    return keys
+  end
+
+  local function refreshGuestNativeBar(state, nativeActor, aligned)
+    if setup.seat ~= 2 or (not state.ctRevision and not nativeTurnBar) then return end
+    local actor = steamActors[state.active]
+    if not aligned or not state.ctRevision or state.schedule or state.remote or not actor or actor.name ~= nativeActor
+        or #state.turns < 2 or not BATTLE_STATUS_AT_BAR or GetStatusEffectCount("@CT:") ~= -1 then
+      if nativeTurnBar then guestBarRevision = nil end
+      nativeTurnBar = false
+      hideVanillaTurnBar()
+      return
+    end
+    if guestBarRevision == state.ctRevision and (not nativeTurnBar or IsOpen(BATTLE_STATUS_AT_BAR)) then return end
+    if IsUpdating(BATTLE_STATUS_AT_BAR) then return end
+    guestBarRevision = state.ctRevision
+    nativeTurnBar = false
+    local expected, corrections, roster = {}, {}, chargeRoster(state.units)
+    for word in state.chargeWords:gmatch("[0-9a-f]+") do expected[#expected + 1] = word end
+    if #expected ~= #roster then hideVanillaTurnBar(); return end
+    for index, key in ipairs(roster) do
+      local name = steamActors[key].name
+      local actual = ordinaryChargeState(name)
+      if not actual then
+        log("Steam PvP guest CT baseline unavailable rev=" .. state.ctRevision .. " unit=" .. key)
+        hideVanillaTurnBar()
+        return
+      end
+      if actual ~= expected[index] then
+        corrections[#corrections + 1] = {name = name, target = expected[index], baseline = actual}
+      end
+    end
+    local function restoreCharge()
+      for _, entry in ipairs(corrections) do
+        if ordinaryChargeState(entry.name) ~= entry.baseline then
+          local restored = GetStatusEffectCount("@CW:" .. entry.baseline .. ":" .. entry.name) == 0
+            and ordinaryChargeState(entry.name) == entry.baseline
+          if not restored then log("Steam PvP guest CT rollback failed " .. entry.name) end
+        end
+      end
+      GetStatusEffectCount("@CT!")
+      hideVanillaTurnBar()
+    end
+    for _, entry in ipairs(corrections) do
+      if GetStatusEffectCount("@CW:" .. entry.target .. ":" .. entry.name) ~= 0 then
+        log("Steam PvP guest CT write rejected rev=" .. state.ctRevision .. " unit=" .. entry.name)
+        restoreCharge()
+        return
+      end
+    end
+    for index, key in ipairs(roster) do
+      if ordinaryChargeState(steamActors[key].name) ~= expected[index] then
+        log("Steam PvP guest CT readback mismatch rev=" .. state.ctRevision .. " unit=" .. key)
+        restoreCharge()
+        return
+      end
+    end
+    if GetStatusEffectCount("@CT!") ~= 0 then
+      log("Steam PvP guest CT cache unavailable rev=" .. state.ctRevision)
+      restoreCharge()
+      return
+    end
+    if not IsOpen(BATTLE_STATUS_AT_BAR) then OpenMenu(BATTLE_STATUS_AT_BAR, "") end
+    ResetAtBar()
+    local slots, preview = readNativeTurnSlots(state.units), {}
+    for index = 1, 6 do
+      if slots and slots[index] then preview[#preview + 1] = slots[index] end
+    end
+    nativeTurnBar = preview[1] == state.active and table.concat(preview, ";") == table.concat(state.turns, ";")
+    if not nativeTurnBar then restoreCharge() end
+    log("Steam PvP guest native bar rev=" .. state.ctRevision .. " ct=true queue=" .. tostring(nativeTurnBar)
+      .. " corrected=" .. #corrections .. " local=" .. table.concat(preview, ";")
+      .. " host=" .. table.concat(state.turns, ";"))
+  end
+
   local function reportEngineHandoff(state, actor)
     local entries, livingSides = {}, {}
     local liveUnits = {}
@@ -1236,7 +1382,22 @@ if setup and setup.steam and TSModTitlePvPActive then
       log("Steam PvP could not read native receipts during handoff")
       return
     end
-    return actor .. "@" .. table.concat(entries, ";") .. suffix, not (livingSides["1"] and livingSides["2"])
+    local terminal = not (livingSides["1"] and livingSides["2"])
+    if not terminal then
+      local preview = nativeTurnPreviewReceipt(liveUnits, actor)
+      if preview then suffix = suffix .. "@AT:" .. preview end
+      if preview and type(GetStatusEffectCount) == "function" and GetStatusEffectCount("@CT:") == -1 then
+        local words = {}
+        local roster = chargeRoster(liveUnits)
+        for index, key in ipairs(roster) do
+          local word = ordinaryChargeState(steamActors[key].name)
+          if not word then break end
+          words[index] = word
+        end
+        if #words == #roster then suffix = suffix .. "@CT:" .. table.concat(words, ";") end
+      end
+    end
+    return actor .. "@" .. table.concat(entries, ";") .. suffix, terminal
   end
 
   local function reportTerminalHandoff(state)
@@ -1384,8 +1545,61 @@ if setup and setup.steam and TSModTitlePvPActive then
     end
   end
 
+  local function nativeMoney()
+    local ok, balance = pcall(GetGameMoney)
+    if ok and type(balance) == "number" and balance >= 0 and balance == math.floor(balance) then return balance end
+  end
+
+  local function setNativeMoney(balance)
+    local current = nativeMoney()
+    if current == nil then return false end
+    if current ~= balance then pcall(AddGameMoney, balance - current) end
+    return nativeMoney() == balance
+  end
+
+  local function restoreBattleFunds(scope)
+    if not scope or scope.restored then return true end
+    scope.restored = setNativeMoney(scope.saved)
+    return scope.restored
+  end
+
+  local function withBattleFunds(fn, state, name, balance)
+    if balance == nil then return fn(state, name) end
+    local saved = nativeMoney()
+    if saved == nil or type(AddGameMoney) ~= "function" then
+      TSModTitlePvPFinish("Steam PvP: native battle money is unavailable")
+      return
+    end
+    local scope = {saved = saved}
+    if not setNativeMoney(balance) then
+      restoreBattleFunds(scope)
+      TSModTitlePvPFinish("Steam PvP: native battle money could not be configured")
+      return
+    end
+    local action, target = fn(state, name, scope)
+    if not restoreBattleFunds(scope) then
+      TSModTitlePvPFinish("Steam PvP: native money could not be restored")
+      return
+    end
+    return action, target
+  end
+
+  local function settleBattleFunds(scope, owner, before, cost, remoteResolved)
+    local after = nativeMoney()
+    local debit = "native"
+    if owner == 2 and after == before and remoteResolved then
+      -- The original sequence can resolve a team B action without touching the shared wallet.
+      after = before - cost
+      debit = "room"
+    end
+    local restored = restoreBattleFunds(scope)
+    log("Steam PvP battle funds seat=" .. owner .. " before=" .. before
+      .. " after=" .. tostring(after) .. " restored=" .. tostring(restored) .. " debit=" .. debit)
+    if restored and after == before - cost then return after end
+  end
+
   local function executeNativeAttack(state, name, command, key, target, continues, support, remoteLease, destination,
-                                     actionStarted)
+                                     actionStarted, fundsScope)
     local function reject(reason)
       cancelSelection()
       if remoteLease then
@@ -1394,6 +1608,15 @@ if setup and setup.steam and TSModTitlePvPActive then
       else
         if state.iceTest then log("Steam PvP native selection rejected " .. key .. ": " .. reason) end
         message("PvP: " .. reason)
+      end
+    end
+    local fundsCost = type(support) == "table" and support.fundsCost or 0
+    local fundsOwner, fundsBefore
+    if fundsCost > 0 then
+      fundsOwner = tonumber(state.active:sub(1, 1))
+      fundsBefore = state.battleFunds and state.battleFunds[fundsOwner]
+      if not fundsScope or not fundsBefore or fundsBefore < fundsCost or nativeMoney() ~= fundsBefore then
+        return reject("battle funds are out of sync")
       end
     end
     local item = type(support) == "table" and support.item
@@ -1477,24 +1700,17 @@ if setup and setup.steam and TSModTitlePvPActive then
         end
         if swap and unit.cell == target and id ~= state.active then exchangeTarget = actor end
         if unit.cell == target and id ~= state.active and id:sub(1, 1) == state.active:sub(1, 1) then
-          allyTarget = id
-          if extraSeries then seriesTarget = id end
+          if extraSeries and not support.selfSeries then seriesTarget = id end
           if bulwark then bulwarkTarget = id end
         end
       end
     end
-    if extraSeries and not seriesTarget and type(support) == "table"
-        and support.parameter == "BATTLE_ATTACKPARAM_ABILITY_DOUBLE_TURN"
-        and target == state.units[state.active].cell then
-      -- Twofold Turn doubles the caster's own actions; the engine applies it to self.
+    if extraSeries and support.selfSeries and before[state.active] and target == state.units[state.active].cell then
       seriesTarget = state.active
     end
     if extraSeries and (not seriesTarget or type(IsStatusEffectTriggered) ~= "function"
         or EStatusEffectACT_TWICE == nil) then
-      log("Steam PvP Twofold Turn rejected target=" .. tostring(target) .. " seriesTarget="
-        .. tostring(seriesTarget) .. " active=" .. tostring(state.active) .. " trigger="
-        .. tostring(type(IsStatusEffectTriggered)) .. " rev=" .. state.revision)
-      return reject("Twofold Turn requires another allied unit")
+      return reject("the engine could not resolve the extra action recipient")
     end
     if swap then
       local defenders = GetDefenderInfo()
@@ -1593,6 +1809,7 @@ if setup and setup.steam and TSModTitlePvPActive then
       BeginPlaySequenceForBattle(name, index, command.Category, command.InfoGopId)
       log("Steam PvP native sequence returned")
     end
+    local fundsTargetResolved = false
     if not swap then
       if not delayed then
         _retry(SYS_WaitTrapActivationEffectExec)
@@ -1600,6 +1817,17 @@ if setup and setup.steam and TSModTitlePvPActive then
         local damage = GetDamageInfo()
         DamageUnitsTrigger(name, damage)
         local misses = GetMissDamageInfo()
+        if fundsBefore and remoteLease then
+          local enemy = tostring(3 - fundsOwner)
+          for id in pairs(before) do
+            local actor = steamActors[id].name
+            if id:sub(1, 1) == enemy
+                and (damage and damage[actor] ~= nil or misses and misses[actor] ~= nil) then
+              fundsTargetResolved = true
+              break
+            end
+          end
+        end
         if state.iceTest and type(support) == "table" and support.delaysTurn then
           for id, unit in pairs(state.units) do
             local targetName = steamActors[id].name
@@ -1679,8 +1907,19 @@ if setup and setup.steam and TSModTitlePvPActive then
       after[id] = {hp = hp, tp = tp, cell = cell or state.units[id].cell, direction = direction}
     end
     local attacker = after[state.active]
-    if not delayed and not remoteLease and not steamProbeAuto and not continues
-        and attacker.hp > 0 and livingSides["1"] and livingSides["2"] then
+    local fundsAfter
+    if fundsBefore then
+      local tpSpent = before[state.active].tp - attacker.tp
+      local remoteResolved = remoteLease and fundsTargetResolved and tpSpent == support.tpCost
+      log("Steam PvP battle funds outcome seat=" .. fundsOwner .. " tp=" .. tpSpent
+        .. " targetResolved=" .. tostring(fundsTargetResolved))
+      fundsAfter = settleBattleFunds(fundsScope, fundsOwner, fundsBefore, fundsCost, remoteResolved)
+      if not fundsAfter then
+        send(lease, "native_abort")
+        return
+      end
+    end
+    if not delayed and not remoteLease and not continues and attacker.hp > 0 and livingSides["1"] and livingSides["2"] then
       local deadline = math.min(os.time() + 10, started + 35)
       if os.time() < deadline then
         log("Steam PvP native awaiting facing")
@@ -1737,6 +1976,14 @@ if setup and setup.steam and TSModTitlePvPActive then
       end
       report = report .. "@I:" .. item .. ":" .. itemBefore .. ":" .. itemAfter
     end
+    if fundsAfter then
+      report = report .. "@G:" .. fundsOwner .. ":" .. fundsBefore .. ":" .. fundsAfter
+    end
+    local preview = nativeTurnPreviewReceipt(after, state.active)
+    if preview then
+      local previous = table.concat(lease.turns, ";", 2)
+      if preview ~= (previous ~= "" and previous or "-") then report = report .. "@AT:" .. preview end
+    end
     log("Steam PvP native result " .. report)
     if bulwarkTarget and after[bulwarkTarget].hp > 0 then
       nativeBulwarkReceipts[bulwarkTarget] = lease.revision + 1
@@ -1758,7 +2005,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     end
   end
 
-  local function runRemoteAttack(state, name)
+  local function runRemoteAttack(state, name, fundsScope)
     local key, x, y, dx, dy = state.remote:match("^([A-Za-z0-9_]+)@(%d+):(%d+)@(%d+):(%d+)$")
     if not key then key, x, y = state.remote:match("^([A-Za-z0-9_]+)@(%d+):(%d+)$") end
     local support = (steamActors[state.active].nativeSkills or {})[key]
@@ -1831,10 +2078,10 @@ if setup and setup.steam and TSModTitlePvPActive then
     OnStartLastAction()
     log("Steam PvP host remote confirmed " .. state.remote .. " rev=" .. state.revision)
     local continues = not state.moved or state.actionsLeft > 1 or support.continues
-    executeNativeAttack(state, name, selected, key, target, continues, support, state, nil, true)
+    executeNativeAttack(state, name, selected, key, target, continues, support, state, nil, true, fundsScope)
   end
 
-  local function selectNativeCommand(state, name)
+  local function selectNativeCommand(state, name, fundsScope)
     BattleActionPanelReset(name)
     if state.inventory then
       local _, tp = nativeStats(name)
@@ -1890,6 +2137,12 @@ if setup and setup.steam and TSModTitlePvPActive then
         .. " reasons=" .. (support or "not_in_catalog"))
       message("PvP: this skill needs battle state that is not synchronized yet")
       return
+    end
+    if type(support) == "table" and (support.fundsCost or 0) > 0 then
+      if not fundsScope or not state.battleFunds or state.battleFunds[setup.seat] < support.fundsCost then
+        message("PvP: this skill needs sufficient synchronized battle funds")
+        return
+      end
     end
     if type(support) == "table" and support.item and support.item ~= "" then
       local count = state.inventory and state.inventory[setup.seat][support.item]
@@ -2017,6 +2270,7 @@ if setup and setup.steam and TSModTitlePvPActive then
       end
       if state.hostActions and setup.seat == 2 then
         cancelSelection()
+        if not restoreBattleFunds(fundsScope) then return end
         local order = key .. "@" .. reserved .. (destination and "@" .. destination or "")
         if outcome ~= "NO_OPTIONAL_EFFECT" and not destination or not submitOrder(state, "native_begin", order) then
           message("PvP: host did not accept the skill order")
@@ -2024,7 +2278,7 @@ if setup and setup.steam and TSModTitlePvPActive then
         return
       end
       local continues = not state.moved or state.actionsLeft > 1 or freeAction
-      executeNativeAttack(state, name, command, key, reserved, continues, support, nil, destination)
+      executeNativeAttack(state, name, command, key, reserved, continues, support, nil, destination, nil, fundsScope)
       return
     end
     cancelSelection()
@@ -2066,6 +2320,16 @@ if setup and setup.steam and TSModTitlePvPActive then
   end
 
   local function order(state, name)
+    local balance
+    if state.battleFunds then
+      local skills = steamActors[state.active].nativeSkills or {}
+      for _, skill in pairs(skills) do
+        if type(skill) == "table" and (skill.fundsCost or 0) > 0 then
+          balance = state.battleFunds[setup.seat]
+          break
+        end
+      end
+    end
     SetBattleCursorMoveLock(true)
     resumeSelectionCamera()
     ClearCellInfo()
@@ -2077,7 +2341,7 @@ if setup and setup.steam and TSModTitlePvPActive then
       SetBattleCursorVisibility(true)
       SetActionInputMode(INPUT_MODE_GAME_PLAY)
       if state.actionsLeft == 0 then return standby(state, name) end
-      return selectNativeCommand(state, name)
+      return withBattleFunds(selectNativeCommand, state, name, balance)
     end
     ClearActiveUnitMoveableInfo()
     UpdateMoveCellInfo()
@@ -2119,7 +2383,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     if event == "UNIT_STANDBY" then return standby(state, name) end
     if event == "SELECT_SELF_COORDINATE" then
       if state.actionsLeft == 0 then return standby(state, name) end
-      return selectNativeCommand(state, name)
+      return withBattleFunds(selectNativeCommand, state, name, balance)
     end
     if event == "MENU_UNIT_DETAIL" then
       local cell = cellKey()
@@ -2285,6 +2549,7 @@ if setup and setup.steam and TSModTitlePvPActive then
         end
         local syncing = setup.seat == 2 and ownSeat and not aligned and state.winner == 0
         setSpectator(waiting or syncing, canBrowse)
+        refreshGuestNativeBar(state, nativeActor, aligned and not pending)
         focusTurn(state, aligned and not pending)
         if state.winner ~= 0 then
           TSModTitlePvPFinish(state.winner == 3 and "Steam PvP: Draw"
@@ -2360,7 +2625,12 @@ if setup and setup.steam and TSModTitlePvPActive then
           if setup.seat == 1 and executedRemoteRevision ~= state.revision then
             if nativeActor == steamActors[state.active].name then
               executedRemoteRevision = state.revision
-              runRemoteAttack(state, nativeActor)
+              local key = state.remote:match("^([A-Za-z0-9_]+)@")
+              local support = (steamActors[state.active].nativeSkills or {})[key]
+              local owner = tonumber(state.active:sub(1, 1))
+              local balance = state.battleFunds and type(support) == "table" and (support.fundsCost or 0) > 0
+                and state.battleFunds[owner] or nil
+              withBattleFunds(runRemoteAttack, state, nativeActor, balance)
             else
               log("Steam PvP host remote active actor mismatch")
               send(state, "native_reject")

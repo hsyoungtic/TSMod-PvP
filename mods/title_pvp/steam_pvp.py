@@ -191,6 +191,16 @@ def run_ui(seat, port, pump, lock=None):
         browser.join()
 
 
+def has_native_turn_bar(game_dir, *, peer=False, optional_targeting=False, status_bridge=False):
+    try:
+        from turn_preview_lab import verify_turn_preview_bridge
+        verify_turn_preview_bridge(game_dir / EXE, peer=peer, optional_targeting=optional_targeting,
+                                   status_bridge=status_bridge)
+    except (ImportError, OSError, ValueError):
+        return False
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="mode", required=True)
@@ -206,6 +216,8 @@ def main():
     commands.choices["host"].add_argument("--engine-order", action="store_true")
     commands.choices["host"].add_argument("--host-actions", action="store_true")
     commands.choices["host"].add_argument("--optional-targets", action="store_true")
+    commands.choices["host"].add_argument("--status-bridge", action="store_true",
+                                         help="enable exact native statuses in compatible isolated runtimes")
     commands.choices["host"].add_argument("--effects-test", "--ice-test", dest="ice_test", action="store_true")
     args = parser.parse_args()
     rules_path = HERE / "deployment.json"
@@ -213,14 +225,26 @@ def main():
         parser.error("--native-attack requires a game runtime")
     if args.mode == "host" and (args.engine_order or args.ice_test or args.host_actions) and not args.native_attack:
         parser.error("experimental options require --native-attack")
+    if args.mode == "host" and args.status_bridge and (not args.host_actions or not args.game_dir):
+        parser.error("--status-bridge requires --host-actions and --game-dir")
+    native_turn_bar = (args.mode == "host" and args.host_actions
+                       and has_native_turn_bar(args.game_dir, optional_targeting=args.optional_targets,
+                                               status_bridge=args.status_bridge))
+    if args.mode == "host" and args.status_bridge and not native_turn_bar:
+        from status_duration_lab import verify_status_duration_bridge
+        try:
+            verify_status_duration_bridge(args.game_dir / EXE, optional_host=args.optional_targets)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
     if args.mode == "host" and args.optional_targets:
         if not args.host_actions:
             parser.error("--optional-targets requires --host-actions")
         from optional_host import verify_host_bridge
-        try:
-            verify_host_bridge(args.game_dir / EXE)
-        except (OSError, ValueError) as error:
-            parser.error(str(error))
+        if not (native_turn_bar or args.status_bridge):
+            try:
+                verify_host_bridge(args.game_dir / EXE)
+            except (OSError, ValueError) as error:
+                parser.error(str(error))
     if args.game_dir and args.probe:
         parser.error("--game-dir is for battle mode, not --probe")
     if args.mode == "host" and not args.probe and args.match is None:
@@ -238,10 +262,11 @@ def main():
                     setup = json.loads(args.match.read_text(encoding="utf-8"))
                     match = Match(rules, setup, 60, original=bool(args.game_dir), native=args.native_attack,
                                   engine_order=args.engine_order, ice_test=args.ice_test, host_actions=args.host_actions,
-                                  optional_targets=args.optional_targets)
+                                  optional_targets=args.optional_targets, status_bridge=args.status_bridge)
                     if args.game_dir:
                         setup_data = {"match": setup, "catalog": sha256(rules_path.read_bytes()).hexdigest(),
-                                      "native_attack": args.native_attack}
+                                      "native_attack": args.native_attack, "native_turn_bar": native_turn_bar,
+                                      "status_bridge": args.status_bridge}
                 print(f"Steam lobby ID: {steam.create()}", flush=True)
                 host = Host(match, steam.lobby, setup_data)
 
@@ -263,7 +288,8 @@ def main():
                         pump()
                         time.sleep(0.025)
                 elif args.game_dir:
-                    bridge = GameBridge(args.game_dir, rules, setup, steam.lobby, 1, match, native=args.native_attack)
+                    bridge = GameBridge(args.game_dir, rules, setup, steam.lobby, 1, match,
+                                        native=args.native_attack, native_turn_bar=False)
                     print("Game profile ready. Choose Play PvP in the game.", flush=True)
                     while True:
                         pump()
@@ -285,9 +311,16 @@ def main():
                             if setup_data["catalog"] != sha256(rules_path.read_bytes()).hexdigest():
                                 raise ValueError("The Steam host has a different deployment catalog")
                             rules = json.loads(rules_path.read_bytes())
+                            status_bridge = setup_data.get("status_bridge") is True
+                            guest_turn_bar = (setup_data.get("native_turn_bar") is True and
+                                              has_native_turn_bar(args.game_dir, peer=True, status_bridge=status_bridge))
+                            if status_bridge and not guest_turn_bar:
+                                from status_write_lab import verify_status_write_bridge
+                                verify_status_write_bridge(args.game_dir / EXE)
                             target = GameBridge(args.game_dir, rules, setup_data["match"], steam.lobby,
                                                 2, LocalSeat(2, rpc=remote.request),
-                                                native=bool(setup_data.get("native_attack")))
+                                                native=bool(setup_data.get("native_attack")),
+                                                native_turn_bar=guest_turn_bar)
                             print("Game profile ready. Choose Play PvP in the game.", flush=True)
                             while not stop.is_set():
                                 target.pump()

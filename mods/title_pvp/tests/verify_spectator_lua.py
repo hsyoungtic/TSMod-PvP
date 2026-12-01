@@ -108,7 +108,7 @@ assert(not wireSnapshot("1-1", "-", "1-1:k:30:1-1:o:o"))
 assert(effects["1-1"].k.origin == "o" and effects["2-1"].z.source == "1-1")
 assert(not wireSnapshot("1-1", "-", "1-1:k:3:1-1:o:s"))
 assert(not wireSnapshot("1-1", "-", "1-1:a:3:1-1:0:e"))
-local state = {revision = 4, units = {["1-1"] = {hp = 110, cell = "9:10"}, ["2-1"] = {hp = 40, cell = "8:9"}}}
+local state = {revision = 4, turns = {}, units = {["1-1"] = {hp = 110, cell = "9:10"}, ["2-1"] = {hp = 40, cell = "8:9"}}}
 local reads = 0
 upvalue(inspect, "snapshot", function()
   reads = reads + 1

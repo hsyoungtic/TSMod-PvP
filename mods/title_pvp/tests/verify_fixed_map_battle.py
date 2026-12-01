@@ -403,6 +403,54 @@ execute(state,"caster",{Category=1,AttackParam="ICE_MAGIC",InfoGopId=iceSkill},
 assert(areaReported and not sampled["8:6"] and sampled["9:7"] and tp==1)
 print("Area ice reports only the valid tiles that the native engine froze after execution.")
 
+do
+  local oldReserved, oldOpponentHp, oldTp = reserved, opponentHp, tp
+  local withFunds = get(OnActiveUnitPlayer, "withBattleFunds")
+  local price, gold = 7500, 200
+  local nativeDebit, tpDebit, hit, miss
+  function GetGameMoney() return gold end
+  function AddGameMoney(delta) gold = gold + delta end
+  local function runGold(debit, spent, resolved, missed, expected)
+    nativeDebit, tpDebit, hit, miss = debit, spent, resolved, missed
+    local oldState = {active="2-1", revision=9, hostActions=true, battleFunds={5000,10000},
+      units={["2-1"]={hp=100,cell="9:7"}, ["1-1"]={hp=100,cell="11:7"}}}
+    tp, opponentHp, reserved = 5, 100, 11
+    get(execute, "send", function(_, verb, report)
+      assert(verb==expected and gold==200, verb)
+      if report then
+        assert(report:match("@G:2:10000:2500$"), report)
+        assert(report:find("100:100:5:1:9:7", 1, true), report)
+      end
+      queued = verb
+      return true
+    end)
+    queued = nil
+    withFunds(function(lease, caster, scope)
+      execute(lease,caster,{Category=1,AttackParam="GOLD",InfoGopId="GOLD"},"GOLD","11:7",false,
+        {fundsCost=price,tpCost=4},lease,nil,true,scope)
+    end,oldState,"caster",10000)
+    assert(queued==expected and gold==200)
+  end
+  function BeginPlaySequenceForBattle()
+    assert(gold==10000)
+    AddGameMoney(-nativeDebit)
+    tp = tp - tpDebit
+    if hit then opponentHp = 60 end
+  end
+  function GetDamageInfo() return hit and {opponent=40} or {} end
+  function GetMissDamageInfo() return miss and {opponent=true} or {} end
+  runGold(price,4,true,false,"native_result")
+  runGold(0,4,true,false,"native_result")
+  runGold(0,4,false,true,"native_result")
+  runGold(0,0,true,false,"native_abort")
+  runGold(0,4,false,false,"native_abort")
+  runGold(500,4,true,false,"native_abort")
+  function GetDamageInfo() end
+  function GetMissDamageInfo() end
+  reserved, opponentHp, tp = oldReserved, oldOpponentHp, oldTp
+end
+print("Remote Gold Rush settles verified hits or misses once and rejects missing TP, outcomes, or partial debits.")
+
 local stardust = "BATTLE_ABILITY_STARDUST"
 local applied, chargeOnOpponent = false, true
 state.statusBridge = true

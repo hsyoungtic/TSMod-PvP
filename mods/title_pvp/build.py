@@ -153,7 +153,8 @@ def main():
                  "draft_server.py", "draft.html",
                  "steam_native.py", "steam_pvp.py", "steam_game.py", "optional_host.py", "terrain_lab.py",
                  "overheal_lab.py", "status_duration_lab.py", "status_write_lab.py", "buff_read_lab.py",
-                 "buff_schema.py", "move_read_lab.py", "inventory_lab.py", "field_objects.py", "wall_hp_lab.py"):
+                 "buff_schema.py", "move_read_lab.py", "inventory_lab.py", "field_objects.py", "wall_hp_lab.py",
+                 "turn_preview_lab.py"):
         (out / name).write_bytes((MOD / name).read_bytes())
     if effects_probe:
         for name in ("trap_read_lab.py", "turret_read_lab.py", "ladder_read_lab.py"):
@@ -170,6 +171,7 @@ def main():
         native_commands = combat["native_moves"] | combat.get("item_moves", {})
         fighter["nativeSkills"] = {
             name: {"continues": move.get("continues", False), "extraSeries": move["impact"] == "EXTRA_SERIES",
+                  "selfSeries": move.get("self_series", False),
                   "terrain": move.get("terrain", ""), "bulwark": move["impact"] == "BULWARK",
                   "buffSync": move.get("buff_sync", False),
                   "terrainReach": move["maximum"] if move.get("terrain") == "ice_line" else 0,
@@ -183,6 +185,8 @@ def main():
                   "status": move.get("status", ""),
                   "item": move.get("item_cost", {}).get("item", ""),
                   "itemCount": move.get("item_cost", {}).get("count", 0),
+                  "fundsCost": move.get("funds_cost", 0),
+                  "tpCost": move["tp"],
                   "secondary": move.get("secondary", ""),
                   "commandId": move.get("command_id", name),
                   "parameter": move["parameter"],

@@ -1,5 +1,70 @@
 {
   "runs": {
+    "2026-12-01-battle-funds": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-battle-funds.json",
+      "pak": "build/title_pvp_battle_funds_v2/TitlePvP_P.pak",
+      "pak_sha256": "65fffbd1e35a424a84602c3a58b2b5d5af4a2ebf3dee94ad116ab2e2104c8162",
+      "deployment": "build/title_pvp_battle_funds_v2/deployment.json",
+      "deployment_sha256": "ac7a1644983c9d221fd4938009470179a51a483e52f9f27b143f0036bf23ce73",
+      "logs": {
+        "host": "build/title_pvp_battle_funds_v2/evidence/host.log",
+        "guest": "build/title_pvp_battle_funds_v2/evidence/guest.log",
+        "bridge": "build/title_pvp_battle_funds_v2/evidence/bridge.log"
+      },
+      "note": "房间与 Lua 桩回归通过。大厅实机客机施放修订 41，主机执行原版序列后金币仍为 10000。旧版中止同步，双方显示平局。修订 42 快照仍为 5000／10000。"
+    },
+    "2026-12-01-battle-funds-v3": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-battle-funds.json",
+      "pak": "build/title_pvp_battle_funds_v3/TitlePvP_P.pak",
+      "pak_sha256": "4928b913fbdcb414cd8dd906c32ed22d9216cf411d52ca55becb15f1340028e1",
+      "deployment": "build/title_pvp_battle_funds_v3/deployment.json",
+      "deployment_sha256": "ac7a1644983c9d221fd4938009470179a51a483e52f9f27b143f0036bf23ce73",
+      "logs": {
+        "host": "build/title_pvp_battle_funds_v3/evidence/host.log",
+        "guest": "build/title_pvp_battle_funds_v3/evidence/guest.log",
+        "bridge": "build/title_pvp_battle_funds_v3/evidence/bridge.log"
+      },
+      "note": "大厅双端修订 41 客机施放，TP 5→1、主机目标 HP 522→160。客机读回一回合魅惑及到期，两端后续余额 5000／2500，用户确认第二次施放不可行。房间和 Lua 桩另已验证错误回报、未命中和重复回报。此轮关闭原版行动条。"
+    },
+    "2026-12-01-extra-series-whisper-main": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-forced-status.json",
+      "pak": "build/title_pvp_extra_series_whisper/TitlePvP_P.pak",
+      "pak_sha256": "32257f5e09340de2b9cc3184909ad498502204a23176cda4f944adae3c6a3201",
+      "deployment": "build/title_pvp_extra_series_whisper/deployment.json",
+      "deployment_sha256": "b9f61c069d75ea85569e0e13bf4d17f04bba3310b0212029992da591e5b1905a",
+      "note": "主机动作回归通过双席自施额外系列，以及 Whisper 的命中、未命中、主机专属回报和强制行动交接。生成目录 Lua 桩校验客机命令的原版参数和目标。全量通过 73 条结算和 104 条准入契约。"
+    },
+    "2026-12-01-gold-rush-funds-hall": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "build/title_pvp_gold_rush_probe/demo-gold-rush-host.json",
+      "pak": "build/title_pvp_gold_rush_probe/TitlePvP_P.pak",
+      "pak_sha256": "fb0f18cf61399ff3b6129418949eca9e545da4bc14b0a297a91fcd8249c7d0c0",
+      "deployment": "build/title_pvp_gold_rush_probe/deployment.json",
+      "deployment_sha256": "8da387eb70481eb84290c4074b6cadaafce7372572ed9bcb867b0ef9c525b7df",
+      "logs": {
+        "host": "build/title_pvp_gold_rush_probe/evidence/host.log",
+        "guest": "build/title_pvp_gold_rush_probe/evidence/guest.log",
+        "bridge": "build/title_pvp_gold_rush_probe/evidence/bridge.log"
+      },
+      "note": "隔离双端大厅，主机施放 rev 42，余额 10000→2500、TP 5→1，两名敌人各损失 362 HP。客机读回各自 HP 与 TEMPTATION_1T，时长为 1，随后原版强制行动并清除。之后主机回到至少 4 TP，用户确认余额不足时第二次无法施放。日志无第二次原版执行，未测 0 起始余额或客机主动施放。"
+    },
+    "2026-12-01-double-turn-self": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "mods/title_pvp/tests/teleport-match.json",
+      "pak": "build/title_pvp_double_turn_self/TitlePvP_P.pak",
+      "pak_sha256": "396987326314fc5ff7777b84e1d3d01b3ad79577d3e55950db38fccfdc9ca569",
+      "deployment": "build/title_pvp_double_turn_self/deployment.json",
+      "deployment_sha256": "3b237050fe7a5968f5541da437161b35603679cc0298c5e6946909e1021c9883",
+      "note": "双席房间回归临时替换翠西，验证自施、3 TP、非法友敌目标拒绝、同一原版调度回合中的额外系列和后续交接。通过 73 条结算与 103 条准入契约。原版二次行动与 TP 待实机。"
+    },
     "2026-12-01-street-move-effect-acceptance": {
       "date": "2026-12-01",
       "map": "street",
@@ -840,6 +905,16 @@
     }
   },
   "skills": {
+    "p025/BATTLE_ABILITY_WHISPER": {
+      "level": "automated",
+      "run": "2026-12-01-extra-series-whisper-main",
+      "note": "双席共用原版 1 TP 单体诱惑，主机结算命中与未命中，客机读回两回合魅惑及递减。房间和 Lua 桩通过，技能实机待验证。"
+    },
+    "p025/BATTLE_ABILITY_GOLD_RUSH": {
+      "level": "live",
+      "run": "2026-12-01-battle-funds-v3",
+      "note": "隔离双端客机实测扣 7500，主机余额维持 5000。双方同步 362 点伤害、一回合魅惑和到期，余额 2500 时无法再次施放。"
+    },
     "p003/BATTLE_ABILITY_MOVE_UP_2": {
       "level": "live",
       "run": "2026-12-01-street-move-effect-acceptance",
@@ -1200,6 +1275,11 @@
       "level": "automated",
       "run": "2026-12-01-skill-contract",
       "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
+    },
+    "p015/BATTLE_ABILITY_DOUBLE_TURN": {
+      "level": "automated",
+      "run": "2026-12-01-extra-series-whisper-main",
+      "note": "开放原版零射程自施。双席房间验证 3 TP 与额外系列，生成目录 Lua 桩验证客机重建原版命令。原版状态实际触发及额外系列重置待实机。"
     },
     "p015/BATTLE_ABILITY_ALWAYS_HIT": {
       "level": "automated",
@@ -1708,6 +1788,10 @@
     }
   },
   "catalog": {
+    "p025/BATTLE_ABILITY_GOLD_RUSH": {
+      "name": "Golden Opportunity",
+      "route": "host/guest --host-actions --status-bridge + battle_funds"
+    },
     "p009/BATTLE_ABILITY_BOOBY_TRAP": {"blocker": "缺原版陷阱管理器注册与移动触发回报"},
     "p020/BATTLE_ABILITY_LADDER": {"name": "搭设云梯", "blocker": "缺原版攀爬连边和同型替换读回"},
     "p020/BATTLE_ABILITY_LADDER_2": {"name": "搭设2号云梯", "blocker": "缺原版攀爬连边和同型替换读回"},

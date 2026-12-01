@@ -15,7 +15,9 @@ param(
     [switch]$StatusBridge,
     [switch]$BuffRead,
     [switch]$IceWalls,
-    [switch]$SkillBridge,
+    [switch]$TurnPreview,
+    [switch]$NativeTurnBar,
+    [switch]$NoNativeTurnBar,
     [switch]$StockAiTargeting,
     [switch]$NoBridge
 )
@@ -23,16 +25,24 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 if ($IceWalls -and ($StatusBridge -or $BuffRead)) { throw '冰墙验证需要独立的地形桥对局' }
+if ($NativeTurnBar -and $NoNativeTurnBar) { throw '行动条启用与禁用参数互斥' }
 
 if (-not $Pak) {
     $handoff = 'build/title_pvp_ready_handoff/TitlePvP_P.pak'
-    if (Test-Path -LiteralPath $handoff) {
+    $latest = Get-ChildItem -Path build -Directory -Filter 'title_pvp_*' |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'TitlePvP_P.pak') } |
+        Sort-Object LastWriteTime -Descending
+    $default = $latest | Where-Object {
+        $module = Join-Path $_.FullName 'turn_preview_lab.py'
+        (Test-Path -LiteralPath $module) -and
+            (Select-String -LiteralPath $module -Pattern '^TURN_BAR_DEFAULT = True$' -Quiet)
+    } | Select-Object -First 1
+    if ($default) {
+        $Pak = Join-Path $default.FullName 'TitlePvP_P.pak'
+    } elseif (Test-Path -LiteralPath $handoff) {
         $Pak = $handoff
     } else {
-        $latest = Get-ChildItem -Path build -Directory -Filter 'title_pvp_*' |
-            Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'TitlePvP_P.pak') } |
-            Sort-Object LastWriteTime -Descending |
-            Select-Object -First 1
+        $latest = $latest | Select-Object -First 1
         if (-not $latest) {
             throw '未找到包含 TitlePvP_P.pak 的构建目录，请先构建或用 -Pak 指定'
         }
@@ -47,6 +57,14 @@ if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
 $pakPath = (Resolve-Path -LiteralPath $Pak).Path
 Write-Host "使用构建：$pakPath" -ForegroundColor DarkGray
 $buildDir = Split-Path $pakPath -Parent
+$turnModule = Join-Path $buildDir 'turn_preview_lab.py'
+$defaultBar = (Test-Path -LiteralPath $turnModule) -and
+    (Select-String -LiteralPath $turnModule -Pattern '^TURN_BAR_DEFAULT = True$' -Quiet)
+if ($defaultBar -and -not $TurnPreview -and -not $NoNativeTurnBar) { $NativeTurnBar = $true }
+if ($NativeTurnBar) { $TurnPreview = $true }
+if ($TurnPreview -and -not $defaultBar -and ($IceWalls -or $StatusBridge -or $BuffRead)) {
+    throw '旧版行动预览需要独立的验证对局'
+}
 $hostRoot = Join-Path $PSScriptRoot 'build/pvp_lab/title-pvp/runtime'
 $guestRoot = Join-Path $PSScriptRoot 'build/pvp_lab/title-pvp-peer/runtime'
 $hostBin = Join-Path $hostRoot 'TRIANGLE_STRATEGY/Binaries/Win64'
@@ -118,10 +136,18 @@ if ($IceWalls) {
     $guestOptions += '--terrain-bridge', '--wall-hp-probe'
     $bridgeOptions += '--effects-test', '--terrain-bridge', '--field-objects'
 }
-if ($SkillBridge) {
-    $hostOptions += '--terrain-bridge', '--buff-read'
-    $guestOptions += '--terrain-bridge', '--buff-read'
-    $bridgeOptions += '--effects-test', '--terrain-bridge', '--buff-read'
+if ($TurnPreview) {
+    $hostOptions += '--turn-preview'
+    $bridgeOptions += '--turn-preview'
+    if (-not $defaultBar) { $bridgeOptions += '--effects-test' }
+} elseif ($defaultBar) {
+    $hostOptions += '--no-turn-preview'
+}
+if ($NativeTurnBar) {
+    $guestOptions += '--turn-preview'
+    $bridgeOptions += '--native-turn-bar'
+} elseif ($defaultBar) {
+    $guestOptions += '--no-turn-preview'
 }
 py mods/tavern_pvp/lab/lab.py launch title-pvp --test-pak $pakPath @hostOptions
 if ($LASTEXITCODE -ne 0) { throw '主机启动失败' }
