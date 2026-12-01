@@ -122,12 +122,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="new build directory")
     parser.add_argument("--effects-probe", action="store_true")
+    parser.add_argument("--skill-probe", action="store_true",
+                        help="append an offline scripted skill cast probe")
     parser.add_argument("--inventory-probe", action="store_true",
                         help="check isolated native inventory readback at battle entry")
     parser.add_argument("--grass-arena", action="store_true")
     parser.add_argument("--keep-stage", action="store_true", help="keep the verified packing inputs")
     options = parser.parse_args()
     effects_probe = options.effects_probe
+    skill_probe = options.skill_probe
     out = options.output.resolve()
     out.mkdir(parents=True)
     rules = json.loads((MOD / "rules.json").read_text(encoding="utf-8"))
@@ -217,6 +220,8 @@ def main():
                                     "field_ladder_read_probe.lua", "field_move_replay.lua", "effects_probe.lua",
                                     "field_ladder_turret_probe.lua", "field_trap_probe.lua"):
                     code += (MOD / "src" / source_name).read_text(encoding="utf-8") + "\n"
+            if skill_probe:
+                code += "\n" + (MOD / "src/skill_probe.lua").read_text(encoding="utf-8")
         wrapped.write_text("do\n" + code + "\nend\n", encoding="utf-8")
         build_mod.build_lua(target, str(source), [str(wrapped)], str(out), str(stage))
     battle = PREFIX + "Battle/BattleBase"

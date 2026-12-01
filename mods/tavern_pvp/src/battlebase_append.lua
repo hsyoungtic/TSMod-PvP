@@ -75,6 +75,16 @@ local function pvpMessage(message)
   PadClear()
 end
 
+-- Offline skill-probe runs drive both sides without input; skip the blocking
+-- hand-off dialog so casts can proceed unattended. Normal play has no marker.
+local function pvpProbeActive()
+  local file = io.open("TSMod_TitlePvP.skill-probe", "rb")
+  if not file then return false end
+  local data = file:read(64)
+  file:close()
+  return data ~= nil and data:match("^%s*trace") ~= nil
+end
+
 local activeTurn = OnActiveUnit
 function OnActiveUnit(...)
   local unit = sys_info[SysInfo.BATTLE_ACTIVE_UNIT]
@@ -95,7 +105,9 @@ function OnActiveUnit(...)
     if sys_info[SysInfo.BATTLE_ACTIVE_UNIT_TYPE] ~= UNIT_ABILITY then
       sys_info[SysInfo.BATTLE_ACTIVE_UNIT_TYPE] = UNIT_PLAYER
       if TSModTitlePvPActive and not TSModTitlePvPNetwork and player ~= lastPlayer then
-        pvpMessage("PvP: Player " .. player .. " - take control")
+        if not pvpProbeActive() then
+          pvpMessage("PvP: Player " .. player .. " - take control")
+        end
         lastPlayer = player
       end
     end
