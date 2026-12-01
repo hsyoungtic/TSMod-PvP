@@ -5,6 +5,7 @@ import struct
 import tempfile
 
 import buff_read_lab as buff
+import inventory_lab as inventory
 import overheal_lab as overheal
 import status_duration_lab as duration
 import terrain_lab as terrain
@@ -12,14 +13,8 @@ import terrain_lab as terrain
 
 BINDING = 0x637F3A
 STUB = 0x58D600
-ROW_DATA = 0x58D200
-EXTRA_ROW_DATA = 0x58D421
-# Stock .text alignment padding near the selector table.
-# Guest row data shares padding with host-only targeting and move diagnostics.
-ROW_PADDING = (
-    (0x58D15E, 0x58D200), (0x5868C2, 0x586900), (0x587AA3, 0x587AC0), (0x589B68, 0x589B80),
-    (0x58DE88, duration.SOURCE_STUB),
-)
+SELECTOR_DATA = inventory.COMBINED_STATUS_DATA
+SELECTOR_LIMIT = SELECTOR_DATA + 0x800
 STOCK_ADD = 0xED40B0
 TO_FNAME = 0x137A580
 FIND_EFFECT_ROW = 0xC9F9B0
@@ -56,14 +51,51 @@ ORIGINS = (
     ("c", 31, "TEMPTATION_1T", ""),
     ("q", 6, "ANGRY_1T", ""),
     ("i", 12, "INVINCIBLE_TURN_1", ""),
+    ("c", 36, "COVER", ""),
+    ("d", 44, "COVER_MASTER", ""),
+    ("k", 35, "CHANGE_AROUND_UNIT_PARAM", ""),
+    ("z", 41, "STOP", ""),
 )
 COUNTED_ENUMS = (11, 13, 29, 48)
+
+
+def selector_layout():
+    """Build the selector table and NUL-terminated row names in the shared section."""
+    effect_names = dict.fromkeys(effect for _, _, effect, _ in ORIGINS)
+    attack_names = dict.fromkeys(attack for _, _, _, attack in ORIGINS)
+    names = {effect: f"BATTLE_STATUSEFFECT_{effect}" for effect in effect_names}
+    names.update({f"attack_{attack}": f"BATTLE_ABILITY_{attack}" if attack else ""
+                  for attack in attack_names})
+    blob = bytearray(len(ORIGINS) * struct.calcsize("<BBBxhh"))
+    labels = {}
+    for label, name in sorted(names.items(), key=lambda entry: -len(entry[1])):
+        record = name.encode("ascii") + b"\0"
+        labels[label] = SELECTOR_DATA + len(blob)
+        blob.extend(record)
+    for index, (prefix, enum, effect, attack) in enumerate(ORIGINS):
+        entry = SELECTOR_DATA + index * struct.calcsize("<BBBxhh")
+        base_field = 0x34 if enum in COUNTED_ENUMS else 0x30
+        struct.pack_into("<BBBxhh", blob, index * struct.calcsize("<BBBxhh"),
+                         ord(prefix), enum, base_field,
+                         labels[effect] - entry, labels[f"attack_{attack}"] - entry)
+    if SELECTOR_DATA + len(blob) > SELECTOR_LIMIT:
+        raise ValueError("Status selector data exceeds its reserved section space")
+    return bytes(blob), labels
+
+
+def data_patches():
+    blob = selector_layout()[0]
+    return SELECTOR_DATA, b"\xcc" * len(blob), blob
 
 
 def patches():
     code = bytearray()
     labels = {}
     relocations = []
+    _, selector_labels = selector_layout()
+    labels["POISON"] = selector_labels["POISON"]
+    labels["POISON_P019"] = selector_labels["POISON_P019"]
+    labels["selectors"] = SELECTOR_DATA
 
     def emit(text):
         code.extend(bytes.fromhex(text))
@@ -182,34 +214,6 @@ def patches():
     mark("done")
     emit("48 83 c4 78 c3")
 
-    row_ranges = ((ROW_DATA, overheal.STUB), (EXTRA_ROW_DATA, duration.STUB), *ROW_PADDING)
-    row_pools = [(start, end, bytearray()) for start, end in row_ranges]
-    tail_rows = {}
-    effect_names = dict.fromkeys(effect for _, _, effect, _ in ORIGINS)
-    attack_names = dict.fromkeys(attack for _, _, _, attack in ORIGINS)
-    names = {effect: f"BATTLE_STATUSEFFECT_{effect}" for effect in effect_names}
-    names.update({f"attack_{attack}": f"BATTLE_ABILITY_{attack}" if attack else "" for attack in attack_names})
-    for label, name in sorted(names.items(), key=lambda entry: -len(entry[1])):
-        record = name.encode("ascii") + b"\0"
-        for start, end, pool in row_pools:
-            if start + len(pool) + len(record) <= end:
-                labels[label] = start + len(pool)
-                pool.extend(record)
-                break
-        else:
-            tail_rows[label] = record
-    mark("selectors")
-    tail_address = STUB + len(code) + len(ORIGINS) * struct.calcsize("<BBBxhh")
-    for label, record in tail_rows.items():
-        labels[label] = tail_address
-        tail_address += len(record)
-    for prefix, enum, effect, attack in ORIGINS:
-        entry = STUB + len(code)
-        base_field = 0x34 if enum in COUNTED_ENUMS else 0x30
-        code.extend(struct.pack("<BBBxhh", ord(prefix), enum, base_field,
-                                labels[effect] - entry, labels[f"attack_{attack}"] - entry))
-    for record in tail_rows.values():
-        code.extend(record)
     for offset, target, size in relocations:
         target = labels[target] if isinstance(target, str) else target
         struct.pack_into("<b" if size == 1 else "<i", code, offset, target - (STUB + offset + size))
@@ -222,7 +226,6 @@ def patches():
     return (
         (BINDING, callback(STOCK_ADD), callback(STUB)),
         (STUB, b"\xcc" * len(code), bytes(code)),
-        *((start, b"\xcc" * len(pool), bytes(pool)) for start, _, pool in row_pools if pool),
     )
 
 
@@ -239,7 +242,8 @@ def patch_lab_copy(executable: Path, *, terrain_bridge=False, overheal_bridge=Fa
     terrain.isolated_path(executable)
     data = bytearray(executable.read_bytes())
     verify_base(executable, data[:], terrain_bridge, overheal_bridge, buff_read)
-    terrain.apply_patches(data, patches())
+    inventory.ensure_combined_code(data)
+    terrain.apply_patches(data, (*patches(), data_patches()))
     with tempfile.NamedTemporaryFile(dir=executable.parent, delete=False) as stream:
         temporary = Path(stream.name)
     try:
@@ -252,5 +256,6 @@ def patch_lab_copy(executable: Path, *, terrain_bridge=False, overheal_bridge=Fa
 def verify_status_write_bridge(executable: Path, *, terrain_bridge=False, overheal_bridge=False, buff_read=False):
     terrain.isolated_path(executable)
     data = bytearray(executable.read_bytes())
-    terrain.apply_patches(data, patches(), reverse=True)
+    terrain.apply_patches(data, (*patches(), data_patches()), reverse=True)
+    inventory.remove_combined_code(data)
     verify_base(executable, data, terrain_bridge, overheal_bridge, buff_read)

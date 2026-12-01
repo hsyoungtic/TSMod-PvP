@@ -37,7 +37,7 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             blocked.append("charge_time")
         if data.get("bOverHeal") and (definition is None or definition["SelfId"] != "BATTLE_ABILITY_OVER_HEAL"):
             blocked.append("overheal")
-        if not wall_of_ice(data) and not puddle_propagation(data, definition) and (
+        if not puddle_propagation(data, definition) and (
             (enum(data["eElementalType"]) != "NONE" and not (terrain_effect(data) or charged_thunder(data))) or any(data[field] for field in (
                 "bSpread", "bSpreadFire", "bIsLandEffectForceTransitionToEndStatus",
             ))
@@ -56,6 +56,7 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             blocked.append("special_movement")
         if definition and (definition["LuaEvent"] or
                            (enum(definition["eAbilityClassType"]) != "NONE"
+                            and enum(definition["eAbilityClassType"]) not in {"WHISPER"}
                             and not transfers_all_tp(data, definition)
                             and not advances_turn(data, definition)
                             and not grants_extra_series(data, definition)
@@ -103,7 +104,13 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             ("BATTLE_ATTACKPARAM_ABILITY_COME_ON", "BATTLE_STATUSEFFECTATK_APLLY_ANGRY_II"): "Q",
             ("BATTLE_ATTACKPARAM_ABILITY_LEAVE_IT", "BATTLE_STATUSEFFECTATK_APLLY_ANGRY_1T_100"): "Q",
             ("BATTLE_ATTACKPARAM_ABILITY_KOT", "BATTLE_STATUSEFFECTATK_APLLY_TEMPTATION_1T"): "g",
+            ("BATTLE_ATTACKPARAM_ABILITY_GOLD_RUSH", "BATTLE_STATUSEFFECTATK_APLLY_TEMPTATION_1T"): "g",
             ("BATTLE_ATTACKPARAM_ABILITY_SUCKER", "BATTLE_STATUSEFFECTATK_APLLY_TEMPTATION_II"): "g",
+            ("BATTLE_ATTACKPARAM_ABILITY_WHISPER", "BATTLE_STATUSEFFECTATK_APLLY_TEMPTATION"): "g",
+            ("BATTLE_ATTACKPARAM_ABILITY_COVER_P001", "BATTLE_STATUSEFFECTATK_APLLY_COVER"): "c",
+            ("BATTLE_ATTACKPARAM_ABILITY_COVER", "BATTLE_STATUSEFFECTATK_APLLY_COVER"): "c",
+            ("BATTLE_ATTACKPARAM_ABILITY_GUARDIAN", "BATTLE_STATUSEFFECTATK_APLLY_GUARDIAN"): "k",
+            ("BATTLE_ATTACKPARAM_ABILITY_TIME_BREAK", "BATTLE_STATUSEFFECTATK_APLLY_STOP"): "z",
         }.get((data["SelfId"], data["StatusEffectId"]), "")
 
     def puddle_propagation(data, definition):
@@ -195,22 +202,20 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
                 and enum(data["eEffectableRangeType"]) == "POINT")
 
     def grants_extra_series(data, definition):
+        extra_series = {
+            ("BATTLE_ATTACKPARAM_ABILITY_MULTI_ACTION",
+             "BATTLE_STATUSEFFECTATK_APLLY_MULTI_ACTION"),
+            ("BATTLE_ATTACKPARAM_ABILITY_DOUBLE_TURN",
+             "BATTLE_STATUSEFFECTATK_APLLY_DOUBLE_TURN"),
+        }
         return (definition is not None and enum(definition["eAbilityClassType"]) == "ACT_TWICE"
-                and data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_MULTI_ACTION"
-                and data["StatusEffectId"] == "BATTLE_STATUSEFFECTATK_APLLY_MULTI_ACTION"
+                and (data["SelfId"], data["StatusEffectId"]) in extra_series
                 and data["bMustHit"] and enum(data["eTargetCategory"]) == "FOR_FRIEND"
                 and enum(data["eEffectableRangeType"]) == "POINT")
-
-    def wall_of_ice(data):
-        return (data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_ICE_WALL"
-                and enum(data["eAttackType"]) == "GENERATE"
-                and enum(data["eEffectableRangeType"]) == "FRONT3_ONLY_NO_UNIT")
 
     def terrain_effect(data):
         element = enum(data["eElementalType"])
         key, shape = data["SelfId"], enum(data["eEffectableRangeType"])
-        if wall_of_ice(data):
-            return "ice_wall"
         if element == "ICE" and key == "BATTLE_ATTACKPARAM_ABILITY_ICE_SPIKE" and shape == "FROZEN_FLOOR":
             return "ice_tomb"
         if element == "ICE" and key == "BATTLE_ATTACKPARAM_ABILITY_ICE_IMPALE" and shape == "STRAIGHT":
@@ -294,13 +299,13 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
         if impact in {"BUFF", "OTHER"} and data["bHealTP"] and not data["bHealHP"]:
             # Buff and status IDs are filtered separately when selecting native moves.
             impact = "HEAL"
-        if wall_of_ice(data):
-            impact = "FIELD_WALL"
-        elif advances_turn(data, definition):
+        if advances_turn(data, definition):
             impact = "TURN_ORDER"
         elif grants_extra_series(data, definition):
             impact = "EXTRA_SERIES"
         elif impact == "OTHER" and ailment(data) == "Y" and native_condition(data, definition):
+            impact = "STATUS_EFFECT"
+        elif impact in {"BUFF", "OTHER"} and ailment(data) in {"c", "k"}:
             impact = "STATUS_EFFECT"
         elif (impact, target, shape, ailment(data)) == ("BUFF", "FOR_FRIEND", "CIRCLE", "H") and data["bMustHit"]:
             impact = "STATUS_EFFECT"
@@ -318,12 +323,14 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
               and (target, shape, impact) == ("FOR_ENEMY", "POINT", "DEBUFF")
               and delays_turn):
             impact = "DELAY_TURN"
+        multi_target = data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_TIME_BREAK"
         if ((target not in {"FOR_ENEMY", "FOR_FRIEND", "NONE"}
-             and impact not in {"SWAP_POSITION", "MIXED_HP_LINE"} and not ball_throw)
-                or (target == "NONE" and impact not in {"POSITIONING", "FIELD_WALL"})
+             and impact not in {"SWAP_POSITION", "MIXED_HP_LINE"} and not ball_throw
+             and not multi_target)
+                or (target == "NONE" and impact != "POSITIONING")
                 or (impact not in {"DAMAGE", "HEAL", "POSITIONING", "TURN_ORDER", "EXTRA_SERIES", "BULWARK",
-                                   "SWAP_POSITION", "DELAY_TURN", "MIXED_HP_LINE", "STAT_BUFF", "FIELD_WALL"}
-                    and not (impact == "STATUS_EFFECT" and ailment(data) in {"G", "I", "M", "V", "F", "A", "Y", "L", "H", "N", "O", "Q", "g"}))
+                                   "SWAP_POSITION", "DELAY_TURN", "MIXED_HP_LINE", "STAT_BUFF"}
+                    and not (impact == "STATUS_EFFECT" and ailment(data) in {"G", "I", "M", "V", "F", "A", "Y", "L", "H", "N", "O", "Q", "g", "c", "k", "z"}))
                 or not (data["bActivateNow"] or delayed_attack(data))
                 or (impact == "HEAL" and not (data["bHealHP"] or data.get("bHealTP") or ailment(data) in {"C", "R"}))):
             return None
@@ -468,7 +475,9 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
                     command["secondary"] = "move"
             elif enum(definition["eOptionalEffect"]) != "NONE":
                 reasons.append("special_target")
-            elif (command and "item_cost" not in reasons and command["target"] != "FOR_ALL"
+            elif (command and "item_cost" not in reasons
+                  and (command["target"] != "FOR_ALL"
+                       or command["parameter"] == "BATTLE_ATTACKPARAM_ABILITY_TIME_BREAK")
                   and not native_condition(data, definition)):
                 moves[key] = command
             if reasons:
@@ -498,15 +507,6 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
                       and (move["impact"] == "DAMAGE" or move["heals_hp"])},
             "native_moves": native_moves, "native_blocked": blocked, "actions_per_turn": actions_per_turn,
         }
-        if "BATTLE_ABILITY_RUN_AWAY" in learned:
-            passive = values(attacks["BATTLE_ATTACKPARAM_ABILITY_RUN_AWAY"])
-            correction = values(corrections[passive["CorrectParamId"]])
-            unit["combat"]["nearby_enemy_move"] = {
-                "bonus": round(correction["fMoveForce"] / 100),
-                "range": passive["iMaxTargetRange"],
-                "rise": passive["fMaxReachHeight"],
-                "drop": passive["fMinReachHeight"],
-            }
         if item_costs:
             unit["combat"]["item_costs"] = item_costs
         if item_moves:

@@ -45,3 +45,4 @@ function OnOpenTitleStaffRoll()
   SetNewGameDifficulty(0)
   startNewGame()
 end
+

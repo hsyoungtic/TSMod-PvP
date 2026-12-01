@@ -14,13 +14,15 @@ STUB = 0x58D200
 STUB_END = 0x58D800
 ROUTE_STUB = 0x58D800
 ROUTE_STUB_END = 0x58E000
-# The status bridge already occupies both stock executable padding ranges.
-# Combined builds place the unchanged inventory routines in a read/execute
-# section immediately before the stock certificate table.
+# The status bridge occupies both stock executable padding ranges. Combined
+# builds place inventory and the status writer's selector data in a
+# read/execute section immediately before the stock certificate table.
 COMBINED_STUB = 0x58AB000
 COMBINED_ROUTE_STUB = COMBINED_STUB + 0x600
+COMBINED_STATUS_DATA = COMBINED_STUB + 0xC00
+COMBINED_SIZE = 0x1400
+COMBINED_ROUTE_END = COMBINED_STUB + 0xC00
 COMBINED_RAW = 0x529A000
-COMBINED_SIZE = 0xC00
 COMBINED_SECTION_HEADER = 0x468
 # Keep mutable state in the writable .msvcjmc section. Its original eight
 # bytes remain untouched. Extending VirtualSize maps verified zero padding.
@@ -508,7 +510,7 @@ def route_patches(route_stub=ROUTE_STUB):
         redirected = labels[label] - (address + 5)
         return address, b"\xe8" + struct.pack("<i", original), b"\xe8" + struct.pack("<i", redirected)
 
-    end = ROUTE_STUB_END if route_stub == ROUTE_STUB else COMBINED_STUB + COMBINED_SIZE
+    end = ROUTE_STUB_END if route_stub == ROUTE_STUB else COMBINED_ROUTE_END
     if route_stub + len(code) > end:
         raise ValueError("Inventory route exceeds its reserved executable space")
     return (
@@ -523,28 +525,51 @@ def route_patches(route_stub=ROUTE_STUB):
     )
 
 
-def map_combined_code(data, *, reverse=False):
-    header = struct.pack("<8sIIIIIIHHI", b".tsinv", COMBINED_SIZE, COMBINED_STUB,
-                         COMBINED_SIZE, COMBINED_RAW, 0, 0, 0, 0, 0x60000020)
-    fields = (
+def _combined_fields():
+    return (
         (0x1FE, "<H", 9, 10),                              # NumberOfSections
         (0x214, "<I", 0x3A6A400, 0x3A6A400 + COMBINED_SIZE),  # SizeOfCode
-        (0x248, "<I", COMBINED_STUB, COMBINED_STUB + 0x1000),  # SizeOfImage
+        (0x248, "<I", COMBINED_STUB, COMBINED_STUB + 0x2000),  # SizeOfImage
         (0x2A0, "<I", COMBINED_RAW, COMBINED_RAW + COMBINED_SIZE),  # Certificate offset
-        (COMBINED_SECTION_HEADER, "<40s", bytes(40), header),
     )
-    for offset, layout, stock, patched in fields:
-        expected, replacement = (patched, stock) if reverse else (stock, patched)
-        if struct.unpack_from(layout, data, offset)[0] != expected:
+
+
+def _combined_header():
+    return struct.pack("<8sIIIIIIHHI", b".tsinv", COMBINED_SIZE, COMBINED_STUB,
+                       COMBINED_SIZE, COMBINED_RAW, 0, 0, 0, 0, 0x60000020)
+
+
+def ensure_combined_code(data):
+    """Map the shared inventory/status section, leaving an existing one alone."""
+    header = _combined_header()
+    if data[COMBINED_SECTION_HEADER:COMBINED_SECTION_HEADER + 6] == b".tsinv":
+        for offset, layout, _, patched in _combined_fields():
+            if struct.unpack_from(layout, data, offset)[0] != patched:
+                raise ValueError("Unexpected PE layout for combined inventory and status bridges")
+        if struct.unpack_from("<40s", data, COMBINED_SECTION_HEADER)[0] != header:
+            raise ValueError("Unexpected combined section header")
+        return
+    for offset, layout, stock, patched in _combined_fields():
+        if struct.unpack_from(layout, data, offset)[0] != stock:
             raise ValueError("Unexpected PE layout for combined inventory and status bridges")
-        struct.pack_into(layout, data, offset, replacement)
-    if reverse:
-        end = COMBINED_RAW + COMBINED_SIZE
-        if data[COMBINED_RAW:end] != b"\xcc" * COMBINED_SIZE:
-            raise ValueError("Unexpected data in the combined inventory section")
-        del data[COMBINED_RAW:end]
-    else:
-        data[COMBINED_RAW:COMBINED_RAW] = b"\xcc" * COMBINED_SIZE
+        struct.pack_into(layout, data, offset, patched)
+    struct.pack_into("<40s", data, COMBINED_SECTION_HEADER, header)
+    data[COMBINED_RAW:COMBINED_RAW] = b"\xcc" * COMBINED_SIZE
+
+
+def remove_combined_code(data):
+    """Unmap the shared section after every patch inside it has been reversed."""
+    if data[COMBINED_SECTION_HEADER:COMBINED_SECTION_HEADER + 6] != b".tsinv":
+        return
+    for offset, layout, stock, patched in _combined_fields():
+        if struct.unpack_from(layout, data, offset)[0] != patched:
+            raise ValueError("Unexpected PE layout for combined inventory and status bridges")
+        struct.pack_into(layout, data, offset, stock)
+    struct.pack_into("<40s", data, COMBINED_SECTION_HEADER, bytes(40))
+    end = COMBINED_RAW + COMBINED_SIZE
+    if data[COMBINED_RAW:end] != b"\xcc" * COMBINED_SIZE:
+        raise ValueError("Unexpected data in the combined inventory section")
+    del data[COMBINED_RAW:end]
 
 
 def apply_inventory_patches(data, *, reverse=False, status_bridge=False):
@@ -557,10 +582,13 @@ def apply_inventory_patches(data, *, reverse=False, status_bridge=False):
     if any(data[offset:offset + STATE_SIZE]):
         raise ValueError("Inventory route state must be zero-initialized")
     if status_bridge and not reverse:
-        map_combined_code(data)
+        ensure_combined_code(data)
     terrain.apply_patches(data, patches(status_bridge=status_bridge), reverse=reverse)
     if status_bridge and reverse:
-        map_combined_code(data, reverse=True)
+        offset = host.file_offset(data, COMBINED_STATUS_DATA)
+        size = COMBINED_STUB + COMBINED_SIZE - COMBINED_STATUS_DATA
+        if data[offset:offset + size] == b"\xcc" * size:
+            remove_combined_code(data)
     data[STATE_SECTION_VSIZE:STATE_SECTION_VSIZE + 4] = replacement
 
 
@@ -568,9 +596,10 @@ def verify_base(executable, data, *, optional_host, status_bridge):
     mode = terrain.isolated_path(executable)
     if status_bridge:
         if mode == "title-pvp-peer":
-            from status_write_lab import patches as write_patches
-            terrain.apply_patches(data, write_patches(), reverse=True)
+            from status_write_lab import patches as write_patches, data_patches
+            terrain.apply_patches(data, (*write_patches(), data_patches()), reverse=True)
         terrain.apply_patches(data, status.patches(), reverse=True)
+        remove_combined_code(data)
     overheal.verify_base(executable, data, optional_host=optional_host, terrain_bridge=False)
 
 

@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import re
 import struct
 import sys
 import tempfile
@@ -22,8 +23,8 @@ import terrain_lab as terrain
 def verify(stock):
     source = stock.read_bytes()
     terrain.verify_stock(source)
-    binding, stub, *row_patches = status.patches()
-    for address, expected, _ in (binding, stub, *row_patches, *duration.patches()):
+    binding, stub = status.patches()
+    for address, expected, _ in (binding, stub, *duration.patches()):
         offset = host.file_offset(source, address)
         assert source[offset:offset + len(expected)] == expected
     address, _, callback = binding
@@ -31,10 +32,11 @@ def verify(stock):
     start, _, code = stub
     selector_lea = 10
     assert code[selector_lea:selector_lea + 3] == b"\x4c\x8d\x15"
-    selector_offset = selector_lea + 7 + struct.unpack_from("<i", code, selector_lea + 3)[0]
-    instructions = list(Cs(CS_ARCH_X86, CS_MODE_64).disasm(code[:selector_offset], start))
-    assert sum(i.size for i in instructions) == selector_offset
-    selectors = "PSBTKGMDRIVFAEYJLXZHNUOWQgcqi"
+    selector_target = start + selector_lea + 7 + struct.unpack_from("<i", code, selector_lea + 3)[0]
+    assert selector_target == status.SELECTOR_DATA
+    instructions = list(Cs(CS_ARCH_X86, CS_MODE_64).disasm(code, start))
+    assert sum(i.size for i in instructions) == len(code)
+    selectors = "PSBTKGMDRIVFAEYJLXZHNUOWQgcqicdkz"
     expected_rows = (
         (2, b"POISON", b"POISON_THROW"),
         (3, b"SLEEP", b"SLEEPY_DAGGER"),
@@ -65,9 +67,14 @@ def verify(stock):
         (31, b"TEMPTATION_1T", b""),
         (6, b"ANGRY_1T", b""),
         (12, b"INVINCIBLE_TURN_1", b""),
+        (36, b"COVER", b""),
+        (44, b"COVER_MASTER", b""),
+        (35, b"CHANGE_AROUND_UNIT_PARAM", b""),
+        (41, b"STOP", b""),
     )
-    table_end = selector_offset + 8 * len(selectors)
-    assert table_end <= len(code)
+    data = status.selector_layout()[0]
+    data_start = status.SELECTOR_DATA
+    assert data_start + len(data) <= status.SELECTOR_LIMIT
     assert instructions[6].op_str == f"r8d, {len(selectors):#x}"
     assert [(i.mnemonic, i.op_str) for i in instructions[7:14] if i.mnemonic in ("cmp", "add", "dec")] == [
         ("cmp", "al, byte ptr [r10]"), ("add", "r10, 8"), ("dec", "r8d"),
@@ -81,17 +88,20 @@ def verify(stock):
     ]
 
     def name_at(pointer):
-        address, _, payload = next(
-            patch for patch in (stub, *row_patches) if patch[0] <= pointer < patch[0] + len(patch[2])
-        )
-        return payload[pointer - address:].split(b"\0", 1)[0]
+        return data[pointer - data_start:].split(b"\0", 1)[0]
 
     for index, (prefix, (enum, effect, attack)) in enumerate(zip(selectors, expected_rows)):
-        entry = selector_offset + 8 * index
-        tag, effect_enum, base_field, relative_row, relative_attack = struct.unpack_from("<BBBxhh", code, entry)
+        entry = 8 * index
+        tag, effect_enum, base_field, relative_row, relative_attack = struct.unpack_from("<BBBxhh", data, entry)
         assert (tag, effect_enum, base_field) == (ord(prefix), enum, 0x34 if prefix in "HNUO" else 0x30)
-        assert name_at(start + entry + relative_row) == b"BATTLE_STATUSEFFECT_" + effect
-        assert name_at(start + entry + relative_attack) == (b"BATTLE_ABILITY_" + attack if attack else b"")
+        assert name_at(data_start + entry + relative_row) == b"BATTLE_STATUSEFFECT_" + effect
+        assert name_at(data_start + entry + relative_attack) == (b"BATTLE_ABILITY_" + attack if attack else b"")
+
+    lua = (MOD / "src" / "steam_match.lua").read_text(encoding="utf-8")
+    slots = dict(re.findall(r'(\w+)\s*=\s*"([^"]*)"', re.search(
+        r"local statusSlotSelectors = \{([^}]*)\}", lua).group(1)))
+    for prefix, enum, _, _ in status.ORIGINS[-4:]:
+        assert slots[prefix] == chr(enum + 0x40), (prefix, enum, slots.get(prefix))
     calls = [int(i.op_str, 16) for i in instructions if i.mnemonic == "call"]
     assert calls == [duration.FIND_ACTOR, duration.FIND_ACTOR, status.TO_FNAME,
                      status.FIND_EFFECT_ROW, status.TO_FNAME, status.REMOVE_EFFECT, status.APPLY_EFFECT]
@@ -176,6 +186,7 @@ def verify(stock):
 
 
 if __name__ == "__main__":
-    exe = MOD.parents[2] / "TRIANGLE_STRATEGY" / "Binaries" / "Win64" / terrain.EXE
+    exe = (Path(sys.argv[1]) if len(sys.argv) > 1 else
+           MOD.parents[2] / "TRIANGLE_STRATEGY" / "Binaries" / "Win64" / terrain.EXE)
     verify(exe)
     print("Verified status ABI, exact rows, stock fallback, and reversible inventory/status composition.")

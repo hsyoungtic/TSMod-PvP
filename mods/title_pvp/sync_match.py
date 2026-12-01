@@ -23,7 +23,8 @@ NATIVE_UNIT = re.compile(r"([12]-[1-3]):([0-9]{1,5}):([0-9]{1,5}):([0-9]{1,3}):(
 HANDOFF_UNIT = re.compile(r"([12]-[1-3]):([0-9]{1,5}):([0-9]{1,3}):([0-9]{1,4}:[0-9]{1,4}):(north|east|south|west|none)")
 STATUS_UNIT = re.compile(r"([12]-[1-3]):([0-9]):([0-9]):([0-9])")
 STATUS_ROW_KIND = {"P": "P", "B": "B", "S": "S", "M": "P", "R": "R", "I": "I", "V": "V", "F": "F", "A": "A", "E": "E", "Y": "Y", "J": "J", "L": "L", "H": "H", "N": "N", "U": "U", "O": "O", "W": "A",
-                   "Q": "Q", "q": "Q", "g": "g", "c": "g", "i": "i"}
+                   "Q": "Q", "q": "Q", "g": "g", "c": "g", "i": "i",
+                   "e": "c", "h": "d", "o": "k", "s": "z"}
 COUNTED_STATUS_KINDS = {"H", "N", "U", "O"}
 STATUS_ORIGIN_KIND = {
     "P": "P", "B": "B", "S": "S", "T": "S", "K": "S", "G": "P", "M": "P", "D": "B", "R": "R",
@@ -320,22 +321,12 @@ class Match:
         active_seat = self.units[self.active]["seat"]
         occupied = {unit["cell"]: unit["seat"] for unit in self.units.values() if unit["hp"] > 0}
         walls = self.field_walls()
-        stats = self.stats[self.active]
-        budget = stats["move"] if stats else 4
-        if stats and (passive := stats.get("nearby_enemy_move")):
-            x, y = self.xy(origin)
-            height = self.board[origin]
-            for cell, seat in occupied.items():
-                enemy_x, enemy_y = self.xy(cell)
-                if (seat != active_seat and abs(enemy_x - x) + abs(enemy_y - y) <= passive["range"]
-                        and -passive["drop"] <= self.board[cell] - height <= passive["rise"]):
-                    budget += passive["bonus"]
-                    break
         queue = deque([(origin, 0)])
         visited = {origin}
         while queue:
             cell, distance = queue.popleft()
-            if distance >= budget:
+            stats = self.stats[self.active]
+            if distance >= (stats["move"] if stats else 4):
                 continue
             x, y = self.xy(cell)
             for col, row in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
@@ -469,13 +460,12 @@ class Match:
             dx, dy = (x > sx) - (x < sx), (y > sy) - (y < sy)
             return {f"{sx + distance * dx}:{sy + distance * dy}"
                     for distance in range(1, attack["maximum"] + 1)} & self.board.keys()
-        if attack.get("terrain") in {"fire_front5", "ice_wall"}:
+        if attack.get("terrain") == "fire_front5":
             sx, sy = self.xy(origin)
             if (x == sx) == (y == sy):
                 return set()
-            radius = 1 if attack["terrain"] == "ice_wall" else 2
             return {f"{x + offset * (x == sx)}:{y + offset * (y == sy)}"
-                    for offset in range(-radius, radius + 1)} & self.board.keys()
+                    for offset in range(-2, 3)} & self.board.keys()
         radius = attack["radius"]
         return {f"{x + dx}:{y + dy}" for dx in range(-radius, radius + 1)
                 for dy in range(-radius, radius + 1) if abs(dx) + abs(dy) <= radius} & self.board.keys()
@@ -532,13 +522,6 @@ class Match:
         if (attack.get("delays_turn") or attack.get("impact") == "DELAY_TURN") and not self.host_actions:
             raise ValueError("推迟行动需要主机原版行动顺序")
         terrain = attack.get("terrain")
-        if terrain == "ice_wall":
-            if self.field_objects is None or not self.terrain_bridge:
-                raise ValueError("冰墙需要场地单位和地形同步")
-            if cell in self.field_walls() or any(unit["hp"] > 0 and unit["cell"] == cell for unit in self.units.values()):
-                raise ValueError("冰墙需要空目标格")
-        attacks_wall = (self.field_objects is not None and cell in self.field_walls()
-                        and attack["target"] == "FOR_ENEMY" and attack["impact"] == "DAMAGE")
         if terrain in {"ice_tomb", "ice_line"} and not self.terrain_bridge:
             raise ValueError("此冰系招式需要隔离地形桥")
         if attack.get("impact") == "BULWARK" and not self.ice_test:
@@ -563,7 +546,8 @@ class Match:
                 raise ValueError("地形技能目标方向无效")
             if opposite & footprint and not self.terrain_bridge:
                 raise ValueError("此实验暂不支持火与冰相互转化")
-        radius = attack["radius"] if attack["shape"] == "CIRCLE" else 0
+        radius = attack["radius"] if (attack["shape"] == "CIRCLE" or (
+            attack["shape"] == "EXISTS_UNIT" and attack["target"] == "FOR_ALL")) else 0
         targets = []
         for unit_id, unit in self.units.items():
             if (attack["target"] == "NONE" or unit["hp"] <= 0
@@ -579,17 +563,19 @@ class Match:
                     else abs(tx - cx) + abs(ty - cy) <= radius):
                 targets.append(unit_id)
         simple_shape = attack["shape"] in {"POINT", "CIRCLE"}
-        if simple_shape and attack["target"] != "NONE" and not targets and not attacks_wall and terrain in {None, "", "fire_point"}:
+        if simple_shape and attack["target"] != "NONE" and not targets and terrain in {None, "", "fire_point"}:
             raise ValueError("原版招式范围内没有目标")
         if key == "BATTLE_ABILITY_ANGRY_SKY" and not targets:
             raise ValueError("怒天需要选择一个存活的敌军目标")
-        if attack.get("impact") in {"EXTRA_SERIES", "BULWARK"} and targets[0] == self.active:
+        self_series = attack.get("parameter") == "BATTLE_ATTACKPARAM_ABILITY_DOUBLE_TURN"
+        if (attack.get("impact") in {"EXTRA_SERIES", "BULWARK"} and targets[0] == self.active
+                and not self_series):
             raise ValueError("此技能暂时只支持施加给队友")
         a, b = self.xy(actor["cell"]), self.xy(cell)
         distance = sum(abs(x - y) for x, y in zip(a, b))
         height = self.board[cell] - self.board[actor["cell"]]
         reach = stats["native_moves"].get("basic", attack) if attack["weapon_range"] else attack
-        if ((simple_shape or terrain in {"fire_front5", "ice_line", "ice_wall"}) and not (self.host_actions and attack.get("native_range"))
+        if ((simple_shape or terrain in {"fire_front5", "ice_line"}) and not (self.host_actions and attack.get("native_range"))
                 and (not reach["minimum"] <= distance <= reach["maximum"]
                      or not -attack["drop"] <= height <= attack["rise"])):
             raise ValueError("原版招式目标超出射程")
@@ -616,7 +602,7 @@ class Match:
         living = {key for key, unit in units.items() if unit["hp"] > 0}
         if receipt.startswith("X;"):
             return self.read_exact_status_receipt(receipt[2:], living)
-        if effect in STATUS_ROW_KIND.keys() - {"P", "B", "S"} or any(
+        if effect in (set(STATUS_ROW_KIND.keys()) | set(STATUS_ROW_KIND.values())) - {"P", "B", "S"} or any(
             effects.keys() - {"P", "B", "S"} or effects.get("P", ())[3:] == ("M",)
             for effects in self.statuses.values()
         ):
@@ -787,7 +773,7 @@ class Match:
                 raise ValueError("冰面发生实验模式尚未支持的消退")
             if terrain == "ice":
                 terrain_cells.add(target_cell)
-        elif effect in {"ice_area", "ice_line", "ice_wall"} or effect in FIRE_TERRAIN:
+        elif effect in {"ice_area", "ice_line"} or effect in FIRE_TERRAIN:
             if not terrain_separator:
                 raise ValueError("缺少原版范围地形回报")
             cells = [] if terrain == "dry" else terrain.split(";")
@@ -827,8 +813,6 @@ class Match:
             max_tp = self.stats[key]["max_tp"]
             if before_tp > max_tp or after_tp > max_tp or cell not in self.board:
                 raise ValueError("原版结算的 TP 或坐标无效")
-            if effect == "ice_wall" and key == actor and before_tp - after_tp != attack["tp"]:
-                raise ValueError("原版冰墙回报的 TP 消耗不符")
             spends_all_tp = attack.get("all_tp") and key == actor
             if spends_all_tp and (before_tp < 1 or after_tp != 0):
                 raise ValueError("原版技能未完整交付施术者的 TP")
@@ -852,12 +836,6 @@ class Match:
         if updated.keys() != alive:
             raise ValueError("原版结算缺少存活单位")
         objects = read_objects(object_rows, self.units | updated, self.board)
-        if effect == "ice_wall":
-            created = [obj for key, obj in objects.items() if key not in self.field_objects]
-            if (not created or any(obj.kind != "wall" or obj.template != "UNIT_MASTER_OBJ_ICE_ROCK"
-                                   or obj.source != actor or obj.cell not in footprint or not 1 <= obj.hp <= 50
-                                   or obj.turns != 0 for obj in created)):
-                raise ValueError("冰墙技能缺少有效的原版机关回报")
         status_snapshot = self.read_status_receipt(statuses, updated, actor, attack.get("status"), targets)
         buff_snapshot = self.read_buff_receipt(buffs, updated)
         if destination and updated[targets[0]]["hp"] > 0 and updated[targets[0]]["cell"] != destination:

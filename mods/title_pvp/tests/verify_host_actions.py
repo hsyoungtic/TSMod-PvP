@@ -123,6 +123,26 @@ def verify(folder):
     assert room.schedule == 1
     print("Weapon attack, native priority and chained movement CT verified.")
 
+    setup = json.loads((Path(__file__).with_name("teleport-match.json")).read_bytes())
+    setup["teams"][0][0]["unit"] = "p015"
+    room = Match(rules, setup, 60, original=True, native=True, host_actions=True)
+    order(1, "ready")
+    order(2, "ready")
+    order(1, "engine_next", "1-1")
+    room.units["1-1"].update(cell="9:11", tp=3)
+    room.units["1-2"]["cell"] = "8:11"
+    room.units["2-1"]["cell"] = "10:11"
+    order(1, "native_begin", "BATTLE_ABILITY_DOUBLE_TURN@9:11")
+    rows = ";".join(
+        f"{key}:{u['hp']}:{u['hp']}:{int(u['tp'])}:{0 if key == '1-1' else int(u['tp'])}:"
+        f"{u['cell']}:{u['facing']}" for key, u in room.units.items())
+    order(1, "native_result", "east@" + rows)
+    assert "1-1" in room.extra_series
+    order(1, "wait")
+    order(1, "engine_next", handoff("1-1"))
+    assert room.active == "1-1" and room.repeat_active
+    print("Double Turn grants the native extra series, matching Twofold Turn.")
+
 
 def verify_added_heroes(folder):
     rules = json.loads((folder / "deployment.json").read_bytes())
@@ -943,14 +963,17 @@ def verify_forced_status_handoff(folder):
     if not setup_file.is_file():
         setup_file = Path(__file__).resolve().parents[3] / "docs/test-fixtures/demo-forced-status.json"
     fixture = json.loads(setup_file.read_bytes())
-    for command, kind, row, duration in (
-        ("PROVOCATION", "Q", "Q", 2),
-        ("KOT", "g", "c", 1),
+    for command, kind, row, duration, caster in (
+        ("PROVOCATION", "Q", "Q", 2, "p008"),
+        ("KOT", "g", "c", 1, "p012"),
+        ("GOLD_RUSH", "g", "c", 1, "p025"),
+        ("WHISPER", "g", "g", 2, "p025"),
     ):
         for seat in (1, 2):
             setup = {**fixture, "teams": [[slot.copy() for slot in team] for team in fixture["teams"]]}
             for side in (1, 2):
-                setup["teams"][side - 1][0]["unit"] = "p008" if (side == seat) == (kind == "Q") else "p012"
+                setup["teams"][side - 1][0]["unit"] = caster if side == seat else (
+                    "p012" if caster != "p012" else "p008")
             room = Match(rules, setup, 60, original=True, native=True,
                          host_actions=True, status_bridge=True)
             actor, forced, ally = f"{seat}-1", f"{3 - seat}-2", f"{3 - seat}-3"
@@ -1183,6 +1206,77 @@ def verify_native_status_triggers(folder):
     print("Flame Shield preserves fire resistance and counter status. Delayed Damage accepts turn-start splash.")
 
 
+def verify_status_class_skills(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    expected = (
+        ("p001", "BATTLE_ABILITY_COVER_P001", "c", 2),
+        ("p023", "BATTLE_ABILITY_COVER", "c", 2),
+        ("p023", "BATTLE_ABILITY_GUARDIAN", "k", 4),
+        ("p029", "BATTLE_ABILITY_TIME_BREAK", "z", 3),
+    )
+    for unit, key, kind, cost in expected:
+        move = rules["units"][unit]["combat"]["native_moves"][key]
+        assert (move["status"], move["impact"], int(move["tp"])) == (kind, "STATUS_EFFECT", cost), key
+
+    def room_for(unit, cost):
+        setup = json.loads(Path(__file__).with_name("teleport-match.json").read_bytes())
+        setup["teams"][0][0]["unit"] = unit
+        setup["teams"][1][0]["unit"] = "p012" if unit != "p012" else "p008"
+        room = Match(rules, setup, 60, original=True, native=True,
+                     host_actions=True, status_bridge=True)
+
+        def order(seat, action, target=None):
+            room.command(seat, dict(action=action, target=target, revision=room.revision))
+
+        order(1, "ready")
+        order(2, "ready")
+        handoff = ";".join(
+            f"{key}:{unit['hp']}:{int(unit['tp'])}:{unit['cell']}:{unit['facing']}"
+            for key, unit in room.units.items())
+        statuses = "X;" + ";".join(f"{key}:-" for key in room.units)
+        order(1, "engine_next", "1-1@" + handoff + "@S:" + statuses)
+        room.units["1-1"].update(cell="9:11", tp=cost)
+        room.units["1-2"].update(cell="8:11")
+        room.units["2-1"].update(cell="10:11")
+        return room, order
+
+    def report(room):
+        rows = ";".join(
+            f"{key}:{unit['hp']}:{unit['hp']}:{int(unit['tp'])}:"
+            f"{0 if key == '1-1' else int(unit['tp'])}:{unit['cell']}:{unit['facing']}"
+            for key, unit in room.units.items() if unit["hp"] > 0
+        )
+        return "east@" + rows + "@S:X;"
+
+    room, order = room_for("p001", 2)
+    order(1, "native_begin", "BATTLE_ABILITY_COVER_P001@8:11")
+    receipt = report(room) + "1-1:d2h011;1-2:c9e011;2-1:-;2-2:-"
+    order(1, "native_result", receipt)
+    assert room.statuses["1-2"]["c"] == (9, "1-1", "0", "e")
+    assert room.statuses["1-1"]["d"] == (2, "1-1", "0", "h")
+
+    room, order = room_for("p023", 2)
+    order(1, "native_begin", "BATTLE_ABILITY_COVER@8:11")
+    order(1, "native_result", report(room) + "1-1:d2h011;1-2:c9e011;2-1:-;2-2:-")
+    assert room.statuses["1-2"]["c"] == (9, "1-1", "0", "e")
+
+    room, order = room_for("p023", 4)
+    order(1, "native_begin", "BATTLE_ABILITY_GUARDIAN@9:11")
+    order(1, "native_result", report(room) + "1-1:k3o011;1-2:-;2-1:-;2-2:-")
+    assert room.statuses["1-1"]["k"] == (3, "1-1", "0", "o")
+
+    room, order = room_for("p029", 3)
+    order(1, "native_begin", "BATTLE_ABILITY_TIME_BREAK@9:11")
+    stops = ";".join(f"{key}:{'z2s011' if key != '1-1' else '-'}"
+                     for key, unit in room.units.items() if unit["hp"] > 0)
+    order(1, "native_result", report(room) + stops)
+    assert all(room.statuses[key]["z"] == (2, "1-1", "0", "s")
+               for key in room.units if key != "1-1" and room.units[key]["hp"] > 0)
+    assert "z" not in room.statuses.get("1-1", {})
+    assert room.active == "1-1"
+    print("Cover, Guardian and Time Break route through the exact status bridge.")
+
+
 if __name__ == "__main__":
     folder = Path(sys.argv[1])
     verify(folder)
@@ -1190,6 +1284,7 @@ if __name__ == "__main__":
     verify_overheal_transport(folder)
     verify_status_receipts(folder)
     verify_exact_status_receipts(folder)
+    verify_status_class_skills(folder)
     verify_status_origins(folder)
     verify_item_cost_gate(folder)
     verify_inventory_receipts(folder)

@@ -1,16 +1,6 @@
 if setup and setup.steam and TSModTitlePvPActive then
   local stateFile = "TSMod_TitlePvP.steam-state"
   local commandFile = "TSMod_TitlePvP.steam-command"
-  local objectAdapter
-  local observedObjects
-  local wallCells, releasedWallCells = {}, {}
-  local refreshWallMoveRange = false
-  local function fieldObjectAdapter()
-    if not objectAdapter then
-      objectAdapter = setup.seat == 1 and fieldObjects.wallAuthority() or fieldObjects.wallMirror()
-    end
-    return objectAdapter
-  end
   local sequence = 0
   local observed = nil
   local focusedActor
@@ -32,22 +22,24 @@ if setup and setup.steam and TSModTitlePvPActive then
   local directions = {"north", "east", "south", "west"}
   local legacyStatusKinds = {"P", "B", "S"}
   local legacyStatusSlots = {P = true, B = true, S = true}
-  local statusKinds = {"P", "B", "S", "R", "I", "V", "F", "A", "E", "Y", "J", "L", "H", "N", "U", "O", "Q", "g", "i"}
+  local statusKinds = {"P", "B", "S", "R", "I", "V", "F", "A", "E", "Y", "J", "L", "H", "N", "U", "O", "Q", "g", "i", "c", "d", "k", "z"}
   local countedStatusKinds = {H = true, N = true, U = true, O = true}
-  local statusSlotSelectors = {P = "B", B = "D", S = "C", R = "^", I = "H", V = "G", F = "V", A = "A", E = "E", Y = "N", J = "I", L = "b", H = "K", N = "M", U = "p", O = "]", Q = "F", g = "_", i = "L"}
+  local statusSlotSelectors = {P = "B", B = "D", S = "C", R = "^", I = "H", V = "G", F = "V", A = "A", E = "E", Y = "N", J = "I", L = "b", H = "K", N = "M", U = "p", O = "]", Q = "F", g = "_", i = "L", c = "d", d = "l", k = "c", z = "i"}
   local statusRows = {P = {"POISON", "POISON_P019"}, B = {"BLIND"}, S = {"SLEEP"},
                       R = {"REGENE"}, I = {"IMMOVABLE"}, V = {"STEALTH"}, F = {"ABSORB_FIRE"},
                       A = {"PARALYSIS", "PARALYSIS_1T"}, E = {"SILENCE"}, Y = {"AMBUSH_BY_BOW"}, J = {"COUNTER_FIRE"},
                       L = {"DELAY_DAMAGE_1T"}, H = {"INVINCIBLE_COUNT"}, N = {"REFLECT_ICE"},
                       U = {"INVINCIBLE_COUNT_REFLECT_ICE"}, O = {"AUTO_REVIVE"}, Q = {"ANGRY", "ANGRY_1T"},
-                      g = {"TEMPTATION", "TEMPTATION_1T"}, i = {"INVINCIBLE_TURN_1"}}
+                      g = {"TEMPTATION", "TEMPTATION_1T"}, i = {"INVINCIBLE_TURN_1"},
+                      c = {"COVER"}, d = {"COVER_MASTER"}, k = {"CHANGE_AROUND_UNIT_PARAM"}, z = {"STOP"}}
   local statusRowCodes = {POISON = "P", BLIND = "B", SLEEP = "S", POISON_P019 = "M", REGENE = "R",
                           IMMOVABLE = "I", STEALTH = "V", ABSORB_FIRE = "F", PARALYSIS = "A", SILENCE = "E", AMBUSH_BY_BOW = "Y",
                           COUNTER_FIRE = "J", DELAY_DAMAGE_1T = "L", INVINCIBLE_COUNT = "H",
                           REFLECT_ICE = "N", INVINCIBLE_COUNT_REFLECT_ICE = "U", AUTO_REVIVE = "O", PARALYSIS_1T = "W",
                           ANGRY = "Q", ANGRY_1T = "q", TEMPTATION = "g", TEMPTATION_1T = "c",
-                          INVINCIBLE_TURN_1 = "i"}
-  local statusSlotByRow = {P = "P", B = "B", S = "S", M = "P", R = "R", I = "I", V = "V", F = "F", A = "A", E = "E", Y = "Y", J = "J", L = "L", H = "H", N = "N", U = "U", O = "O", W = "A", Q = "Q", q = "Q", g = "g", c = "g", i = "i"}
+                          INVINCIBLE_TURN_1 = "i", COVER = "e", COVER_MASTER = "h",
+                          CHANGE_AROUND_UNIT_PARAM = "o", STOP = "s"}
+  local statusSlotByRow = {P = "P", B = "B", S = "S", M = "P", R = "R", I = "I", V = "V", F = "F", A = "A", E = "E", Y = "Y", J = "J", L = "L", H = "H", N = "N", U = "U", O = "O", W = "A", Q = "Q", q = "Q", g = "g", c = "g", i = "i", e = "c", h = "d", o = "k", s = "z"}
   local oneTurnStatusRows = {W = true, c = true, q = true, i = true}
   local knownStatusRows = {}
   local statusAttacks = {
@@ -56,7 +48,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     S = {S = "SLEEPY_DAGGER", T = "TRANQUILIZER", K = "BREAK_SKULL"},
     R = {R = "REGEN"},
     I = {}, V = {}, F = {}, A = {X = "SPARK", Z = "LIGHTNING"}, E = {}, Y = {}, J = {}, L = {}, H = {}, N = {}, U = {}, O = {}, Q = {}, g = {},
-    i = {},
+    c = {}, d = {}, k = {}, z = {}, i = {},
   }
   local function validStatusAttack(kind, attack)
     return attack == "0" or statusAttacks[kind][attack] ~= nil
@@ -648,11 +640,6 @@ if setup and setup.steam and TSModTitlePvPActive then
         end
       end
     end
-    local guestWalls = setup.seat == 2 and state.fieldObjects and fieldObjectAdapter()
-    if guestWalls and not fieldObjects.align(guestWalls, state.fieldObjects, true) then
-      -- A previous wall cell can already be the authoritative destination of a unit.
-      return false
-    end
     syncExchangedCells(state)
     for key, unit in pairs(state.units) do
       local actor = steamActors[key]
@@ -703,32 +690,11 @@ if setup and setup.steam and TSModTitlePvPActive then
         end
       end
     end
-    local wallsAligned = not guestWalls or fieldObjects.align(guestWalls, state.fieldObjects)
-    if not wallsAligned then
-      aligned = false
-    elseif state.fieldObjects then
-      if guestWalls then
-        local receipt = fieldObjects.receipt(guestWalls, setup.map.battlefield)
-        if receipt and receipt ~= observedObjects then
-          log("Steam PvP ice walls read back rev=" .. state.revision .. " " .. receipt)
-          observedObjects = receipt
-        end
-      end
-      local cells = {}
-      for _, object in pairs(state.fieldObjects) do
-        if object.kind == "wall" then
-          cells[object.cell] = true
-          releasedWallCells[object.cell] = nil
-          if not wallCells[object.cell] then refreshWallMoveRange = true end
-        end
-      end
-      for cell in pairs(wallCells) do
-        if not cells[cell] then
-          releasedWallCells[cell] = true
-          refreshWallMoveRange = true
-        end
-      end
-      wallCells = cells
+    if state.fieldObjects then
+      local adapter = TSModTitlePvPFieldObjectAdapter
+      local objectsAligned = adapter ~= nil
+      if setup.seat == 2 then objectsAligned = fieldObjects.align(adapter, state.fieldObjects) end
+      aligned = aligned and objectsAligned
     end
     syncBulwark(state)
     if not syncBuffDurations(state) then aligned = false end
@@ -1022,7 +988,10 @@ if setup and setup.steam and TSModTitlePvPActive then
     local turns, records, count = {}, {}, 0
     for index, kind in ipairs(exact and statusKinds or legacyStatusKinds) do
       local remaining, row, source, actual, attack = readStatusDuration(name, kind)
-      if exact and (type(remaining) ~= "number" or actual ~= remaining or remaining < 0 or remaining > 9) then return nil end
+      local raw = remaining
+      if (kind == "c" or kind == "d") and raw == 99 then remaining = 9 end
+      if exact and (type(raw) ~= "number" or actual ~= raw or raw < 0
+          or (kind ~= "c" and kind ~= "d" and raw > 9) or raw > 99) then return nil end
       turns[index] = remaining
       if remaining > 0 then
         count = count + 1
@@ -1092,7 +1061,7 @@ if setup and setup.steam and TSModTitlePvPActive then
   end
 
   -- Both native_result and engine_next use the same optional receipt suffixes.
-  local function nativeReceiptSuffix(state, units, statuses, footprint, snowMelt, clearedSnow, wallSource)
+  local function nativeReceiptSuffix(state, units, statuses, footprint, snowMelt, clearedSnow)
     local suffix = fireExpiryReceipt(state) .. reactionReceipt(state, footprint, snowMelt, clearedSnow)
     if state.statusBridge then suffix = suffix .. statusReceipt(statuses, GetStatusEffectCount("@Q:") == -1) end
     if state.buffRead then
@@ -1101,12 +1070,8 @@ if setup and setup.steam and TSModTitlePvPActive then
       suffix = suffix .. buffs
     end
     if state.fieldObjects then
-      local objects = fieldObjects.receipt(fieldObjectAdapter(), setup.map.battlefield, wallSource)
+      local objects = fieldObjects.receipt(TSModTitlePvPFieldObjectAdapter, setup.map.battlefield)
       if not objects then return nil end
-      if objects ~= observedObjects then
-        log("Steam PvP ice walls authority rev=" .. state.revision .. " " .. objects)
-        observedObjects = objects
-      end
       suffix = suffix .. objects
     end
     return suffix
@@ -1321,7 +1286,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     end
     local extraSeries = type(support) == "table" and support.extraSeries
     local terrain = type(support) == "table" and support.terrain
-    local ice = terrain == "ice" or terrain == "ice_area" or terrain == "ice_line" or terrain == "ice_wall"
+    local ice = terrain == "ice" or terrain == "ice_area" or terrain == "ice_line"
     local fire = terrain == "fire_area" or terrain == "fire_point" or terrain == "fire_front5"
     if (terrain == "ice_tomb" or terrain == "ice_line")
         and (not state.terrainBridge or IsFreezing(40000, 2) ~= true) then
@@ -1407,14 +1372,13 @@ if setup and setup.steam and TSModTitlePvPActive then
       local function add(x, y)
         if setup.map.battlefield[x .. ":" .. y] then terrainCells[#terrainCells + 1] = {x, y} end
       end
-      if terrain == "fire_front5" or terrain == "ice_line" or terrain == "ice_wall" then
+      if terrain == "fire_front5" or terrain == "ice_line" then
         local fromX, fromY = state.units[state.active].cell:match("^(%d+):(%d+)$")
         fromX, fromY = tonumber(fromX), tonumber(fromY)
         local sameX, sameY = fromX == centerX, fromY == centerY
         if sameX == sameY then return reject("the line requires a cardinal target") end
-        if terrain ~= "ice_line" then
-          local radius = terrain == "ice_wall" and 1 or 2
-          for offset = -radius, radius do
+        if terrain == "fire_front5" then
+          for offset = -2, 2 do
             add(centerX + (sameX and offset or 0), centerY + (sameY and offset or 0))
           end
         else
@@ -1586,7 +1550,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     if terrain == "ice" then
       local x, y = target:match("^(%d+):(%d+)$")
       report = report .. (IsFreezing(tonumber(x), tonumber(y)) == true and "@ice" or "@dry")
-    elseif terrain == "ice_area" or terrain == "ice_line" or terrain == "ice_wall" or fire then
+    elseif terrain == "ice_area" or terrain == "ice_line" or fire then
       local cells = {}
       for _, cell in ipairs(terrainCells) do
         local x, y = cell[1], cell[2]
@@ -1607,8 +1571,7 @@ if setup and setup.steam and TSModTitlePvPActive then
       end
     end
     if #melted > 0 then report = report .. "@" .. table.concat(melted, ";") end
-    local wallSource = key == "BATTLE_ABILITY_ICE_WALL" and state.active or nil
-    local suffix = nativeReceiptSuffix(state, after, statuses, terrainCells, melted, clearedSnow, wallSource)
+    local suffix = nativeReceiptSuffix(state, after, statuses, terrainCells, melted, clearedSnow)
     if not suffix then
       log("Steam PvP could not read native receipts after " .. key)
       send(lease, "native_abort")
@@ -1784,10 +1747,6 @@ if setup and setup.steam and TSModTitlePvPActive then
         message("PvP: this skill needs sufficient synchronized battle inventory")
         return
       end
-    end
-    if type(support) == "table" and support.terrain == "ice_wall" and (not state.fieldObjects or not state.terrainBridge) then
-      message("PvP: ice walls need field object and terrain synchronization")
-      return
     end
     if state.hostActions and setup.seat == 2 and (type(support) ~= "table" or not support.remote) then
       message("PvP: this command is not available for host execution yet")
@@ -1971,23 +1930,11 @@ if setup and setup.steam and TSModTitlePvPActive then
     ChangeBattleUnitMoveMode()
     local observeMove = type(IsFreezing) == "function" and IsFreezing(90000, 0)
       and setup.map.level == "sq01_battle_01"
-    if observeMove or refreshWallMoveRange then
+    if observeMove then
       _retry(SYS_WaitRefreshDangerArea)
       local current = snapshot()
       if not current or current.revision ~= state.revision then return end
-      refreshWallMoveRange = false
-      if next(releasedWallCells) then
-        local reachable = {}
-        for _, cell in ipairs(state.reach) do reachable[cell] = true end
-        for cell in pairs(releasedWallCells) do
-          local x, y = cell:match("^(%d+):(%d+)$")
-          local occupant = GetActorNameOnMapGrid(tonumber(x), tonumber(y))
-          log("Steam PvP released wall cell " .. cell .. " actor=" .. state.active .. " rev=" .. state.revision
-            .. " roomReachable=" .. tostring(reachable[cell] == true) .. " occupant=" .. tostring(occupant))
-        end
-        releasedWallCells = {}
-      end
-      if observeMove then compareMoveRange(state) end
+      compareMoveRange(state)
     end
     SetBattleCursorMoveLock(false)
     SetBattleCursorVisibility(true)
@@ -2049,8 +1996,7 @@ if setup and setup.steam and TSModTitlePvPActive then
           return "move", cell
         end
       end
-      log("Steam PvP move outside synchronized range " .. tostring(cell) .. " actor=" .. state.active
-        .. " rev=" .. state.revision .. " from=" .. state.units[state.active].cell)
+      log("Steam PvP move outside synchronized range " .. tostring(cell))
     end
   end
 
