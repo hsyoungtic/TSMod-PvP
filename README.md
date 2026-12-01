@@ -6,6 +6,8 @@ A mod for **Triangle Strategy** (PC / Steam, v1.1.0) with three parts:
 - **9 cut-content battles:** battles the developers drafted and cut, restored and playable.
 - **A save editor:** edit any value in a save, with every edit rated Safe / Risky / Dangerous.
 
+**PvP development line:** this branch's active work is a title-menu PvP mode built on top of TSMod. Start at [docs/README.md](docs/README.md) for architecture, native research, coverage and build/test instructions; current state is in [CURRENT_STATUS.md](CURRENT_STATUS.md); task tracking is in [GitHub Issues](https://github.com/hsyoungtic/TSMod-PvP/issues).
+
 Screenshots of the new content: [imgur album](https://imgur.com/a/MJwAZbd).
 
 ## The recruits

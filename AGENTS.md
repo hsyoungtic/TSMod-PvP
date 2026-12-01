@@ -8,4 +8,24 @@
 - 从仓库根执行构建和测试。每次用新的构建目录，保留已经验证的版本。功能变更验证正常入口，协议变更同步检查 Python、Lua、Steam 双端和已生成目录。说明使用了真实引擎、Lua 桩、房间模拟还是静态检查。
 - 新增原版基础接口先做隔离双端验证，复用已验证接口的技能按机制合批。用 `docs/skill-evidence.json` 记录每批实测和逐招证据，再运行覆盖生成器。启动参数、暂存保留及清理规则见 [构建与测试](docs/testing.md)。
 - `build/`、游戏 EXE、存档、DLL、用户配置和生成 PAK 不进入版本控制。能复用的逆向脚本和不含个人数据的测试阵容应放在版本库可收录的位置。RVA 附相应 EXE 哈希、参数和证据等级。
-- 当前主线是开发基线。版本变化和后续任务分别记录在 [更新日志](docs/CHANGELOG.md) 和 [待办](docs/TODO.md)。
+- 当前主线是开发基线。版本变化记录在 [更新日志](docs/CHANGELOG.md)；后续任务以 GitHub Issues 为排期单源，[待办](docs/TODO.md) 只保留 issue 索引。
+
+## 协作与 Issue
+
+协作任务记录在 GitHub Issues（`hsyoungtic/TSMod-PvP`）。issue 只做排期和状态，技术真相仍在 `docs/`，不要把证据复制进 issue。
+
+- 开工前先查开放 issue，认领（assign 自己并评论「认领」），列出本次要改的共享热点文件（`battlebase_append.lua`、`steam_match.lua`、`sync_match.py`），避免两端同时修改。
+- 关键节点在 issue 评论，固定格式：`构建目录 / 验证方式（真实引擎、Lua 桩、房间模拟、静态检查）/ 结果 / 证据等级`。长篇证据写入 `docs/testing.md` 或 `docs/skill-evidence.json`，issue 只贴链接。
+- 关闭 issue 需满足两条：issue 的 Done when 全部达成；依赖实机的结果已由用户确认。关闭评论写明构建目录、日志路径和证据等级，并先更新对应文档（测试记录、`coverage.md`、`skill-evidence.json`、`CHANGELOG.md`）。
+- issue 的创建、评论和关闭按上述流程执行；git 提交与推送需用户明确授权，未授权时只更新本地并在 issue 说明待同步。
+- 一 issue 一分支，PR 描述写 `Closes #<n>`。接手他人未完成的 issue 时先读 issue 评论里的构建目录和未决问题，不重复已否定的路线。
+- 提交信息使用 `<type>: <中文描述>`。type 取 `feat`、`fix`、`docs`、`test`、`refactor`、`chore`、`build`、`perf`。示例：`feat: 接入吉邦娜寒地冰锥`、`fix: 修正交接时光标残留`、`docs: 收敛 CURRENT_STATUS 与测试记录`。一次提交只做一件事；协议与生成目录的同步改动放在同一提交。
+
+## 分支与同步
+
+只维护 `main` 一个长期分支，默认直接在 `main` 开发和推送。实验性或高风险改动可用短分支，完成后快进合并并删除。
+
+- 会话开始时先 `git ls-remote origin main` 与本地 `git rev-parse origin/main` 比对；不一致就 `git fetch origin --prune` 并 rebase 到 `origin/main`。
+- 开工前和推送前先 `git fetch origin --prune`。远端 `main` 有新提交时先 `git pull --rebase origin main`，在对应 issue 汇报合并范围与冲突处理，再继续。
+- 完成后运行相关回归并 `git push origin main`。禁止 force push，不要直接覆盖对方提交。
+- 自动同步只做快进或 rebase；冲突无法安全解决时停在 issue 说明并等用户决定，不自行改写共享历史。

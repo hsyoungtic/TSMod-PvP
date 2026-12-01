@@ -1,22 +1,22 @@
 # PvP 待办
 
-## 双端复核
+排期以 GitHub Issues 为单源：[开放 issue](https://github.com/hsyoungtic/TSMod-PvP/issues)。本文件只保留索引，不再记录验收细节；验收标准、进展和证据链接都在 issue 内。issue 关闭后在这里勾选并注明构建目录。
 
-- [x] 隔离大厅启用焦点辅助后，用户确认双窗口切换正常。
-- [ ] 用同一基线复核先后 Ready 仅提示一次，菜单请求返回当前指令。
-- [ ] 在主客两席检查空格跳过技能、取消目标、确认朝向及下一单位接管。确认移动或观战时没有上一单位的攻击预测，蓝色场地标记与紫色预测只在相应选择阶段出现，左键仍打开普通状态。
-- [ ] 补齐寒地冰锥命中敌军及冰格起手、禁移自然到期后恢复移动的原版证据，并记录逐格读回及下一单位交接。
-- [ ] 在固定大厅完成双端实机胜负结算及返回标题，保存两端日志和末次快照。
+## P0 双端基线
 
-## 后续技能与接口
+- [ ] [#1 双端基线实机通关](https://github.com/hsyoungtic/TSMod-PvP/issues/1) — Ready→提交观察→交换→动后攻击→胜负→返回标题
+- [ ] [#2 主机回合边界实机](https://github.com/hsyoungtic/TSMod-PvP/issues/2) — 连续插入、跳过、行动前阵亡
 
-- [ ] 后续客机二次选格实测顺带核对确认分流。王之盾开局交接、免伤与到期已通过大厅实测。处理 Gold Rush 的金钱伤害与 Whisper 专用结算。
-- [ ] 让 Shielding Stance 和 Cover 的客机安装获得原版攻击上下文，再验证成对清除和代伤。Guardian 单独验证光环回调。核对 Stop Time 的跳过交接和 Act Again 的同单位额外系列。
+## P1 机制补齐
 
-- [ ] 按 [技能覆盖表](skill-coverage.csv) 的阻塞原因逐批处理关闭条目，优先复用已验证的库存、状态、位移、地形及交接回报。复用已验证接口的技能用双席位形式化回归核对准入、原版回报契约、客机快照和交接，归档逐招证据。
-- [ ] 验证客机主动施放及双端非致死 HP 同步。大厅双端已验证主机生成三段墙、双方击破并走入旧墙格、客机读回和交接清理。见 [场地单位接口验证](testing.md#场地单位接口验证)。
-- [ ] 补齐必经中间格的陷阱触发及移动结束回报。云梯已读回两类原版登记及同型替换，补齐旧连边撤销的路径对照。炮塔替换和诱饵独立镜像已获单窗口证据，后续接主机权威回报、原版输入门控与客机同步。见 [四类场地技能实测](testing.md#钢铁陷阱弹簧陷阱云梯炮塔和诱饵)。
-- [ ] 聚合同一类缺失原版行为，补上可复用接口后安排最小双端实机验证。优先核对蓄力和延迟释放的扣费时点、连续插入，以及反击和追击的连锁结算。
-- [ ] 先验证安全读取原版 CT，再评估差值同步和行动条刷新。由主机原版引擎继续决定行动顺序。
+- [ ] [#3 通用增益与异常状态接口](https://github.com/hsyoungtic/TSMod-PvP/issues/3) — 标识、时长、来源、层数、去重
+- [ ] [#4 蓄力/延迟释放专项](https://github.com/hsyoungtic/TSMod-PvP/issues/4) — Heavy Smash、PENETRATE_ARROW_II
+- [ ] [#5 第二朝向与 Springboard/陷阱地图对象](https://github.com/hsyoungtic/TSMod-PvP/issues/5)
+- [ ] [#6 特殊移动与路径反应实机证据](https://github.com/hsyoungtic/TSMod-PvP/issues/6)
 
-每批完成后更新 [技能证据](skill-evidence.json) 并重新生成覆盖表。构建、阵容、参数与日志归档规则见 [构建与测试](testing.md)。
+## P2 扩展与联调
+
+- [ ] [#7 关闭技能分批接入](https://github.com/hsyoungtic/TSMod-PvP/issues/7)
+- [ ] [#8 跨 Steam 双机真实对战与客机演出](https://github.com/hsyoungtic/TSMod-PvP/issues/8)
+
+每批完成后更新 [技能证据](skill-evidence.json) 并重新生成覆盖表。关闭 issue 的流程见 [AGENTS.md](../AGENTS.md) 的「协作与 Issue」，构建、阵容、参数与日志归档规则见 [构建与测试](testing.md)。
