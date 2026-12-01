@@ -20,10 +20,12 @@ def load_evidence():
             raise ValueError(f"Invalid skill evidence: {key}")
         if "run" in entry and entry["run"] not in data["runs"]:
             raise ValueError(f"Unknown test run for {key}: {entry['run']}")
+        if "manual" in entry and not isinstance(entry["manual"], bool):
+            raise ValueError(f"Invalid manual flag for {key}")
     return data
 
 
-def inventory(deployment, historic_names, ledger):
+def inventory(deployment, historic_names, zh_names, ledger):
     for roster_id, unit in deployment["units"].items():
         combat = unit["combat"]
         item_moves = combat.get("item_moves", {})
@@ -34,6 +36,7 @@ def inventory(deployment, historic_names, ledger):
             annotation = ledger["catalog"].get(key, {})
             name = annotation.get("name", historic_names.get(identity, skill))
             move = combat["native_moves"].get(skill) or item_moves.get(skill)
+            manual = ""
             if move is None:
                 status = "尚未实现"
                 route = "关闭"
@@ -74,7 +77,8 @@ def inventory(deployment, historic_names, ledger):
                 entry = ledger["skills"].get(key)
                 if entry:
                     status, evidence = EVIDENCE_LEVELS[entry["level"]], entry["note"]
-            yield roster_id, unit["name"], skill, name, status, route, evidence
+                    manual = "已确认" if entry.get("manual") else "未确认"
+            yield roster_id, unit["name"], skill, name, status, route, evidence, zh_names.get(identity, ""), manual
 
 
 def coverage_summary(rows):
@@ -99,14 +103,17 @@ def replace_summary(path, summary):
 def main():
     source = json.loads(Path(sys.argv[1]).read_bytes())
     with (ROOT / "mods/title_pvp/current-skill-audit.csv").open(encoding="utf-8-sig", newline="") as file:
-        names = {(row["Roster ID"], row["技能 ID"]): row["原版英文名"] for row in csv.DictReader(file)}
-    rows = list(inventory(source, names, load_evidence()))
+        audit = list(csv.DictReader(file))
+    names = {(row["Roster ID"], row["技能 ID"]): row["原版英文名"] for row in audit}
+    zh = {(row["Roster ID"], row["技能 ID"]): row["官方译名"] for row in audit}
+    rows = list(inventory(source, names, zh, load_evidence()))
     summary = coverage_summary(rows)
     documents = {path: replace_summary(path, summary)
                  for path in (ROOT / "docs/coverage.md", ROOT / "CURRENT_STATUS.md")}
     with (ROOT / "docs/skill-coverage.csv").open("w", encoding="utf-8", newline="") as output:
         writer = csv.writer(output, lineterminator="\n")
-        writer.writerow(["阵容ID", "角色", "命令ID", "原版英文名或ID", "状态", "生产路径", "证据或阻塞原因"])
+        writer.writerow(["阵容ID", "角色", "命令ID", "原版英文名或ID", "状态", "生产路径", "证据或阻塞原因",
+                         "官方译名", "人工测试"])
         writer.writerows(rows)
     for path, content in documents.items():
         path.write_bytes(content)

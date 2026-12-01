@@ -702,41 +702,49 @@
   "skills": {
     "p004/BATTLE_ABILITY_FLAME_CHAIN": {
       "level": "automated",
+      "manual": true,
       "run": "2026-12-01-terrain-skills-c",
       "note": "复用 fire_point：verify_skill_contract 准入与结算；目标格燃烧由原作地形回报同步；真实引擎探针 native/ok，TP 3→1，目标 HP 487→312"
     },
     "p010/BATTLE_ABILITY_ICE_SPECIAL": {
       "level": "automated",
+      "manual": true,
       "run": "2026-12-01-terrain-skills-c",
       "note": "verify_engine_ice：半径二冰面仅同步原作回报格，目标增益经零回合回报清空；真实引擎探针 native/ok，TP 3→0，三名敌人受伤（312→63、553→359、522→351）"
     },
     "p003/BATTLE_ABILITY_MOVE_UP_2": {
       "level": "automated",
+      "manual": true,
       "run": "2026-12-01-buff-skills-b",
       "note": "verify_engine_ice：MOV_UP_II 与 JMP_UP_II 各 3 回合经原版回报，房间可达格随移动增益扩增；真实引擎探针 native/ok，TP 4→3"
     },
     "p008/BATTLE_ABILITY_MOV_UP_P008": {
       "level": "automated",
+      "manual": true,
       "run": "2026-12-01-buff-skills-b",
       "note": "verify_engine_ice：MOV_UP_II 3 回合，房间移动预算 +1；真实引擎探针 native/ok，TP 3→2"
     },
     "p016/BATTLE_ABILITY_WIDE_SLASH": {
       "level": "automated",
+      "manual": true,
       "run": "2026-12-01-buff-skills-b",
       "note": "verify_skill_contract 准入与结算；AGI_DOWN_II_M 与 MOV_DOWN_II 各 3 回合；真实引擎探针 native/ok，TP 3→1，该次未命中"
     },
     "p023/BATTLE_ABILITY_FORTRESS_P023": {
       "level": "automated",
+      "manual": true,
       "run": "2026-12-01-buff-skills-b",
       "note": "verify_skill_contract 准入与结算；DEF_UP_II_L 与 MOV_DOWN_II 各 3 回合；真实引擎探针 native/ok，TP 3→2"
     },
     "p028/BATTLE_ABILITY_HP4_ATK": {
       "level": "automated",
+      "manual": true,
       "run": "2026-12-01-buff-skills-b",
       "note": "verify_skill_contract 准入与结算；DB_MOV_DOWN_II 3 回合；真实引擎探针 native/ok，TP 3→1，目标 HP 500→354"
     },
     "p010/BATTLE_ABILITY_ICE_WALL": {
       "level": "live",
+      "manual": true,
       "run": "2026-12-01-ice-wall-hall",
       "note": "主机扣 2 TP 后创建三段墙，客机逐段读回。主客剑兵分别击破一段，剩余墙段在交接中读回移除。2026-12-01-ice-wall-move-recheck 中主客分别走入已击破的墙格。客机发起至主机结算通过 2026-12-01-ice-wall-contract 有限状态和 Lua 桩验证。客机主动施放与双端非致死 HP 同步仍待实机。"
     },
