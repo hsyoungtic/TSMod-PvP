@@ -49,11 +49,70 @@ py tools/verify_stage.py build/title_pvp_stage_check
 
 历史构建的 `stage/` 已清理。手动运行 `verify_stage.py` 时使用带 `--keep-stage` 的新构建。
 
+## 场地单位接口验证
+
+### 钢铁陷阱、弹簧陷阱、云梯、炮塔和诱饵
+
+原版接口采样使用 `build/title_pvp_field_interfaces_lab` 和 [街区阵容](test-fixtures/demo-field-interfaces.json)。用 `--effects-probe` 构建，在隔离 Win64 目录导入阵容并将 `TSMod_TitlePvP.effects-probe` 写为 `trace`。通过 `py -B -X utf8 mods/tavern_pvp/lab/lab.py launch title-pvp --test-pak build/title_pvp_field_interfaces_lab/TitlePvP_P.pak --trap-read-probe` 启动。从标题菜单选择「自定义对战 / 制作人员」，再选「Play PvP」。首轮在同一窗口操作两队，使用原版技能和回合流程。
+
+| 场景 | 核对原版结果 |
+| --- | --- |
+| 路德鲁夫放钢铁陷阱，延斯放弹簧陷阱并确认朝向。用对方剑兵走过已放陷阱的中间格 | 按坐标核对安放、方向、所属方、安放者和移除。核对预约落点与实际停点、受伤或击退、能否继续行动，以及回合交接。 |
+| 延斯放两种云梯并分别走通原本不可直接通行的高差边。同型改放后重试旧边和另一种梯 | 记录原版施放目标、移动预约和实际落点。原版移动高亮、攀爬演出和实走共同确认连边，地点可从 `18:3 → 18:2` 附近挑选。 |
+| 延斯在敌方附近部署炮塔并推进回合，在另一格重复部署 | 对照原版单位和机关枚举、炮塔所属方、旧塔清理、自动射击来源和受击单位 HP。 |
+| 碧可蕾塔施放诱饵、换位、在别处再次施放 | 对照诱饵单位标识、所属方、格占用、朝向、HP、碧可蕾塔和诱饵的换位坐标，以及旧诱饵退出情况。 |
+
+日志位于隔离 Win64 目录的 `TSMod_TitlePvP.log`。过滤 `PvP trap read`、`PvP field lab` 和 `decoys`。陷阱 EXE 桥只读取原版管理器并校验指定安放者。运行 `verify_trap_read_probe.py`、`verify_field_ladder_turret_probe.py` 和 `verify_effects_probe.py` 可复核桥及 Lua 桩。正式联网目录暂维持七招关闭，双端启用还需验证主机执行与客机镜像。
+
+首版街区日志归档于 `build/title_pvp_field_interfaces_lab/run-street-20261201-115551`。钢铁陷阱登记在 `15:23`，读到朝向、阵营及安放者，后续原版对剑兵返回检测 1、激活 0。诱饵登记在 `15:1`，HP 309，稍后自行移动到 `16:1`。换位时碧可蕾塔从 `17:2` 移到 `16:1`，诱饵移到 `17:2`，两端原版占格一致。云梯 1 在 `13:4`、云梯 2 在 `13:5` 均成功施放并扣 2 TP，施放云梯 1 后延斯从高度 18 的 `14:4` 走到高度 26 的 `13:4`。炮塔在 `16:2` 成功施放并扣 4 TP，首版读回未识别出单位。
+
+大厅复测使用 [大厅阵容](test-fixtures/demo-field-interfaces-hall.json)，日志归档于 `build/title_pvp_field_interfaces_lab_v4/run-hall-20261201-120612`。弹簧陷阱在 `8:12` 登记，朝向 3，扣 1 TP。对方剑兵走到该格，随后原版激活返回 1，激活结束后管理器查不到该陷阱。尚未记录中间格触发或击退终点的原生回报。炮塔在 `9:10` 登记为 `UNIT_MASTER_OBJ_TURRET`，HP 511、原版队伍 4。原版序列确认炮塔射击使延斯 HP 536→450、对方剑兵 HP 522→424。两次射击均发生在单窗口隔离局。
+
+大厅开场通过 `decoycycle 8:15` 独立探测客机写入候选。首轮 `SpawnUnit` 生成 50 HP 的诱饵，`SwapUnitPosition` 在这个脱离技能选择的入口未改变格子，`DestroyActor` 清除枚举与占格。修正版 `build/title_pvp_field_interfaces_lab_v5/run-hall-20261201-121124` 实机以 `LevelUpToTargetLevel` 对齐 309 HP，利用空闲格做中转，将诱饵由 `8:15` 换到 `7:15`，再复原并删除。原版读回四步均成功。
+
+炮塔替换用 [街区单挑阵容](test-fixtures/demo-turret-replacement.json)、`build/title_pvp_turret_replacement` 和启动参数 `--turret-read-probe`。在隔离 Win64 目录写 `TSMod_TitlePvP.turret-test` 一行 `refill`，仅本地诊断的延斯回合补足 4 TP，炮塔使用原版计数。实测在 `17:1 → 17:2 → 17:0` 连续部署，原版登记 ID 依次为 168476、169816、167691。两次替换前旧塔均还有余量，替换后管理器各只保留一个记录，新塔计数为 0。射击后读到方向约 −45°。见 `build/title_pvp_turret_replacement/run-street-20261201-121625`。
+
+常规构建通过 73 条结算和 93 条准入契约。隔离版额外通过陷阱和炮塔读桥、Win64 指令桩和 Lua 回归。
+
+云梯读桥使用 `build/title_pvp_ladder_interface_lab`、同一街区单挑阵容和启动参数 `--ladder-read-probe`。它可与 `--trap-read-probe`、`--turret-read-probe` 同开。街区实测先放云梯 1（`15:2 → 15:3`，高度 24→18），再放云梯 2（`14:4 → 13:4`，18→26）。重放云梯 1 到 `14:3 → 14:2` 后，原版登记用新 ID 替换旧梯，云梯 2 保留原 ID 和端点。读桥另记录本地 warp ID，旧连边撤销仍需用原版路径验证。见 `build/title_pvp_ladder_interface_lab/run-street-20261201-122324`。
+
+同版另有一次性隔离命令 `movecycle x:y`，供陷阱路径对照。它要求当前玩家单位、原版空消息、异格目标。原版预订确认后执行一次寻路并记录预约坐标、实际落点和 `IS_MOVE_END_WITH_TRAP`。日志 `settlement=pending` 表示此命令尚未执行路径中断后的击退、滑伤、死亡或回合交接。只在专门隔离场景用该命令。
+
+### 冰墙
+
+`build/title_pvp_field_object_verified` 将冰墙纳入双席位完整有限状态模型。冰墙专项 260 次转移检查覆盖主客发起、仅主机结算、2 TP、横纵三段、双桥缺失、非法坐标或来源、缺失回报、双端快照和交接清理。另有房间与 Lua 专项验证墙段受损、销毁、解除阻挡和原版索引读回。完整技能基线通过 73 条结算与 93 条准入契约。原版接口审查还覆盖钢铁陷阱、弹簧陷阱、两种云梯、自动炮塔、诱饵出动、诱饵换位。它们需要新增管理器或单位适配器，当前目录继续关闭。
+
+由仓库根构建常规包，再运行 `py -B -X utf8 mods/title_pvp/tests/verify_field_objects.py build/title_pvp_field_objects_checked`。回归覆盖主机权限、无效回报拒绝、墙格阻挡、创建、更新、移除、文件 IPC 与 Lua 客机读回。新版 `--effects-probe` 离线包记录原版地图机关的模板、位置、HP 变化和原版陷阱检查及激活返回值，跳过选向用的 `GHOST_TRAP`。正式陷阱管理器及双端踩格结算仍待实机验证。
+
+大厅单窗口原版探针使用 `build/title_pvp_field_objects_probe_checked`，日志与阵容归档在 `run-hall-20261201-101945`。克伦蒂在 `9:12` 对横排施放冰墙，原版序列 55 扣 2 TP，`8:12`、`9:12`、`10:12` 同时结冰并各生成 50 HP 的地图机关。剑兵攻击 `10:12`，该段 HP 50→0，随即进入下一单位回合。原版 `GetUnitGopId` 对这些机关返回空值，机关枚举名为 `UNIT_MASTER_OBJ_ICE_ROCK` 或其数字后缀。二次施放时可复用该枚举名，联网对象身份需要区分不同批次。延斯使用序列 169 在 `11:9` 和 `11:10` 放置弹簧陷阱，两次均确认朝向并扣 1 TP。剑兵踩格后原版 `CheckTrapOnMap` 和 `CheckAndActivationTrapOnMap` 均返回 1，随后进入路德鲁夫回合。此次记录属于单窗口原版证据。
+
+冰墙镜像探针包为 `build/title_pvp_wall_mirror_probe`。隔离大厅开启 `TSMod_TitlePvP.effects-probe` 后，在同一 Win64 目录写入 `TSMod_TitlePvP.effects-replay` 一行 `wallcycle 10:12`。进入首个玩家回合时自动执行创建、将 HP 50 调整至 25、移除。每一步等待原版地图机关枚举、格占用和 actor 读回一致；日志各有一条 `PvP effects wall mirror`。只有实机通过后才将此适配器用于客机实时同步。
+
+单窗口大厅实测归档在 `build/title_pvp_wall_mirror_probe/run-hall-20261201-103702`。首个玩家回合由克伦蒂触发探针。创建读回通过，`TSMOD_WALL_PROBE` 在 `10:12` 登记为原版地图机关并占用该格，HP 为 50。HP 50→25 的读回超时，当时 actor 仍有效且占用该格，日志未输出实际 HP。移除读回通过，actor、机关枚举及占用记录均已清除。原版同局继续交接给吉拉。客机实时同步仍待独立确认机关 HP 写入与双端读回。
+
+复测包 `build/title_pvp_wall_hp_probe` 沿用同一阵容和 `wallcycle 10:12`。创建读回通过后调用一次 `AddHP(name, -25)`，记录调用、实际 HP、朝向和占格。只有原版机关读回仍为 50 HP 且朝向一致时，才再调用一次 `ApplyDamage(name, 25)`，最后独立验证清理。Lua 桩已覆盖扣血成功、无变化、HP 变为其他值以及创建失败。
+
+单窗口复测归档在 `build/title_pvp_wall_hp_probe/run-hall-20261201-105051`。冰墙创建后读回 50 HP、朝向 0、占用 `10:12`。`AddHP(-25)` 和 `ApplyDamage(25)` 均返回 `nil`，调用后原版读回仍为 50 HP、朝向 0，格占用也未变化。随后移除通过，原版正常交接给吉拉。下一轮验证机关属性的原版 HP 写入。
+
+用同一 PAK 和阵容启动 `py -B -X utf8 mods/tavern_pvp/lab/lab.py launch title-pvp --test-pak build/title_pvp_wall_hp_probe/TitlePvP_P.pak --wall-hp-probe`，可验证机关属性的写入路径。该隔离启动选项只将诊断墙 `TSMOD_WALL_PROBE` 的 `AddHP(-25)` 调用转到机关属性写入，要求属性虚表匹配且当前 HP 为 50。日志仍以 `AddHP` 标识这次 Lua 调用，实际 HP、朝向和占格由原版读回。补丁的 stock 哈希、反向还原和 Win64 桩已验证，覆盖普通调用分流、未知属性类型拒绝、50→25 单次写入和共享引用平衡。
+
+原版机关 HP 写入的单窗口实测归档在 `build/title_pvp_wall_hp_probe/run-native-hall-20261201-105536`。`10:12` 创建时读回 50 HP，经过机关解析和 `DDA4C0` 写入后读回 25 HP，朝向 0 和占格一致。移除后 actor 无效、格占用为空且机关索引已清除。隔离补丁 EXE 的 SHA-256 为 `d1d5b8d7256c430ff10d6a1a477128ac6a786122e002da92d3bda711b83f8e5d`。该证据覆盖一段墙的单次非致死写入和移除。多墙、任意有效 HP 及联网交接仍需验证。
+
+同轮用户报告部分单位缺少移动预测高亮。离线标题对战在进入原版移动模式前清除并刷新活动单位的可达格，覆盖双方换阵营及重新进入选格。修正版为 `build/title_pvp_field_objects_move_refresh`，Lua 桩验证两席位刷新调用顺序、场地机关不触发刷新。同一大厅复测中，克伦蒂移动至 `9:12` 后对 `9:11` 施放冰墙，原版在 `8:11` 和 `10:11` 生成各 50 HP 的墙段。用户确认冰墙格不可落脚。此前缺少移动高亮的具体单位及其画面恢复情况尚待确认。日志归档在 `build/title_pvp_field_objects_move_refresh/run-hall-20261201-102527`。
+
+大厅双端首次冰墙实测归档在 `build/title_pvp_ice_wall_live/run-hall-20261201-111854`。房间 `2444bbe195e6` 中，克伦蒂从 `9:13` 向 `9:11` 施放，扣 2 TP。客机 rev 11 读回三段 50 HP 冰墙，随后 rev 16 和 24 分别读回两席剑兵击破的 `10:11` 与 `9:11`。主机实际移动到 `9:11`，客机 rev 31 读回位置。剩余的 `8:11` 在交接时移除，客机 rev 34 读回空快照。用户另报告上回合拆墙后某个原址仍无法落脚，旧日志未定位该次尝试。
+
+旧墙格复测包 `build/title_pvp_ice_wall_move_fix` 让客机确认机关与格占用移除后再同步单位位置。两端在墙格布局变化后的第一次移动选择前等待原版范围刷新，并记录旧墙格的房间可达性与原版占用。房间和 Lua 回归验证拆墙后恢复可达、占用读回、刷新早于移动输入。实机归档在 `build/title_pvp_ice_wall_move_fix/run-hall-177080b80d77`。主机剑兵击破 `10:12`，客机弓兵后续落脚并在 rev 26 待机。客机剑兵击破 `9:12`，主机克伦蒂在 rev 33 落脚。两次均由双端读回相同坐标，剩余墙段在 rev 36 交接移除。
+
 ## 双端本地回环
+
+冰墙大厅可用 `pwsh -File .\start_pvp.ps1 -Pak build/title_pvp_ice_wall_move_fix/TitlePvP_P.pak -Match docs/test-fixtures/demo-ice-wall.json -IceWalls` 启动。双方进入 `Load Steam match` 并各点 Ready。该模式为双方启用地形桥，并验证客机的机关 HP 补丁。
 
 使用 `pwsh -File .\start_pvp.ps1` 启动隔离主客机和本地文件桥。默认使用 `build/title_pvp_ready_handoff/TitlePvP_P.pak` 及同目录的 `demo-teleport.json`。可用 `-Pak` 指定其他构建，或用 `-NoBridge` 仅启动两个游戏窗口。文件桥运行在当前终端。按 Ctrl+C 结束文件桥及其焦点辅助进程。
 
 Ready 回归在主客两席模拟库存或状态尚未读回、首次提交失败以及提交后收到滞后的大厅快照。主机交接回归验证满血单位的 HP 上限修正，以及受伤单位和越界读值的拒绝。启动脚本和失焦行为本批完成静态检查，待双端游戏复核。
+
+强制状态大厅首次用 `lab.py launch` 逐端启动，两个进程虽带引擎失焦配置，切窗仍会暂停。通过 `start_pvp.ps1 -Pak build/title_pvp_forced_status/TitlePvP_P.pak -Match docs/test-fixtures/demo-forced-status.json -StatusBridge` 重开后，焦点辅助、双游戏和文件桥同时运行，用户确认切窗恢复正常。辅助仅匹配两个隔离 EXE 路径。启动器优先从构建目录加载同版桥补丁。复测记录在 `build/title_pvp_forced_status/focus-run-20261201-102953`。
 
 关闭正式游戏和旧测试实例，确认同目录没有旧 Python 桥正在写同一 IPC。启动 Steam。先主机后客机：
 
@@ -123,6 +182,22 @@ Sights Set 自施 2 TP，状态 `AMBUSH_BY_BOW` 1 回合。施术者通过主机
 
 该构建的 158 条常规契约通过有限状态验证，72 条完整结算共 17,136 次转移，86 条准入与拒绝共 4,128 次转移。另外三条道具契约通过 812 次转移。逐招证据见 [技能证据](skill-evidence.json)。
 
+#### 愤怒与魅惑的强制行动
+
+`build/title_pvp_forced_status` 复用精确状态桥。主机启用 `--optional-host --status-duration`，客机启用 `--peer --status-duration --status-write`。文件桥启用 `--native-attack --host-actions --optional-targets --status-bridge --lab-timers`，使用 [大厅阵容](test-fixtures/demo-forced-status.json)。用主机艾拉德尔的 Provoke 验证客机受术者，再用客机蜜萝的 Power of Love 验证主机受术者。将愤怒目标和施术者、魅惑目标和原队友分别放在彼此可攻击的距离，核对原版自动动作、HP、状态消耗和下一名可控单位。
+
+有限状态验证覆盖 72 条完整结算和 92 条准入与拒绝，共 21,552 次常规转移。专项房间回归核对两类回报中的状态行、状态清除、伤害与逻辑席位。Lua 桩核对只在主机交接期放行原版 AI，愤怒优先，以及 AI 返回后可上报终局。隔离 EXE 的状态读写、库存组合与撤销检查通过。
+
+首次大厅实测中，Provoke 命中两名客机单位，主机原版 AI 完成四次强制行动，双端读回愤怒递减与到期。客机 Heart Stealer 第二次施放命中，扣 2 TP，原版 AI 将主机剑兵从 `10:15` 移到 `11:16`，双端读回魅惑 2→1 并继续交接。该轮没有观察到两种状态的强制攻击伤害。归档在 `build/title_pvp_forced_status/run-hall-20261201-101252`。
+
+失焦复测同场也复现了两招的普攻缺失。愤怒受术者移到施术者 `8:10` 的相邻格 `8:11`、`9:10`，魅惑剑兵移到原队友 `11:11` 的相邻格 `11:10`。这些格高均为 0，主机交接及客机快照均没有对应 HP 变化。新日志记录原版 AI 选招、目标确认和命中或未命中结果。用 `-StockAiTargeting` 保留原版 AI 确认入口做对照。原版确认对照存于 `build/title_pvp_forced_status/stock-ai-20261201-104304`。客机蜜萝被 Provoke 后令艾拉德尔 HP 538→511→468，双端在 rev 42 读回并继续交接。艾拉德尔被 Heart Stealer 魅惑后使原队友 HP 522→342，双端在 rev 75 读回，魅惑 2→1。两招的强制普攻沿用这份原版对照证据。新版 `build/title_pvp_forced_dispatch_v2` 将原版 AI 确认与客机手动确认分流，已通过跳板反汇编、原版 Lua 桩和房间二次选格回归。后续双端测试优先核对王之盾。
+
+#### 王之盾
+
+`build/title_pvp_forced_dispatch_v2` 用 enum 12 的标准回合读写同步王之盾，并保留 enum 6 的单回合挑衅。房间与 Lua 桩覆盖双席位扣 4 TP、无敌军时也可施放、两个状态分别读回及原版槽清除。隔离 EXE 已核对反射枚举、回合槽、写入和补丁组合。旧候选把物理反击槽误当成无敌，造成首轮交接失败。大厅双端实测归档于 `build/title_pvp_forced_dispatch_v2/kings-shield-20261201-110156`。在 rev 3 完成首轮交接。艾拉德尔在 rev 43 施放王之盾，TP 5→1，双端读回自身 1 回合无敌和蜜萝、剑兵各 1 回合挑衅。蜜萝的攻击记录未命中。另一名受挑衅剑兵的原版攻击确认返回 0 并触发伤害回调，艾拉德尔 HP 保持 538。客机手动剑兵普攻同样完成结算，HP 仍为 538。艾拉德尔下次待机后，两端在 rev 62 读回无敌归零，蜜萝普攻使其 HP 538→494，双方继续交接到 rev 67。
+
+用 `pwsh -File .\start_pvp.ps1 -Pak build/title_pvp_forced_dispatch_v2/TitlePvP_P.pak -Match docs/test-fixtures/demo-forced-status.json -StatusBridge` 启动代表测试。先让艾拉德尔待机，验证两端首轮交接，再测试王之盾。用户已确认通过此启动器启用焦点辅助后切窗正常。
+
 #### 原版异常状态行读回
 
 `build/title_pvp_status_row_readback` 使用 [大厅阵容](test-fixtures/demo-status.json)。隔离主机启用 `--optional-host --status-duration`，客机启用 `--peer --status-duration --status-write`。文件桥启用 `--native-attack --host-actions --optional-targets --status-bridge --lab-timers`。两端点 Ready 后，主机安娜对客机剑兵使用「投毒」，客机修艾特对主机剑兵使用「黑暗之箭」。让受术单位待机至状态到期，并继续交接。核对两端 `native status slot` 中的 `row=POISON`、`row=BLIND`、精确时长与旧时长一致，以及到期时读回 0。观察交接后的选格高亮。
@@ -166,6 +241,8 @@ Sights Set 自施 2 TP，状态 `AMBUSH_BY_BOW` 1 回合。施术者通过主机
 大厅复测中，用户反馈这次操作顺畅。主机 rev 9、15 的朝向模式初始化各记录约 2 毫秒，日志覆盖站定待机和后续交接。双方在 rev 18 切到客机修艾特。Lua 桩另外验证指令菜单跳过后只调用一次格子清理，且确认朝向时光标已锁定并隐藏。日志归档为 `build/title_pvp_standby_facing/run-hall-20261201-075004`，PAK SHA-256 为 `d0e9c7e92dc9e5b8d9d80776a2b4db663146c796123368ce12918db743ccad4b`。
 
 #### 移动范围和后续场景
+
+冰墙大厅复测房间 `177080b80d77` 中，客机路德鲁夫在 `10:12` 选择 `7:12`、`6:11` 和 `6:13` 时，被同步范围拦截。此时克伦蒂占据 `9:12`。原版被动 `RUN_AWAY` 对应移动力 +1 的修正，旧房间只计算基础 4 格。修正版 `build/title_pvp_nearby_enemy_move` 根据存活敌军位置动态计算移动预算。房间回归重放三次移动并验证撤销、占用和禁移。修正版实机用冰墙大厅阵容，客机路德鲁夫从 `9:11` 选 `6:9`，主机克伦蒂在 `9:13`，用于核对两格距离边界和实际落脚。大厅复测 `3c6a03b5f16a` 的双端日志归档于构建目录下的 `run-hall-3c6a03b5f16a`。截至 rev 53 已确认普通移动与撤销，日志还未记录额外第 5 格的落脚。
 
 移动标志诊断使用 `build/title_pvp_native_move_read` 和 [大厅阵容](test-fixtures/demo-buff-readback.json)。主机加 `--optional-host --move-read`，客机加 `--peer`，文件桥加 `--native-attack --host-actions --lab-timers`。主机在移动选择阶段将光标分别停在高亮内外的空格，核对 `native MOVABLE` 的 true 和 false，随后确认高亮内的落点并待机，检查客机落点和交接。诊断只观测现有原版标志，移动授权仍沿用当前房间规则。
 

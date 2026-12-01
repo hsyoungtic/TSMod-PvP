@@ -205,8 +205,8 @@ def copy_runtime(directory):
 def running_game():
     return subprocess.run(
         ["tasklist", "/FI", f"IMAGENAME eq {SHIPPING.name}", "/FO", "CSV", "/NH"],
-        capture_output=True, text=True, check=True,
-    ).stdout.lstrip().startswith('"')
+        capture_output=True, check=True,
+    ).stdout.lstrip().startswith(b'"')
 
 
 def peer_can_launch():
@@ -226,7 +226,8 @@ def peer_can_launch():
 
 def launch(mode, test_pak, fixture, auto, peer=False, optional_host=False, terrain_bridge=False,
            overheal_bridge=False, status_duration=False, status_write=False, buff_read=False, move_read=False,
-           inventory_probe=False):
+           inventory_probe=False, wall_hp_probe=False, trap_read_probe=False, turret_read_probe=False,
+           ladder_read_probe=False):
     if running_game() and (not peer or not peer_can_launch()):
         raise SystemExit("Close Triangle Strategy before starting the lab")
     if mode == "native-turn" and fixture is None:
@@ -260,8 +261,13 @@ def launch(mode, test_pak, fixture, auto, peer=False, optional_host=False, terra
         shutil.copy2(fixture, slots / f"{PROJECT}-SaveData_0.sav")
     (directory / "live_saves_before.json").write_text(json.dumps(save_hashes(), indent=2), encoding="utf-8")
     exe = runtime / SHIPPING
-    if optional_host or terrain_bridge or overheal_bridge or status_duration or buff_read or move_read or inventory_probe:
+    if (optional_host or terrain_bridge or overheal_bridge or status_duration or buff_read
+            or move_read or inventory_probe or wall_hp_probe or trap_read_probe or turret_read_probe
+            or ladder_read_probe):
         sys.path.insert(0, str(ROOT / "mods" / "title_pvp"))
+        if test_pak is not None:
+            # Use the same bridge revision that the packaged room will verify.
+            sys.path.insert(0, str(test_pak.resolve().parent))
     if optional_host:
         from optional_host import patch_lab_copy
         patch_lab_copy(exe)
@@ -287,6 +293,19 @@ def launch(mode, test_pak, fixture, auto, peer=False, optional_host=False, terra
     if inventory_probe:
         from inventory_lab import patch_lab_copy
         patch_lab_copy(exe, optional_host=optional_host, status_bridge=status_duration)
+    if wall_hp_probe:
+        from wall_hp_lab import patch_lab_copy
+        patch_lab_copy(exe, terrain_bridge=terrain_bridge)
+    if trap_read_probe:
+        from trap_read_lab import patch_lab_copy
+        patch_lab_copy(exe, optional_host=optional_host)
+    if turret_read_probe:
+        from turret_read_lab import patch_lab_copy
+        patch_lab_copy(exe, optional_host=optional_host, trap_read=trap_read_probe)
+    if ladder_read_probe:
+        from ladder_read_lab import patch_lab_copy
+        patch_lab_copy(exe, optional_host=optional_host, trap_read=trap_read_probe,
+                       turret_read=turret_read_probe)
     environment = dict(os.environ, SteamAppId=APP_ID, SteamGameId=APP_ID)
     # The first two switches select an isolated user directory and a separate
     # Saved suffix for the native save-path builder in the Steam executable.
@@ -339,6 +358,10 @@ def main():
     parser.add_argument("--buff-read", action="store_true", help="sample original buff durations in title PvP")
     parser.add_argument("--move-read", action="store_true", help="observe native movement flags in an isolated title PvP runtime")
     parser.add_argument("--inventory-probe", action="store_true", help="enable isolated battle inventory readback")
+    parser.add_argument("--wall-hp-probe", action="store_true", help="test a native ice wall HP write in the isolated host")
+    parser.add_argument("--trap-read-probe", action="store_true", help="observe the native trap manager in isolated title PvP")
+    parser.add_argument("--turret-read-probe", action="store_true", help="observe the native turret manager in isolated title PvP")
+    parser.add_argument("--ladder-read-probe", action="store_true", help="observe the native ladder manager in isolated title PvP")
     args = parser.parse_args()
     if args.peer and (args.mode != "title-pvp" or args.action not in ("launch", "status") or args.fixture):
         parser.error("--peer is available for title-pvp launch/status without a fixture")
@@ -364,6 +387,16 @@ def main():
         parser.error("--inventory-probe requires a title-pvp launch without terrain, overheal, buff or move patches")
     if args.inventory_probe and args.peer and args.status_duration and not args.status_write:
         parser.error("Combined guest inventory and status bridges require --status-write")
+    if args.wall_hp_probe and (args.action != "launch" or args.mode != "title-pvp"
+                               or any((args.optional_host, args.overheal_bridge,
+                                       args.status_duration, args.status_write, args.buff_read,
+                                       args.move_read, args.inventory_probe))):
+        parser.error("--wall-hp-probe requires a dedicated title-pvp launch")
+    if (args.trap_read_probe or args.turret_read_probe or args.ladder_read_probe) and (
+            args.action != "launch" or args.mode != "title-pvp"
+            or any((args.terrain_bridge, args.overheal_bridge, args.status_duration, args.status_write,
+                    args.buff_read, args.move_read, args.inventory_probe, args.wall_hp_probe))):
+        parser.error("Field manager probes require a dedicated title-pvp launch")
     if args.action == "inspect":
         inspect()
     elif args.action == "build":
@@ -371,7 +404,8 @@ def main():
     elif args.action == "launch":
         launch(args.mode, args.test_pak, args.fixture, args.auto, args.peer, args.optional_host, args.terrain_bridge,
                args.overheal_bridge, args.status_duration, args.status_write, args.buff_read, args.move_read,
-               args.inventory_probe)
+               args.inventory_probe, wall_hp_probe=args.wall_hp_probe, trap_read_probe=args.trap_read_probe,
+               turret_read_probe=args.turret_read_probe, ladder_read_probe=args.ladder_read_probe)
     else:
         status("title-pvp-peer" if args.peer else args.mode)
 

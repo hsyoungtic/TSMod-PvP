@@ -56,7 +56,18 @@ INVENTORY_EVENTS = {
     "wrong_item": ("host", "native_result", "wrong_item"),
     "wrong_item_count": ("host", "native_result", "wrong_item_count"),
 }
-COMMANDS = EVENTS | INVENTORY_EVENTS | {"missing_status": ("host", "native_result", "missing_status")}
+WALL_EVENTS = {
+    "missing_objects": ("host", "native_result", "missing_objects"),
+    "wrong_wall_source": ("host", "native_result", "wrong_wall_source"),
+    "wrong_wall_cell": ("host", "native_result", "wrong_wall_cell"),
+    "wrong_wall_cost": ("host", "native_result", "wrong_wall_cost"),
+    "occupied_wall": ("actor", "native_begin", "occupied_wall"),
+    "diagonal_wall": ("actor", "native_begin", "diagonal_wall"),
+    "no_field_bridge": ("actor", "native_begin", "no_field_bridge"),
+    "no_terrain_bridge": ("actor", "native_begin", "no_terrain_bridge"),
+    "missing_handoff_objects": ("host", "engine_next", "missing_objects"),
+}
+COMMANDS = EVENTS | INVENTORY_EVENTS | WALL_EVENTS | {"missing_status": ("host", "native_result", "missing_status")}
 
 
 def transition(state, event):
@@ -113,6 +124,7 @@ def catalog(rules):
     yield Skill("p011", "BATTLE_ABILITY_DOMINATE", 4, tp=-1)
     yield Skill("p011", "BATTLE_ABILITY_SUPPRESS", 2, tp=-1)
     yield Skill("p011", "BATTLE_ABILITY_FINISH_IT", 3, hp=0, tp=2)
+    yield Skill("p010", "BATTLE_ABILITY_ICE_WALL", 2, hp=0)
 
 
 class Scenario:
@@ -124,7 +136,9 @@ class Scenario:
         self.priority = self.item_cost is not None and move["impact"] == "TURN_ORDER"
         self.actor, ally = f"{seat}-1", f"{seat}-2"
         self.opponent = f"{3 - seat}-1"
-        if not admission_only:
+        terrain = move.get("terrain", "")
+        self.ice_wall = terrain == "ice_wall"
+        if not admission_only and not self.ice_wall:
             friendly = skill.hp > 0 or skill.tp > 0 or self.priority
             assert move["target"] == ("FOR_FRIEND" if friendly else "FOR_ENEMY")
         friendly = move["target"] == "FOR_FRIEND"
@@ -133,6 +147,15 @@ class Scenario:
         if move["maximum"] == 0 and friendly:
             self.target, distance = self.actor, 0
         self.cell = f"9:{11 + distance}"
+        if self.ice_wall:
+            if seat == 1:
+                self.wall_cells = [f"{x}:{11 + distance}" for x in (8, 9, 10)]
+            else:
+                self.cell = f"{9 + distance}:11"
+                self.wall_cells = [f"{9 + distance}:{y}" for y in (10, 11, 12)]
+            self.walls = ";".join(
+                f"W{i}:wall:UNIT_MASTER_OBJ_ICE_ROCK:{self.actor}:{cell}:0:50:0"
+                for i, cell in enumerate(self.wall_cells, 1))
         self.landing = f"9:{11 + distance + skill.knockback}"
         self.selection = f"{skill.key}@{self.cell}"
         if move.get("secondary") == "move":
@@ -140,14 +163,13 @@ class Scenario:
         setup = json.loads(Path(__file__).with_name("teleport-match.json").read_bytes())
         setup["teams"][seat - 1][0]["unit"] = skill.unit
         setup["teams"][2 - seat][0]["unit"] = "sword"
-        terrain = move.get("terrain", "")
         buffs = move.get("buff_sync", False)
         statuses = bool(move.get("status"))
         room = Match(rules, setup, 60, clock=lambda: 0, original=True, native=True, host_actions=True,
-                     optional_targets=admission_only, terrain_bridge=terrain in {"ice_tomb", "ice_line"},
+                     optional_targets=admission_only, terrain_bridge=terrain in {"ice_tomb", "ice_line", "ice_wall"},
                      ice_test=bool(terrain or buffs or move.get("delayed") or move["impact"] == "BULWARK"),
                      buff_read=buffs, status_bridge=statuses, overheal_bridge=move.get("overheal", False),
-                     inventory_bridge=self.item_cost is not None)
+                     inventory_bridge=self.item_cost is not None, field_objects=self.ice_wall)
         for player in (1, 2):
             self.command(room, player, "ready")
         ready_receipt = self.actor
@@ -159,6 +181,8 @@ class Scenario:
         if buffs:
             empty = "0" * len(BUFF_IDS)
             ready_receipt += "@V:" + ";".join(f"{key}:{empty}" for key in room.units)
+        if self.ice_wall:
+            ready_receipt += "@OBJ:-"
         self.command(room, 1, "engine_next", ready_receipt)
         # The separate turn model covers multiple action slots. Start on the last slot.
         room.actions_left = 1
@@ -170,10 +194,10 @@ class Scenario:
                 room.units[self.target]["tp"] = 2
         room.units[idle]["cell"] = "8:11"
         if move.get("self_landing") or move["target"] == "NONE":
-            room.units[self.target]["cell"] = "10:12"
+            room.units[self.target]["cell"] = "7:10" if self.ice_wall else "10:12"
         if terrain == "ice_tomb":
             room.frozen.add(self.cell)
-        room.units[f"{3 - seat}-2"]["cell"] = "11:11"
+        room.units[f"{3 - seat}-2"]["cell"] = "8:10" if self.ice_wall else "11:11"
         assert self.landing in room.board
         self.room = room
 
@@ -185,7 +209,7 @@ class Scenario:
         units = deepcopy(self.room.units)
         if outcome:
             units[self.actor]["tp"] -= self.skill.cost
-        if outcome == "hit":
+        if outcome == "hit" and not self.ice_wall:
             target = units[self.target]
             target["hp"] += self.skill.hp
             target["tp"] = min(int(self.room.stats[self.target]["max_tp"]), target["tp"] + self.skill.tp)
@@ -211,16 +235,37 @@ class Scenario:
                     room.units[self.actor]["tp"] = self.skill.cost - 1
                 else:
                     target = "unknown@9:12"
+            if payload == "occupied_wall":
+                target = f"{self.skill.key}@{room.units[self.target]['cell']}"
+            if payload == "diagonal_wall":
+                target = f"{self.skill.key}@10:12"
+            if payload == "no_field_bridge":
+                room.field_objects = None
+            if payload == "no_terrain_bridge":
+                room.terrain_bridge = False
             if payload == "empty_stock":
                 room.inventory[self.seat][self.item_cost["item"]] = 0
         elif action == "native_result":
             updates = self.expected_units("miss" if payload == "miss" else "hit")
+            if payload == "wrong_wall_cost":
+                updates[self.actor]["tp"] = room.units[self.actor]["tp"]
             rows = []
             for key, unit in room.units.items():
                 after = updates[key]
                 rows.append(f"{key}:{unit['hp']}:{after['hp']}:{unit['tp']}:{after['tp']}:"
                             f"{after['cell']}:{after['facing']}")
             target = "east@" + ";".join(rows[:-1] if payload == "partial" else rows)
+            if self.ice_wall:
+                target += "@" + ("dry" if payload == "miss" else ";".join(self.wall_cells))
+                if payload != "missing_objects":
+                    objects = self.walls
+                    if payload == "miss":
+                        objects = "-"
+                    if payload == "wrong_wall_source":
+                        objects = objects.replace(":" + self.actor + ":", ":" + self.opponent + ":")
+                    if payload == "wrong_wall_cell":
+                        objects = objects.replace(self.wall_cells[0], "6:10")
+                    target += "@OBJ:" + objects
             if self.medina_poison and payload != "missing_status":
                 target += self.poison_receipt(room, "miss" if payload == "miss" else "hit")
             if self.item_cost and payload != "missing_item":
@@ -234,6 +279,8 @@ class Scenario:
             target = next_actor + "@" + ";".join(rows)
             if self.medina_poison:
                 target += self.poison_receipt(room, "hit" if "P" in room.statuses.get(self.target, {}) else "miss")
+            if self.ice_wall and payload != "missing_objects":
+                target += "@OBJ:-"
         wire = f"0123456789ab 1 {room.revision - int(stale)} {action} {target or 'none'}\n"
         order = read_order(StringIO(wire))
         assert order is not None, wire
@@ -288,10 +335,18 @@ class Scenario:
                 key: [u["cell"], str(u["hp"]), str(u["max_hp"]), str(u["tp"]),
                       str(int(u["skill"])), u["facing"]] for key, u in units.items()
             }
+            if self.ice_wall:
+                placed = bool(state.outcome) and state.phase != "next"
+                assert fields[12] == (self.walls if placed else "-")
+                assert room.field_walls() == (set(self.wall_cells) if placed else set())
+                assert room.frozen == (set(self.wall_cells) if state.outcome else set())
             if viewer == 2 and state.outcome:
-                target = settled[self.target]
-                original = self.room.units[self.target]
-                assert f"{self.target}:{target['hp'] - original['hp']}:{target['tp'] - original['tp']}:{int(self.priority)}" in fields[9]
+                if self.ice_wall:
+                    assert fields[9].endswith(",-")
+                else:
+                    target = settled[self.target]
+                    original = self.room.units[self.target]
+                    assert f"{self.target}:{target['hp'] - original['hp']}:{target['tp'] - original['tp']}:{int(self.priority)}" in fields[9]
             else:
                 assert fields[9] == "-"
 
@@ -306,6 +361,8 @@ class Scenario:
             events.append("missing_status")
         if self.priority:
             events.remove("no_effect")
+        if self.ice_wall:
+            events.extend(WALL_EVENTS)
         if self.admission_only:
             # Effect-specific suites cover valid settlement. Prove the gate and negative paths here.
             events = [event for event in events
@@ -317,6 +374,8 @@ class Scenario:
             for event in events:
                 path = trace + (event,)
                 room, expected = deepcopy(before), transition(state, event)
+                if self.ice_wall and event == "no_effect":
+                    expected = None
                 try:
                     assert self.deliver(room, event) == (expected is not None)
                     if expected is not None:

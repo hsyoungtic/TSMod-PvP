@@ -145,8 +145,11 @@ def main():
     for name in ("planner.py", "match_rules.py", "room.py", "battle_link.py", "sync_match.py", "sync_match.html",
                  "steam_native.py", "steam_pvp.py", "steam_game.py", "optional_host.py", "terrain_lab.py",
                  "overheal_lab.py", "status_duration_lab.py", "status_write_lab.py", "buff_read_lab.py",
-                 "buff_schema.py", "move_read_lab.py", "inventory_lab.py"):
+                 "buff_schema.py", "move_read_lab.py", "inventory_lab.py", "field_objects.py", "wall_hp_lab.py"):
         (out / name).write_bytes((MOD / name).read_bytes())
+    if effects_probe:
+        for name in ("trap_read_lab.py", "turret_read_lab.py", "ladder_read_lab.py"):
+            (out / name).write_bytes((MOD / name).read_bytes())
     (out / "demo-teleport.json").write_bytes((MOD / "tests/teleport-match.json").read_bytes())
     valid = {name: [dict.fromkeys(cells, True) for cells in zones] for name, zones in rules["maps"].items()}
     fighters = {}
@@ -204,11 +207,15 @@ def main():
         if hook == "arena":
             code += "\n" + (MOD / "src/match.lua").read_text(encoding="utf-8")
             code += f"\nlocal inventoryProbe = {str(options.inventory_probe).lower()}\n"
+            code += "\n" + (MOD / "src/field_objects.lua").read_text(encoding="utf-8")
             code += "\n" + (MOD / "src/steam_match.lua").read_text(encoding="utf-8")
             if effects_probe:
                 boards = {name: sorted(board) for name, board in rules["battlefield"].items()}
                 code += "\nlocal effectProbeBoards = " + lua(boards) + "\n"
-                code += (MOD / "src/effects_probe.lua").read_text(encoding="utf-8")
+                for source_name in ("field_decoy_probe.lua", "field_turret_read_probe.lua",
+                                    "field_ladder_read_probe.lua", "field_move_replay.lua", "effects_probe.lua",
+                                    "field_ladder_turret_probe.lua", "field_trap_probe.lua"):
+                    code += (MOD / "src" / source_name).read_text(encoding="utf-8") + "\n"
         wrapped.write_text("do\n" + code + "\nend\n", encoding="utf-8")
         build_mod.build_lua(target, str(source), [str(wrapped)], str(out), str(stage))
     battle = PREFIX + "Battle/BattleBase"

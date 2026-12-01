@@ -7,11 +7,23 @@ MOD = Path(__file__).resolve().parents[1]
 ROOT = MOD.parents[1]
 SETUP = """
 local spawned, special, upgrades = {}, {}, {}
+local movement = {}
+local seat = 1
+SysInfo = {BATTLE_ACTIVE_UNIT = 1}
+sys_info = {"Cordelia"}
+function TSModPvpGetOwner(name) return name == "Cordelia" and seat or nil end
+function ClearActiveUnitMoveableInfo() movement[#movement + 1] = "clear" end
+function UpdateMoveCellInfo() movement[#movement + 1] = "refresh:" .. seat end
+function ChangeBattleUnitMoveMode()
+  movement[#movement + 1] = "move"
+  return true
+end
 local hero = {master="Cordelia", weaponSkill="OVER_HEAL", weaponAbilities={"HP_UP"}, level=50}
 local soldier = {master="Sword", param="SwordParam", level=50, weaponRank=1}
+local offline = false
 function readLaunch()
   return {map={level="hall", directions={"NORTH","NORTH"}}, teams={{hero},{soldier}},
-    positions={{{9,7}},{{10,15}}}, facing={}, steam="test", seat=1}
+    positions={{{9,7}},{{10,15}}}, facing={}, steam=not offline and "test" or nil, seat=1}
 end
 function GetLevelName() return "hall" end
 function writeLaunch() end
@@ -49,7 +61,19 @@ print("Weapon special and upgrades are applied after native map-unit spawn.")
 """
 
 
+MOVE = """
+assert(ChangeBattleUnitMoveMode())
+seat = 2
+assert(ChangeBattleUnitMoveMode())
+sys_info[SysInfo.BATTLE_ACTIVE_UNIT] = "IceWall"
+assert(ChangeBattleUnitMoveMode())
+assert(table.concat(movement, ",") == "clear,refresh:1,move,clear,refresh:2,move,move")
+print("Offline movement refreshes the active unit before entering native movement selection.")
+"""
+
+
 if __name__ == "__main__":
     script = (MOD / "src/arena.lua").read_text(encoding="utf-8")
-    subprocess.run([ROOT / "tools/lua51/lua51.exe", "-"],
-                   input=(SETUP + script + CHECK).encode("utf-8"), check=True)
+    for case in (SETUP + script + CHECK, SETUP + "\noffline = true\n" + script + MOVE):
+        subprocess.run([ROOT / "tools/lua51/lua51.exe", "-"],
+                       input=case.encode("utf-8"), check=True)

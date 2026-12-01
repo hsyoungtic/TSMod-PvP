@@ -140,6 +140,56 @@ function OnActiveUnit()
 end
 """
 
+WALL_SETUP = r"""
+local mode, wall, damageCalls, clears = "ignored", nil, 0, 0
+local oldReadLine = readLine
+local function readLine(name)
+  if name == "TSMod_TitlePvP.effects-replay" then return "wallcycle 1:0" end
+  return oldReadLine(name)
+end
+io.open = function() return {close = function() end} end
+function OnActiveUnitPlayer() end
+function Wait() end
+function IsValidActor() return wall ~= nil end
+function GetUnitStatus() return wall or {Hp=100} end
+function GetActorNameOnMapGrid() return wall and "TSMOD_WALL_PROBE" end
+function GetActorDirectionOnMap() return 0 end
+local function align(_, desired)
+  if not desired.PROBE then
+    clears, wall = clears + 1, nil
+    return true
+  end
+  if mode == "spawn-fails" then return false end
+  wall = {Hp=50}
+  return true
+end
+local fieldObjects = {observeGimmicks=function() return {} end, align=align, wallMirror=function()
+  return {read=function() return {PROBE={hp=wall.Hp, facing=0}} end}
+end}
+function AddHP(name, amount)
+  assert(name == "TSMOD_WALL_PROBE" and amount == -25 and wall.Hp == 50)
+  if mode == "accepted" then wall.Hp = wall.Hp + amount end
+  if mode == "different-hp" then wall.Hp = 40 end
+end
+function ApplyDamage(name, amount)
+  assert(name == "TSMOD_WALL_PROBE" and amount == 25 and wall.Hp == 50)
+  damageCalls, wall.Hp = damageCalls + 1, wall.Hp - amount
+end
+"""
+
+CHECK_WALL = r"""
+OnActiveUnitPlayer()
+local logs = table.concat(messages, "\n")
+assert(logs:find("AddHP cell=1:0 aligned=false actor=true occupant=TSMOD_WALL_PROBE hp=50", 1, true))
+assert(logs:find("ApplyDamage cell=1:0 aligned=true actor=true occupant=TSMOD_WALL_PROBE hp=25", 1, true))
+for _, scenario in ipairs({"accepted", "different-hp", "spawn-fails"}) do
+  mode = scenario
+  OnActiveUnitPlayer()
+end
+assert(damageCalls == 1 and clears == 4 and not wall)
+print("Wall damage probe compares writers only when AddHP leaves the registered wall at 50 HP.")
+"""
+
 CHECK_CALLBACK = """
 TSModPvpRegisterUnit("caster", 2)
 OnActiveUnit()
@@ -149,9 +199,96 @@ assert(#modes == 2 and modes[1] == UNIT_ABILITY and modes[2] == UNIT_PLAYER)
 print("PvP kept the original delayed ability callback and redirected ordinary AI turns.")
 """
 
+DECOY_SETUP = r"""
+local decoy, decoyX, regular, dead = "P100_01", 1, false, false
+function GetUnitNameListAll() return regular and {"caster", decoy} or {"caster"} end
+function GetUnitNameListAllIncludeDecoyAndTurret() return {"caster", "turret", decoy} end
+function GetUnitGopId(name)
+  return name == "caster" and "UNIT_MASTER_CH_P027"
+    or name == "turret" and "UNIT_MASTER_OBJ_TURRET" or "UNIT_MASTER_CH_P100"
+end
+function IsBattleUnitDead(name) return name == decoy and dead end
+function GetTeamId(name) assert(name == decoy) return 2 end
+function GetActorMapGridLocation(name) assert(name == decoy and not dead) return {X=decoyX, Y=4} end
+function GetActorNameOnMapGrid(x, y) assert(x == decoyX and y == 4) return decoy end
+function GetActorDirectionOnMap(name) assert(name == decoy) return 3 end
+function GetUnitStatus(name) assert(name == decoy and not dead) return {Hp=90} end
+"""
+
+CHECK_DECOY = r"""
+local initial = snapshotFieldDecoys()
+assert(initial.P100_01 == "gop=UNIT_MASTER_CH_P100 team=2 cell=1:4 occupant=P100_01 facing=3 hp=90 dead=false regular=false")
+assert(not initial.caster and not initial.turret)
+decoyX, regular = 6, true
+assert(snapshotFieldDecoys().P100_01:find("cell=6:4 occupant=P100_01", 1, true))
+assert(snapshotFieldDecoys().P100_01:find("regular=true", 1, true))
+dead = true
+assert(snapshotFieldDecoys().P100_01:find("cell=- occupant=- facing=- hp=- dead=true", 1, true))
+decoy, dead = "P100_02", false
+local replacement = snapshotFieldDecoys()
+assert(not replacement.P100_01 and replacement.P100_02)
+GetUnitNameListAllIncludeDecoyAndTurret = function() return {"caster", "turret"} end
+assert(not next(snapshotFieldDecoys()))
+GetUnitNameListAllIncludeDecoyAndTurret = nil
+assert(snapshotFieldDecoys() == nil)
+print("Decoy snapshots retain identity, side, occupancy, health, swap, replacement and removal.")
+"""
+
+DECOY_REPLAY_SETUP = r"""
+local caster, replica = "UNIT_MASTER_CH_P027", "UNIT_MASTER_CH_P100"
+local x, messages = {[caster]=17}, {}
+local owners, leveled = {[caster]=2}, false
+local function log(message) messages[#messages + 1] = message end
+ETeamIdTEAM_A, ETeamIdTEAM_B = 1, 2
+function IsValidActor(name) return x[name] ~= nil end
+function GetUnitNameListAll() return {caster} end
+function GetUnitNameListAllIncludeDecoyAndTurret() return {caster, x[replica] and replica} end
+function GetUnitGopId(name) return name end
+function GetUnitStatus() return {Hp=leveled and 309 or 50} end
+function IsBattleUnitDead() return false end
+function GetTeamId(name) return owners[name] end
+function GetActorDirectionOnMap() return 3 end
+function GetActorMapGridLocation(name) return x[name] and {X=x[name], Y=1} end
+function GetActorNameOnMapGrid(column, row)
+  assert(row == 1)
+  for name, position in pairs(x) do if position == column then return name end end
+end
+function SpawnUnit(name, master, parameter, column, row, facing)
+  assert(name == replica and master == name and parameter == "BATTLE_UNITPARAM_CH_P100")
+  assert(column == 15 and row == 1 and facing == 3 and not x[name])
+  x[name], owners[name] = column, 1
+end
+function ChangeUnitFriendlyType(name, friendly) assert(name == replica and not friendly) owners[name] = 2 end
+function LevelUpToTargetLevel(name, level) assert(name == replica and level == 50) leveled = true end
+function SetActorMapGridLocation(name, position, facing)
+  assert(facing == 3 and not GetActorNameOnMapGrid(position.X, position.Y))
+  x[name] = position.X
+end
+function DestroyActor(name) assert(x[name] == 15 and x[caster] == 17) x[name] = nil end
+function Wait() error("Synchronous mock should satisfy native readback") end
+"""
+
+CHECK_DECOY_REPLAY = r"""
+local stage = {x=16,y=1}
+replayFieldDecoy({x=17,y=1}, stage, 50)
+assert(messages[1]:find("skipped observed=false", 1, true))
+replayFieldDecoy({x=15,y=1}, stage, 50)
+assert(messages[2]:find("create observed=true", 1, true))
+assert(messages[2]:find("hp=309", 1, true))
+assert(messages[3]:find("swap observed=true", 1, true))
+assert(messages[4]:find("restore observed=true", 1, true))
+assert(messages[5]:find("remove observed=true", 1, true))
+assert(not x[replica] and x[caster] == 17)
+print("Decoy replay verifies native registry, side, reciprocal occupancy and removal.")
+"""
+
 if __name__ == "__main__":
     lua = (MOD / "src" / "effects_probe.lua").read_text(encoding="utf-8")
+    decoy = (MOD / "src" / "field_decoy_probe.lua").read_text(encoding="utf-8")
     battle = (ROOT / "mods/tavern_pvp/src/battlebase_append.lua").read_text(encoding="utf-8")
-    for script in (SETUP + lua + CHECK, CALLBACK + battle + CHECK_CALLBACK):
+    for script in (SETUP + decoy + lua + CHECK, SETUP + WALL_SETUP + decoy + lua + CHECK_WALL,
+                   DECOY_SETUP + decoy + CHECK_DECOY,
+                   DECOY_REPLAY_SETUP + decoy + CHECK_DECOY_REPLAY,
+                   CALLBACK + battle + CHECK_CALLBACK):
         subprocess.run([ROOT / "tools" / "lua51" / "lua51.exe", "-"],
                        input=script.encode("utf-8"), check=True)

@@ -44,7 +44,25 @@
 2. 玩家输入分派 `DE9E80`，常规确认 `DE9ECD..DE9ED3` 设 `RCX=controller`（`rdi-0x30`）、`DL=0x0F` 调 `DF5790`。另见 `DL=0x12` 变体（`DEA41E/DEA49F`）。控制器 mode 在 `+0xE8`，二级跳表 `DF5C98`、`DF5C7C`。首选 `0D` 经 `DF5851` 调 `DD7EF0`，其内 `DD81A0/DD816C/DD81D4` 分别附近发 MOVE、ROTATE、NO_OPTIONAL 消息。
 3. Lua `ChangeAttackTargetMoveMode` `ED7560 → DDB230` 置 `0x20`。确认 `DF5AB5` 从虚表 `+0x888` 读光标，`F5E780` 以 flag `0x2000` 验证。成功才在控制器 `+0x38` 所指上下文写 X/Y/Z 偏移 `0x7C/0x80/0x84`（`DF5B04/0A/13`），用 `EEF8A0` 发 `UNIT_WORK_END`，再进入 `0x21`。取消 `DEA035` 经 `DED830` 清 `+0x88` 列表，切换 `0x22`，共用 `DEA08A` 消息路径。
 4. Lua 普通旋转 `ED7580 → DDB240` 置 `0x1A`，陷阱 `ED75A0 → DDB250` 置 `0x1D`，都用 `DF25A0` 设置模式。确认 `DF598A` 从光标对象 `+0x1C0` 四元数，经 `13028F0` 转角度。经 `DDC6F0` 将角度归一到 360°，首边界 22.5°、步长 45°，枚举为 `0,4,2,5,1,6,3,7,0`。确认在 `DF5A34` 写上下文 `+0x6C`，发送同一消息并转 `0x1B/0x1E`。取消在 `DEA02D/DEA031` 转 `0x1C/0x1F`。Springboard 的 `GHOST_TRAP` 是预览，创建时使用当前光标格和施术者方向，取消或正式施法前销毁。未验证网络能设置旋转四元数，移动到格不是同一接口。
-5. 已部署实验补丁由 `optional_host.py` 校验整个原版、两处原始字节及隔离路径，在 `EDCFA9` 尾跳进 `58D140`（原 INT3 填充、无已见 unwind/重定位覆盖）。只对 `0D/20` 设置 `DL=0x0F` 并尾跳 `DF5790`。其他模式保留 `DEA9F0`。没有重写栈/调用约定。补丁后的确认以原生消息为准，忽略原 AI 数值返回。Teleport 主客实测通过；八向路径未接入跳板。禁止把二选消息人工写入当作确认替代。
+
+场地对象静态证据来自原版 PAK 及 SHA-256 为 `20c99fb9fa78d9160f1b26bdb4fa5c66c8ec05bfc44387089247b03d23a1d889` 的 EXE。冰墙序列 `LS_Ability_Ice_Wall` 的 `EventSpawnGimmick` 使用 `UNIT_MASTER_OBJ_ICE_ROCK` 和 `BATTLE_UNITPARAM_OBJECT_ICE_ROCK`。地图机关原版读回入口为 `GetMapGimmickNameListAll`（RVA `EE4400`），可用单位 ID、位置与 HP 区分冰墙。客机创建后还须验证地图机关及阻挡登记，击破和融化后须验证移除。
+
+`AddHP`（`ED4430`）和 `ApplyDamage`（`EFC090`）只调用战斗单位名称解析入口 `EDEAE0`。`AddHP` 将参数转换为有符号整数，再由 `DDA4C0` 更新战斗单位 HP。`ApplyDamage` 走战斗单位伤害虚表。`GetUnitStatus`（`EE6690`）在战斗单位解析失败后调用机关解析 `EDFEE0`，再通过机关组件和属性接口读 HP。`DestroyActor`（`EDD430`）也查询两套索引。这与大厅实测能读回和移除冰墙、却无法用 `AddHP` 降低其 HP 一致。已检查调用 `EDFEE0` 的 Lua 绑定，尚未找到通用机关 HP 写入接口。
+
+原版机关 HP 的写入候选来自属性接口。`GetUnitStatus` 通过 `[actor+0x220]` 的虚表 `+0x48` 取得共享属性对象，再调用其 `+0xB0`。候选属性主虚表 `3BE0E18`、`3BE0FD8` 的 `+0xB0` 都指向 `DE1F40`，读取属性对象 `+0x408` 的 HP。对应 `attr+0x400` 子接口虚表的 `+0x28` 都指向 `DDA920`，该函数把正伤害转为负差值后调用同一个 `DDA4C0`。隔离桥可先确认实机冰墙的属性类型，再由机关解析取得属性、复用 `DDA4C0` 写入正目标 HP、经原版接口读回，并按 `GetUnitStatus` 的共享引用释放顺序清理。快照中消失的墙继续通过原版移除处理。冰墙属性类型与写入仍待实机确认。
+
+Booby Trap 和 Springboard 通过 `SET_TRAP` 分别使用 `BATTLE_TRAP_DAMAGE` 与 `BATTLE_TRAP_SPRING`。原版 Lua 的 `CheckTrapOnMap` 和 `CheckAndActivationTrapOnMap` 按单位检查和激活。正式陷阱由独立管理器持有。静态核对定位到管理器获取 `F8C6C0` 和按坐标查询 `F8E5F0`。原版由施法上下文经 `F8AF20` 安放并注册陷阱，读取落点和方向。正式注销走 `F939B0`。弹簧的第二次方向确认和移动后的触发结算需要各自读回；客机还需要独立的注册与清除路径。
+
+延斯两个云梯共用 `LS_Ability_Ladder`，以 `DeferredSpawn` 生成两个独立的梯子资产。原版 LadderManager 按种类存放并替换旧梯。需读回梯子两端和客机攀爬连边。炮塔序列同样发出 `EventSpawnGimmick`，模板为 `UNIT_MASTER_OBJ_TURRET`，但另有 `SET_TURRET` 管理器和 `AUTO_ATTACK_BY_BOW` 触发序列。需验证归属、替换，以及自动射击是否只由主机执行。
+
+以下字段基于 Steam Win64 EXE SHA-256 `20c99fb9fa78d9160f1b26bdb4fa5c66c8ec05bfc44387089247b03d23a1d889`。陷阱读桥使用管理器入口 `F8C6C0` 与坐标索引 `F8E5F0`。钢铁和弹簧的登记与激活已由隔离实机核实。途中触发检查 `CD93B0` 另有约束，成功会写 `SysInfo.IS_MOVE_END_WITH_TRAP`（`0x1B`）。安放者、方向、触发和注销按同一原版坐标表采样。
+
+炮塔读桥通过 `F8C730` 读取管理器登记数组 `+0x40`。对象的 `+0x2A0/+0x2A4` 是射击和射击序列计数，`+0x2A8` 是单精度角度（`CF834D`）。编号在本进程内用于区分不同登记。原版断裂查询 `F8FE70` 会消费管理器标志，读桥直接取登记数组。隔离实机已核对登记、射击计数和连续两次替换。
+
+云梯管理器入口 `F5BC70`，两种登记数组位于 `+0x50/+0x60`。原版 `F5BFD0` 按类型和两个端点查找，接受反向端点。登记项 `+0x34/+0x40` 分别存两个 `FIntVector`，`+0x4C/+0x4D` 存地图高度，`+0x58/+0x5C` 存两端的 warp ID。`F5A410 → F70C50 → F875B0` 双向登记 type 3、cost 200 的连边，`F57080 → F939D0` 逐端撤销。端点、高度、本地 ID 与两类登记替换已有实机对照，旧连边的实际撤销待原版路径读回。
+
+碧可蕾塔的 `LS_Ability_Decoy` 先清除旧分身，再以 `EventSpawnUnit` 生成 `UNIT_MASTER_CH_P100`。候选读回 `GetUnitNameListAllIncludeDecoyAndTurret`（`EE6670`）。诱饵换位还需要该单位的原版归属与位置读回。上述路径均可复用场地快照和输入门控。
+5. 已部署实验补丁由 `optional_host.py` 校验整个原版、两处原始字节及隔离路径，在 `EDCFA9` 尾跳进 `58D140`（原 INT3 填充）。二选模式 `0x20` 和无强制状态的 `0x0D` 设置 `DL=0x0F` 后尾跳 `DF5790`。愤怒或魅惑时的 `0x0D` 及其余模式沿用 `DEA9F0`。读取强制状态后恢复控制器参数和 Win64 栈。补丁后的确认以原生消息为准，忽略原 AI 数值返回。Teleport 主客实测通过；八向路径未接入跳板。禁止把二选消息人工写入当作确认替代。
 
 静态候选 `D9ED00`、`D9EA80` 附近把一份上下文 `+0x7C/+0x80` 拷到输出结构 `+0x14/+0x18`。有调用来自 `EE150F`，尚未证明与技能二选写入属于同一实例，也未定位稳定 Lua 读回。读回目前以原版确认加正式结算后实际位置为准。
 
@@ -94,12 +112,15 @@
 - `AUTO_ATTACK_BOW`（Sights Set）通过原版能力类 `AUTO_ATTACK_BY_BOW` 安装 `AMBUSH_BY_BOW`（enum 14，选择码 `N`）。原版 `D69060` 施加状态并置能力旗标。回合结束 `ED8A00 → CB08E0 → D50A20` 排队，现有主机 Lua 回合结束入口耗尽队列，后续从交接快照同步 HP。事件 `0x09` 更新位置缓存，`0x0D` 的移动中断属于另一能力类。原版下次回合开始 `D51BB7` 清射击旗标。
 - `STARDUST`、`SPARK`、`LIGHTNING` 施加 `PARALYSIS`，2 回合。玩家的 `ANGRY_SKY` 蓄力后攻击全体敌军，可施加 1 回合 `PARALYSIS_1T`（行码 `W`）。隐藏的 `ANGRY_SKY_EXEC` 是另一个随机单体传播指令。麻痹会取消蓄力。`SPARK`、`LIGHTNING` 的 `iParam1=4`，可用来验证原版非零技能名。
 - `ICY` 施加 2 回合 `SILENCE`，`SPEECH` 同一次动作分别判定 `SLEEP` 和 `SILENCE`。两种状态均可取消蓄力。
-- `PROVOCATION`、`NOSE_BREAK`、`SLANDER`、`COME_ON` 共用 2 回合 `ANGRY`，`LEAVE_IT` 使用 1 回合变体。同槽规则共用，受术者被强制行动的原版时序仍需双端验证。
+- `PROVOCATION`、`NOSE_BREAK`、`SLANDER`、`COME_ON` 共用 2 回合 `ANGRY`，`LEAVE_IT` 使用 1 回合变体。同槽规则共用。Provoke 与王之盾的双端日志已记录强制行动与单独到期。
+- 王之盾的自施能力类 21 经 `D71270 → D6D640` 创建，执行入口 `D90210 → DB12B0` 将自身作为来源、空技能 FName 和零增量传给 `DD10D0`。`INVINCIBLE_TURN_1` 为 enum 12。反射表条目位于 `3E1B4C0`，`DCCE67` 从状态行 `+0x30` 读取初始回合，`A90800` 读槽 `+0x40`，`DCF6D0` 递减。精确状态桥复用标准回合读写。enum 10 是物理反击，被误读成王之盾时会导致带反击被动的艾拉德尔在首轮交接卡住。敌方 `ANGRY_1T` 仍使用 enum 6 的回合读数和独立的原版状态行。
+- 强制 AI 与远端手动回放共用 Lua 绑定 `DecideAITarget`。原版模式 `0x0D` 经 `DEA9F0 → DEABE8` 检查格标记 `0x08`，写入保留格并发送确认消息。隔离主机补丁将相同模式转到 `DF5790 → DD7EF0`，再检查玩家 UI 和可用目标，可能无消息返回。移动模式 `0x0A` 保持 stock。关闭旧确认补丁的大厅对照里，两招都产生了伤害，双方同步了 HP。新版跳板读取控制器 `+0x100` 的当前单位，再用 `DB80C0` 读取单位 `+0x180` 的状态容器。新版双端实测中，王之盾的挑衅触发原版 AI 确认，两次攻击确认均返回 0。随后同场客机手动普攻通过玩家确认并完成结算。
 
-- 愤怒（enum 6）和魅惑（enum 31）使用原版 AI。零售 `GetAIType` 绑定经 `EE05A0 → DE04D0 → DB80C0` 识别，愤怒路径 `DE4ED0` 锁定状态施术者。共享 BattleBase 当前把玩家阵容交给玩家回合处理。后续应在主机等待交接时驱动原版 AI，并用现有交接回报同步结果。魅惑由原版目标比较器 `CB60C0/CB6260` 根据状态临时反转敌我，席位继续用于输入权限和胜负。大厅需分别验证两队受术者。
+- 愤怒（enum 6）和魅惑（`TEMPTATION`，enum 31）使用原版 AI。零售 `GetAIType` 绑定经 `EE05A0 → DE04D0 → DB80C0` 识别，愤怒路径 `DE4ED0` 锁定状态施术者。主机在等待交接期间用精确状态槽选择原版 `OnActiveUnitAI`，愤怒优先。原生决策 `C72C0A` 对魅惑和默认类型走同一分支，目标比较器 `CB60C0/CB6260` 对两个原版阵营反转敌我。逻辑席位继续用于输入权限和胜负。双端原版行为由大厅代表场景验证。
 - 安娜 `STEALTH`（enum 7，选择码 `G`）自施 2 回合，芙蕾德丽卡 `ABSORB_FIRE`（enum 22，选择码 `V`）给友军施加 3 回合。两招的来源技能均为空 FName，复用精确状态读写。隐身行的行为标记为 `NOT_ATTACKED`，火吸收行是 `ABSORB_FIRE`。主机原版负责命中与属性吸收，房间接收 HP 和状态结果。
 - `STEALTH`（enum 7）与 `ABSORB_FIRE`（enum 22）可沿用精确状态时长和来源入口。火吸收还需确认受击后 HP 和状态变化。次数型盾（enum 11、13、48）的 `DBD590` 通过同一虚表读出剩余次数，`DD10D0` 可用原版回调设置差值，基础次数在状态行 `+0x34`，基础回合在 `+0x30`。先用 Dragon Shield 核对受击消耗和等待一回合保持次数，再验证冰盾双槽和反击。
-- `COVER`（enum 36）以 99 为不自然递减的时长，原版安装时还在施术者施加 `COVER_MASTER`（enum 44）。两槽需要有序同步并核对保护代伤。延迟伤害（enum 34）在受术者回合结算并可能伤及邻格，需核对全体 HP 和施术者失效时的原版结果。Guardian（enum 35）在原版初始化时注册周围效果。Stop Time（enum 41）同时影响他人回合和施术者命令预算，需用原版调度验证。
+- `COVER`（enum 36）以 99 为不自然递减的时长，原版安装时还在施术者施加 `COVER_MASTER`（enum 44）。安装回调 `DCC6E0` 在 `DCC79F` 读取当前攻击上下文，并从攻击对象取初始化参数。客机应先验证有完整上下文的原版安装和成对清除。Guardian（enum 35）使用原版状态行 `CHANGE_AROUND_UNIT_PARAM` 和技能 FName `BATTLE_ABILITY_GUARDIAN`。其安装与移除回调 `DC3110`、`DCD780` 管理光环。
+- Stop Time 使用 `STOP`（enum 41），全场友敌排除施术者，持续两回合并取消蓄力。翠西的 `DOUBLE_TURN` 与本尼迪克的 `MULTI_ACTION` 共用 enum 19，时长分别为 2 和 1。原版在进入指令循环时取样，额外系列重置行动与移动，保留本轮 TP。仍需精确同步行身份与系列切换。
 
 ## 原版行动条
 

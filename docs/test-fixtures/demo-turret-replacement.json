@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "map": "street",
+  "teams": [
+    [{"unit": "p020", "cell": "18:1", "facing": "south"}],
+    [{"unit": "sword", "cell": "17:23", "facing": "north"}]
+  ]
+}

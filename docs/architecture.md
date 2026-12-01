@@ -44,6 +44,12 @@
 
 移动确认与撤销目前使用房间可达格和落点更新。Lua 的原版移动范围读数用于诊断。接入路径陷阱、梯子或改变移动属性的效果时，需要明确主机执行路径、移动反应与撤销的结算边界。
 
+### 场地单位基础接口
+
+实验房间以 `Match(..., field_objects=True)` 接入独立快照。主机在原版结算和回合交接中回报 `@OBJ:`，字段依次为稳定 ID、类型、原版模板、来源单位、坐标、八向枚举、HP 和余量。每次回报完整快照，`@OBJ:-` 表示空。房间核对 ID、来源、地图格和阻挡格占用后才接受整次回报。墙格从房间移动范围和技能位移落点排除。场地单位独立于战斗阵容及行动条。回报上限为 3072 个 ASCII 字符，最多 16 个场地单位。
+
+Lua 主机适配器读取原版冰墙机关，为棋局中的墙段分配稳定 ID。客机适配器通过 `read()`、`create(id, object)`、`update(id, object)` 和 `remove(id, object)` 应用快照，核对原版机关索引、格占用、朝向与 HP 后才恢复输入。主机决定冰墙寿命与移除时机。隔离客机补丁通过原版机关属性更新存活冰墙的 HP。冰墙目前通过 `-IceWalls` 启用，正式陷阱触发还需采集主机原版移动反应。
+
 ## Steam 线上包
 
 `steam_native.py` 为 Windows x64 Steamworks flat ABI，App ID 1850510，默认 DLL 为 `Engine/Binaries/ThirdParty/Steamworks/Steamv151/Win64/steam_api64.dll`。接口使用 Matchmaking v009、NetworkingMessages v002、Utils v010、User v021，发送通道 49、标志 `8|32`，上限 50000 字节。为两人创建好友 Lobby，标记 `tsmod-pvp=1`，使用 Steam 64 位十进制 Lobby ID。只有同一 Lobby 中的对端会被接收，首个通过 PING 的合格 Steam 身份绑定客机。跨机器要求两个不同 Steam 账号；相同账号的双端验证走 `steam_game.py`。标题没有 Steam 输入房间码的组件，外部 Python CLI 负责加入。

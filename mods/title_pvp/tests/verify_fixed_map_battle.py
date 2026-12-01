@@ -22,6 +22,25 @@ def verify(folder):
     assert "9:12" in movement.reachable() and "9:13" not in movement.reachable()
     movement.command(2, dict(action="move", target="9:12", revision=movement.revision))
     assert movement.units["2-1"]["cell"] == "9:12"
+    hall = json.loads((ROOT / "docs/test-fixtures/demo-ice-wall.json").read_bytes())
+    movement = Match(rules, hall, 60, original=True, native=True, host_actions=True, field_objects=True)
+    movement.begin_turn("2-1")
+    for key, cell in zip(("1-1", "1-2", "2-1", "2-2"), ("9:12", "8:10", "10:12", "9:11"), strict=True):
+        movement.units[key]["cell"] = cell
+    reported = {"7:12", "6:11", "6:13"}
+    assert reported <= set(movement.view(2)["reachable"])
+    assert {"9:12", "9:11"}.isdisjoint(movement.reachable())
+    for cell in sorted(reported):
+        movement.command(2, dict(action="move", target=cell, revision=movement.revision))
+        assert movement.units["2-1"]["cell"] == cell
+        movement.command(2, dict(action="undo_move", revision=movement.revision))
+    movement.units["1-1"]["hp"] = 0
+    assert {"6:11", "6:13"}.isdisjoint(movement.reachable())
+    movement.units["1-1"].update(cell="10:14", hp=450)
+    assert {"6:11", "6:13"} <= movement.reachable()
+    movement.statuses["2-1"] = {"I": 1}
+    assert not movement.reachable()
+    print("Fight or Flight restores the reported native destinations and keeps occupied cells and Immovable gated.")
     if "grass" in rules["maps"]:
         grass = json.loads((folder / "demo-area-fire-grass.json").read_bytes())
         movement = Match(rules, grass, 60, original=True, native=True, host_actions=True)

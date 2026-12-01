@@ -186,6 +186,27 @@ local move, destination = order(state, "Roland")
 assert(move == "move" and destination == "8:10")
 assert(statusRefreshes == previousStatusRefreshes + 1 and opened == 1)
 print("Movement refresh precedes selection, and an occupied tile cannot submit a move.")
+local released = upvalue(order, "releasedWallCells")
+released["8:10"] = true
+upvalue(order, "refreshWallMoveRange", true)
+local originalSnapshot = upvalue(order, "snapshot", function() return state end)
+local waited = false
+function SYS_WaitRefreshDangerArea()
+  assert(locked and not refreshed)
+  waited = true
+end
+function GetActorNameOnMapGrid(x, y)
+  assert(waited and x == 8 and y == 10)
+end
+upvalue(order, "awaitInput", function()
+  assert(waited and not locked)
+  return "SELECT_FREE_COORDINATE"
+end)
+move, destination = order(state, "Roland")
+assert(move == "move" and destination == "8:10")
+assert(not upvalue(order, "refreshWallMoveRange") and not next(upvalue(order, "releasedWallCells")))
+upvalue(order, "snapshot", originalSnapshot)
+print("A released wall cell waits for native range refresh before accepting the next move.")
 local compareMoveRange = upvalue(order, "compareMoveRange")
 setup.map = {battlefield={["8:9"]=true, ["8:10"]=true, ["9:10"]=true}}
 local moveReport
@@ -403,7 +424,9 @@ print("Guest waits for the native Immovable slot and clears it on expiry.")
 for _, slot in ipairs({{"V", "G", "STEALTH", 2, 701}, {"F", "V", "ABSORB_FIRE", 3, 702},
                          {"Y", "N", "AMBUSH_BY_BOW", 1, 703}, {"H", "K", "INVINCIBLE_COUNT", 1, 704},
                          {"N", "M", "REFLECT_ICE", 1, 705}, {"U", "p", "INVINCIBLE_COUNT_REFLECT_ICE", 1, 706},
-                         {"O", "]", "AUTO_REVIVE", 1, 707}, {"A", "A", "PARALYSIS_1T", 1, 708, "W"}}) do
+                         {"O", "]", "AUTO_REVIVE", 1, 707}, {"A", "A", "PARALYSIS_1T", 1, 708, "W"},
+                         {"Q", "F", "ANGRY_1T", 1, 709, "q"},
+                         {"i", "L", "INVINCIBLE_TURN_1", 1, 710}}) do
   local kind, selector, row, turns, index = unpack(slot)
   local rowCode = slot[6] or kind
   local prefix = "@L" .. selector

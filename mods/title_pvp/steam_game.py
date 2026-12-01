@@ -2,6 +2,7 @@
 import re
 import time
 
+from field_objects import encode_objects
 from match_rules import MAX_NATIVE_REPORT_LENGTH, game_profile
 
 EXE = "TRIANGLE_STRATEGY-Win64-Shipping.exe"
@@ -87,7 +88,8 @@ def state_line(session, state, ack, failed):
     if order and order.get("destination"):
         remote += "@" + order["destination"]
     completed = ",".join(state["completed_turns"]) or "-"
-    if state.get("status_bridge") or state.get("inventory") is not None:
+    objects = state.get("field_objects")
+    if state.get("status_bridge") or state.get("inventory") is not None or objects is not None:
         effects = ";".join(":".join((unit, kind, *map(str, record)))
                            for unit, records in sorted(state["statuses"].items())
                            for kind, record in sorted(records.items()))
@@ -97,6 +99,10 @@ def state_line(session, state, ack, failed):
                          for owner, inventory in sorted(state["inventory"].items())
                          for item, count in sorted(inventory.items()))
         visual += "|" + (items or "-")
+    elif objects is not None:
+        visual += "|_"
+    if objects is not None:
+        visual += "|" + encode_objects(objects)
     return f"{header}|{ready}|{reach}|{units}|{turn_preview}|{completed}|{frozen}|{bulwark}|{remote}|{visual}\n"
 
 
@@ -164,6 +170,7 @@ def main():
     parser.add_argument("--status-bridge", action="store_true", help="verify isolated status read and write functions")
     parser.add_argument("--buff-read", action="store_true", help="verify both isolated buff readers")
     parser.add_argument("--move-read", action="store_true", help="verify both isolated movement observers")
+    parser.add_argument("--field-objects", action="store_true", help="enable native ice wall snapshots")
     inventory = parser.add_mutually_exclusive_group()
     inventory.add_argument("--inventory-probe", action="store_true", help="verify both isolated inventory probes")
     inventory.add_argument("--inventory-bridge", action="store_true", help="enable isolated host-owned item skills")
@@ -190,11 +197,19 @@ def main():
                            or args.terrain_bridge or args.overheal_bridge):
         parser.error("--move-read requires a dedicated host-actions lab")
     inventory_enabled = args.inventory_probe or args.inventory_bridge
+    if args.field_objects and (not args.terrain_bridge or inventory_enabled or args.status_bridge
+                               or args.overheal_bridge or args.buff_read or args.move_read):
+        parser.error("Ice wall snapshots require a dedicated terrain bridge match")
     if inventory_enabled and (not args.host_actions or args.terrain_bridge
                               or args.overheal_bridge or args.buff_read or args.move_read):
         parser.error("Inventory options require host actions without terrain, overheal, buff or move patches")
     try:
-        if inventory_enabled:
+        if args.field_objects:
+            from terrain_lab import verify_terrain_bridge
+            from wall_hp_lab import verify_wall_hp_bridge
+            verify_terrain_bridge(args.host / EXE, optional_host=args.optional_targets)
+            verify_wall_hp_bridge(args.guest / EXE, terrain_bridge=True)
+        elif inventory_enabled:
             from inventory_lab import verify_inventory_bridge
             verify_inventory_bridge(args.host / EXE, optional_host=args.optional_targets,
                                     status_bridge=args.status_bridge)
@@ -237,7 +252,7 @@ def main():
                   optional_targets=args.optional_targets, handoff_seconds=120 if args.lab_timers else 20,
                   native_seconds=120 if args.lab_timers else 45, terrain_bridge=args.terrain_bridge,
                   overheal_bridge=args.overheal_bridge, status_bridge=args.status_bridge, buff_read=args.buff_read,
-                  inventory_bridge=args.inventory_bridge)
+                  inventory_bridge=args.inventory_bridge, field_objects=args.field_objects)
     lobby = secrets.randbits(48)
     bridges = [GameBridge(path, rules, setup, lobby, seat, match, native=args.native_attack)
                for seat, path in enumerate((args.host, args.guest), 1)]

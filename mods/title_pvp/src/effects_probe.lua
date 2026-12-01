@@ -28,6 +28,12 @@ if setup and TSModTitlePvPActive and not setup.steam
     end
   end
   local pendingSelection
+  local turretTestFile = "TSMod_TitlePvP.turret-test"
+  local refillTurretTP = readLine(turretTestFile) == "refill"
+  if refillTurretTP then
+    local marker = io.open(turretTestFile, "wb")
+    if marker then marker:close() else refillTurretTP = false end
+  end
   local function formatCell(reader)
     if type(reader) ~= "function" then return "-" end
     local cell = reader()
@@ -88,6 +94,20 @@ if setup and TSModTitlePvPActive and not setup.steam
     end
   end
 
+  local function observeTrapCheck(original, label, noTrap)
+    if type(original) ~= "function" then return original end
+    return function(name)
+      local result = original(name)
+      if result ~= noTrap and not (type(name) == "string" and name:sub(1, 3) == "@T:") then
+        log("PvP effects trap " .. label .. " actor=" .. tostring(name) .. " result=" .. tostring(result))
+      end
+      return result
+    end
+  end
+
+  CheckTrapOnMap = observeTrapCheck(CheckTrapOnMap, "check", 0)
+  CheckAndActivationTrapOnMap = observeTrapCheck(CheckAndActivationTrapOnMap, "activate", -1)
+
   local function snapshotEffects()
     local fields, actors = {}, {}
     local durationProbe = type(GetStatusEffectCount) == "function" and GetStatusEffectCount("@P:") == -1
@@ -115,7 +135,8 @@ if setup and TSModTitlePvPActive and not setup.steam
         end
       end
     end
-    return {fields = fields, actors = actors}
+    return {fields = fields, actors = actors, decoys = snapshotFieldDecoys and snapshotFieldDecoys(),
+      gimmicks = fieldObjects and fieldObjects.observeGimmicks()}
   end
 
   local function reportChanges(before, after, label)
@@ -136,6 +157,55 @@ if setup and TSModTitlePvPActive and not setup.steam
     local after = snapshotEffects()
     reportChanges(before.fields, after.fields, label .. " terrain")
     reportChanges(before.actors, after.actors, label .. " units")
+    if before.gimmicks and after.gimmicks then
+      reportChanges(before.gimmicks, after.gimmicks, label .. " gimmicks")
+    end
+    if before.decoys and after.decoys and (next(before.decoys) or next(after.decoys)) then
+      reportChanges(before.decoys, after.decoys, label .. " decoys")
+    end
+  end
+
+  local wallMirror
+  local probeWallName = "TSMOD_WALL_PROBE"
+  local function reportWall(target, cell, aligned)
+    local valid = IsValidActor(probeWallName)
+    local stats = valid and GetUnitStatus(probeWallName)
+    local facing = valid and GetActorDirectionOnMap(probeWallName)
+    log("PvP effects wall mirror " .. target .. " cell=" .. cell.id .. " aligned=" .. tostring(aligned)
+      .. " actor=" .. tostring(valid) .. " occupant=" .. tostring(GetActorNameOnMapGrid(cell.x, cell.y))
+      .. " hp=" .. tostring(stats and stats.Hp) .. " facing=" .. tostring(facing))
+    return aligned
+  end
+
+  local function replayWall(target, cell)
+    wallMirror = wallMirror or fieldObjects.wallMirror()
+    local desired = {}
+    if target ~= "clear" then
+      desired.PROBE = {kind = "wall", template = "UNIT_MASTER_OBJ_ICE_ROCK", source = "1-1",
+        cell = cell.id, facing = 0, hp = target == "damage" and 25 or 50, turns = 0}
+    end
+    for _ = 1, 30 do
+      if fieldObjects.align(wallMirror, desired) then
+        return reportWall(target, cell, true)
+      end
+      Wait(0.1)
+    end
+    return reportWall(target, cell, false)
+  end
+
+  local function probeWallDamage(cell, label, apply, amount)
+    if type(apply) ~= "function" then
+      log("PvP effects wall mirror " .. label .. " unavailable")
+      return
+    end
+    local ok, result = pcall(apply, probeWallName, amount)
+    log("PvP effects wall write " .. label .. " amount=" .. amount .. " called=" .. tostring(ok)
+      .. " result=" .. tostring(result))
+    Wait(0.1)
+    local walls = wallMirror.read()
+    local wall = walls and walls.PROBE
+    reportWall(label, cell, wall ~= nil and wall.hp == 25 and wall.facing == 0)
+    return wall
   end
 
   local replayFile = "TSMod_TitlePvP.effects-replay"
@@ -148,7 +218,26 @@ if setup and TSModTitlePvPActive and not setup.steam
     local kind, target = request:match("^(%l+) ([%w_:]+)$")
     local cell = validCells[target]
     local before = snapshotEffects()
-    if cell and (kind == "fire" or kind == "ice") then
+    if cell and replayFieldDecoy and kind == "decoycycle" then
+      local staging = validCells[cell.x .. ":" .. (cell.y + 1)]
+      replayFieldDecoy(cell, staging, fighters.p027.level)
+      return
+    elseif cell and replayFieldMove and kind == "movecycle" then
+      replayFieldMove(cell)
+      return
+    elseif cell and fieldObjects and kind == "wallcycle" then
+      if replayWall("wall", cell) then
+        local wall = probeWallDamage(cell, "AddHP", AddHP, -25)
+        if wall and wall.hp == 50 and wall.facing == 0 then
+          probeWallDamage(cell, "ApplyDamage", ApplyDamage, 25)
+        end
+      end
+      replayWall("clear", cell)
+      return
+    elseif cell and fieldObjects and (kind == "wall" or kind == "damage" or kind == "clear") then
+      replayWall(kind, cell)
+      return
+    elseif cell and (kind == "fire" or kind == "ice") then
       local apply = kind == "fire" and StartFire or StartFreeze
       if type(apply) == "function" then apply(cell.x, cell.y) end
     elseif kind == "bulwark" and before.actors[target] and type(AddBuffDebuffToUnit) == "function" then
@@ -163,10 +252,9 @@ if setup and TSModTitlePvPActive and not setup.steam
   if #battleCells > 0 and type(IsBurning) == "function" and type(IsFreezing) == "function" then
     local sequence = 0
     local interruptPhase = "unspecified"
-    local function observePhase(name, phase)
-      local original = _G[name]
-      if type(original) ~= "function" then return end
-      _G[name] = function(...)
+    local function observePhase(original, phase)
+      if type(original) ~= "function" then return original end
+      return function(...)
         local previous = interruptPhase
         interruptPhase = phase
         local result = original(...)
@@ -175,11 +263,12 @@ if setup and TSModTitlePvPActive and not setup.steam
       end
     end
 
-    observePhase("BeginPlaySequenceForBattle", "cast")
-    observePhase("CheckAndGoInterruptAction", "after-move")
-    observePhase("CheckAndGoInterruptActionByTurnEnd", "turn-end")
-    observePhase("CheckAndGoInterruptActionByActionEnd", "action-end")
-    observePhase("CheckAndGoInterruptActionByPreStartActiveUnit", "before-turn-input")
+    BeginPlaySequenceForBattle = observePhase(BeginPlaySequenceForBattle, "cast")
+    CheckAndGoInterruptAction = observePhase(CheckAndGoInterruptAction, "after-move")
+    CheckAndGoInterruptActionByTurnEnd = observePhase(CheckAndGoInterruptActionByTurnEnd, "turn-end")
+    CheckAndGoInterruptActionByActionEnd = observePhase(CheckAndGoInterruptActionByActionEnd, "action-end")
+    CheckAndGoInterruptActionByPreStartActiveUnit =
+      observePhase(CheckAndGoInterruptActionByPreStartActiveUnit, "before-turn-input")
 
     local originalAuto = AutoAttackImpl
     if type(originalAuto) == "function" then
@@ -194,17 +283,16 @@ if setup and TSModTitlePvPActive and not setup.steam
       end
     end
 
-    local function observeReaction(name, kind)
-      local original = _G[name]
-      if type(original) ~= "function" then return end
-      _G[name] = function(...)
+    local function observeReaction(original, kind)
+      if type(original) ~= "function" then return original end
+      return function(...)
         local result = original(...)
         if result then log("PvP effects reaction " .. kind .. " phase=" .. interruptPhase) end
         return result
       end
     end
-    observeReaction("PlayCounterSequence", "counter")
-    observeReaction("PlayPursuitSequence", "pursuit")
+    PlayCounterSequence = observeReaction(PlayCounterSequence, "counter")
+    PlayPursuitSequence = observeReaction(PlayPursuitSequence, "pursuit")
 
     local originalSequence = BeginPlaySequenceForBattle
     function BeginPlaySequenceForBattle(active, index, category, skill)
@@ -236,7 +324,17 @@ if setup and TSModTitlePvPActive and not setup.steam
     end
     local originalPlayer = OnActiveUnitPlayer
     function OnActiveUnitPlayer(...)
-      log("PvP effects turn entered active=" .. tostring(sys_info[SysInfo.BATTLE_ACTIVE_UNIT]))
+      local active = sys_info[SysInfo.BATTLE_ACTIVE_UNIT]
+      log("PvP effects turn entered active=" .. tostring(active))
+      if refillTurretTP and active == "UNIT_MASTER_CH_P020" then
+        local status = GetUnitStatus(active)
+        local tp = status and status.Tp
+        if type(tp) == "number" and tp < 4 then
+          AddTP(active, 4 - tp)
+          local after = GetUnitStatus(active)
+          log("PvP turret test refill tp=" .. tp .. "->" .. tostring(after and after.Tp))
+        end
+      end
       replayOneEffect()
       return originalPlayer(...)
     end

@@ -1,0 +1,194 @@
+"""Check the turret bridge against the stock PE and isolated callbacks."""
+
+import ctypes
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+from unittest.mock import patch
+
+
+MOD = Path(__file__).resolve().parents[1]
+ROOT = MOD.parents[1]
+sys.path.insert(0, str(MOD))
+
+import optional_host
+import terrain_lab
+import trap_read_lab
+import turret_read_lab
+
+
+def verify_pe():
+    stock = ROOT.parent / "TRIANGLE_STRATEGY" / "Binaries" / "Win64" / terrain_lab.EXE
+    stock_data = stock.read_bytes()
+    with tempfile.TemporaryDirectory() as tmp:
+        wrong_path = Path(tmp) / terrain_lab.EXE
+        try:
+            turret_read_lab.patch_lab_copy(wrong_path)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Accepted a path outside the lab")
+        for mode, confirmation, trap in (
+            ("title-pvp", True, True),
+            ("title-pvp-peer", False, False),
+        ):
+            exe = Path(tmp) / "pvp_lab" / mode / "runtime" / stock.relative_to(ROOT.parent)
+            exe.parent.mkdir(parents=True)
+            shutil.copyfile(stock, exe)
+            if confirmation:
+                optional_host.patch_lab_copy(exe)
+            if trap:
+                trap_read_lab.patch_lab_copy(exe, optional_host=confirmation)
+                try:
+                    turret_read_lab.patch_lab_copy(exe, optional_host=confirmation)
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError("Accepted an undeclared executable change")
+            turret_read_lab.patch_lab_copy(exe, optional_host=confirmation, trap_read=trap)
+            turret_read_lab.verify_turret_read_bridge(exe, optional_host=confirmation, trap_read=trap)
+        assert stock.read_bytes() == stock_data
+
+
+def verify_native_reader():
+    c_address = ctypes.c_void_p
+    c_int = ctypes.c_int
+    c_string = ctypes.c_char_p
+    turret = ctypes.create_string_buffer(0x2B0)
+    moved_turret = ctypes.create_string_buffer(0x2B0)
+    root = ctypes.create_string_buffer(0x1DC)
+    manager = ctypes.create_string_buffer(0x50)
+    members = (c_address * 2)()
+    active = False
+    conversions = []
+
+    def set_members(*entries):
+        for index, entry in enumerate(entries):
+            members[index] = ctypes.addressof(entry) if entry is not None else None
+        struct.pack_into("<Qii", manager, 0x40, ctypes.addressof(members), len(entries), len(members))
+
+    struct.pack_into("<i", turret, 0x0C, 41523)
+    struct.pack_into("<i", moved_turret, 0x0C, 42332)
+    struct.pack_into("<Q", turret, 0x130, ctypes.addressof(root))
+    struct.pack_into("<iii", turret, 0x2A0, 2, 1, 7)
+    struct.pack_into("<fff", root, 0x1D0, 237.5, 487.5, 11)
+    manager[0x38] = b"\x01"
+
+    @ctypes.WINFUNCTYPE(c_int, c_string)
+    def stock(label):
+        return 17 if label == b"stock actor" else -1
+
+    @ctypes.WINFUNCTYPE(c_address)
+    def get_manager():
+        return ctypes.addressof(manager) if active else None
+
+    @ctypes.WINFUNCTYPE(c_address, c_address, c_address, c_address)
+    def world_to_grid(output, _, position):
+        world = (ctypes.c_float * 3).from_address(position)
+        conversions.append(tuple(world))
+        grid = (c_int * 3).from_address(output)
+        grid[0], grid[1], grid[2] = int(world[0] / 25), int(world[1] / 25), 0
+        return output
+
+    callbacks = {
+        "STOCK_CHECK": stock,
+        "GET_MANAGER": get_manager,
+        "WORLD_TO_GRID": world_to_grid,
+    }
+    destinations = {
+        name: turret_read_lab.STUB + 0x200 + index * 16 for index, name in enumerate(callbacks)
+    }
+    with patch.multiple(turret_read_lab, **destinations):
+        _, (_, _, executable_code) = turret_read_lab.patches()
+
+    kernel = ctypes.windll.kernel32
+    kernel.VirtualAlloc.argtypes = (c_address, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_uint32)
+    kernel.VirtualAlloc.restype = c_address
+    kernel.VirtualFree.argtypes = (c_address, ctypes.c_size_t, ctypes.c_uint32)
+    address = kernel.VirtualAlloc(None, 0x1000, 0x3000, 0x40)
+    assert address
+    try:
+        ctypes.memmove(address, executable_code, len(executable_code))
+        for name, destination in destinations.items():
+            target = ctypes.cast(callbacks[name], c_address).value
+            jump = bytes.fromhex("ff 25 00 00 00 00") + struct.pack("<Q", target)
+            ctypes.memmove(address + destination - turret_read_lab.STUB, jump, len(jump))
+        read = ctypes.WINFUNCTYPE(c_int, c_string)(address)
+        assert read(b"stock actor") == 17
+        assert read(b"@T:") == -1
+        assert read(b"@U:") == turret_read_lab.MARKER
+        for malformed in (b"@U:Q", b"@U:I", b"@U:I0", b"@U:I64", b"@U:I000", b"@U:C0"):
+            assert read(malformed) == -2
+        assert read(b"@U:C") == -3
+        active = True
+        set_members()
+        assert read(b"@U:C") == 0 and read(b"@U:I00") == -1
+        set_members(turret, None)
+        assert read(b"@U:C") == 2 and read(b"@U:I00") == 41523 and read(b"@U:I01") == -1
+        assert read(b"@U:P00") == 9 + 256 * 19 and read(b"@U:D00") == 7
+        assert read(b"@U:A00") == 2 and read(b"@U:S00") == 1
+        assert conversions == [(237.5, 487.5, 11)]
+        assert manager[0x38] == b"\x01"
+        set_members(moved_turret)
+        assert read(b"@U:I00") == 42332 and read(b"@U:P00") == -5
+        struct.pack_into("<Qii", manager, 0x40, ctypes.addressof(members), 3, len(members))
+        assert read(b"@U:C") == -4
+    finally:
+        kernel.VirtualFree(address, 0, 0x8000)
+
+
+def verify_lua():
+    setup = r"""
+local setup, TSModTitlePvPActive = {}, true
+local function readLine() return "trace" end
+local messages, present, seqCount, directionBits = {}, false, 0, 1119092736
+local function log(message) messages[#messages + 1] = message end
+function CheckAndActivationTrapOnMap(query)
+  if query == "@U:" then return -27121 end
+  if query == "@U:C" then return present and 1 or 0 end
+  return ({["@U:I00"] = 41523, ["@U:P00"] = 9 + 19 * 256, ["@U:D00"] = directionBits,
+    ["@U:A00"] = 2, ["@U:S00"] = seqCount})[query]
+end
+function BeginPlaySequenceForBattle(actor)
+  assert(actor == "Jens")
+  present = true
+  return 0, nil, "cast"
+end
+function GetSequenceCurrentActiveUnit() return {"UNIT_MASTER_OBJ_TURRET"}, "sequence" end
+function DamageUnitsTrigger() present = false; return "damage" end
+function AutoAttackImpl()
+  seqCount = 1
+  directionBits = -1028390912
+  local actors, phase = GetSequenceCurrentActiveUnit()
+  assert(actors[1] == "UNIT_MASTER_OBJ_TURRET" and phase == "sequence")
+  assert(DamageUnitsTrigger() == "damage")
+  return nil, 9
+end
+"""
+    checks = r"""
+assert(fieldTurretReadProbe.install())
+local result, missing, sentinel = BeginPlaySequenceForBattle("Jens", 311, 1, "BATTLE_ABILITY_TURRET")
+assert(result == 0 and missing == nil and sentinel == "cast")
+local entry = fieldTurretReadProbe.read()[1]
+assert(entry.id == 41523 and entry.x == 9 and entry.y == 19 and entry.direction == 90)
+local _, preserved = AutoAttackImpl("")
+assert(preserved == 9)
+local logs = table.concat(messages, "\n")
+assert(logs:find("phase=before-cast actor=Jens slots=0", 1, true))
+assert(logs:find("phase=after-cast actor=Jens slots=1 actors=[slot=0 id=41523 cell=9:19 directionDeg=90 attacks=2 sequences=0]", 1, true))
+assert(logs:find("phase=active-sequence active= slots=1 actors=[slot=0 id=41523 cell=9:19 directionDeg=-90 attacks=2 sequences=1]", 1, true))
+assert(logs:find("phase=after-damage-trigger active= slots=0", 1, true))
+"""
+    source = (MOD / "src/field_turret_read_probe.lua").read_text(encoding="utf-8")
+    subprocess.run([ROOT / "tools/lua51/lua51.exe", "-"],
+                   input=setup + source + checks, text=True, check=True)
+
+
+if __name__ == "__main__":
+    verify_pe()
+    verify_native_reader()
+    verify_lua()
+    print("Turret read probe passed isolated executable, Win64 callback and Lua observation checks.")

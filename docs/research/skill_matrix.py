@@ -37,7 +37,7 @@ def inventory(deployment, historic_names, ledger):
             if move is None:
                 status = "尚未实现"
                 route = "关闭"
-                evidence = ",".join(combat["native_blocked"][skill])
+                evidence = annotation.get("blocker") or ",".join(combat["native_blocked"][skill])
             else:
                 status = "仅完成代码"
                 evidence = "在生成目录中开启，缺该单位该技能的独立回归"
@@ -56,6 +56,8 @@ def inventory(deployment, historic_names, ledger):
                     route += " --effects-test --host-actions --buff-read（隔离回环）"
                 if move.get("terrain") in {"ice_tomb", "ice_line"}:
                     route += " --host-actions --terrain-bridge"
+                if move.get("terrain") == "ice_wall":
+                    route = "host/guest --host-actions --effects-test --terrain-bridge --field-objects（隔离回环）"
                 if move["impact"] == "DELAY_TURN":
                     route += " --host-actions"
                 if move.get("delayed"):

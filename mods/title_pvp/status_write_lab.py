@@ -13,9 +13,13 @@ import terrain_lab as terrain
 BINDING = 0x637F3A
 STUB = 0x58D600
 ROW_DATA = 0x58D200
-EXTRA_ROW_DATA = 0x58D430
+EXTRA_ROW_DATA = 0x58D421
 # Stock .text alignment padding near the selector table.
-ROW_PADDING = ((0x5868C2, 0x586900), (0x587AA3, 0x587AC0), (0x589B68, 0x589B80))
+# Guest row data shares padding with host-only targeting and move diagnostics.
+ROW_PADDING = (
+    (0x58D15E, 0x58D200), (0x5868C2, 0x586900), (0x587AA3, 0x587AC0), (0x589B68, 0x589B80),
+    (0x58DE88, duration.SOURCE_STUB),
+)
 STOCK_ADD = 0xED40B0
 TO_FNAME = 0x137A580
 FIND_EFFECT_ROW = 0xC9F9B0
@@ -47,6 +51,11 @@ ORIGINS = (
     ("U", 48, "INVINCIBLE_COUNT_REFLECT_ICE", ""),
     ("O", 29, "AUTO_REVIVE", ""),
     ("W", 1, "PARALYSIS_1T", ""),
+    ("Q", 6, "ANGRY", ""),
+    ("g", 31, "TEMPTATION", ""),
+    ("c", 31, "TEMPTATION_1T", ""),
+    ("q", 6, "ANGRY_1T", ""),
+    ("i", 12, "INVINCIBLE_TURN_1", ""),
 )
 COUNTED_ENUMS = (11, 13, 29, 48)
 
