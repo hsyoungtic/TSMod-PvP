@@ -34,7 +34,7 @@ def verify(stock):
     selector_offset = selector_lea + 7 + struct.unpack_from("<i", code, selector_lea + 3)[0]
     instructions = list(Cs(CS_ARCH_X86, CS_MODE_64).disasm(code[:selector_offset], start))
     assert sum(i.size for i in instructions) == selector_offset
-    selectors = "PSBTKGMDRIVFAEYJLXZHNUOW"
+    selectors = "PSBTKGMDRIVFAEYJLXZHNUOWQgcqi"
     expected_rows = (
         (2, b"POISON", b"POISON_THROW"),
         (3, b"SLEEP", b"SLEEPY_DAGGER"),
@@ -60,6 +60,11 @@ def verify(stock):
         (48, b"INVINCIBLE_COUNT_REFLECT_ICE", b""),
         (29, b"AUTO_REVIVE", b""),
         (1, b"PARALYSIS_1T", b""),
+        (6, b"ANGRY", b""),
+        (31, b"TEMPTATION", b""),
+        (31, b"TEMPTATION_1T", b""),
+        (6, b"ANGRY_1T", b""),
+        (12, b"INVINCIBLE_TURN_1", b""),
     )
     table_end = selector_offset + 8 * len(selectors)
     assert table_end <= len(code)

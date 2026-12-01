@@ -2,6 +2,7 @@
 import re
 import time
 
+from field_objects import encode_objects
 from match_rules import MAX_NATIVE_REPORT_LENGTH, game_profile
 
 EXE = "TRIANGLE_STRATEGY-Win64-Shipping.exe"
@@ -87,7 +88,8 @@ def state_line(session, state, ack, failed):
     if order and order.get("destination"):
         remote += "@" + order["destination"]
     completed = ",".join(state["completed_turns"]) or "-"
-    if state.get("status_bridge") or state.get("inventory") is not None:
+    objects = state.get("field_objects")
+    if state.get("status_bridge") or state.get("inventory") is not None or objects is not None:
         effects = ";".join(":".join((unit, kind, *map(str, record)))
                            for unit, records in sorted(state["statuses"].items())
                            for kind, record in sorted(records.items()))
@@ -97,6 +99,10 @@ def state_line(session, state, ack, failed):
                          for owner, inventory in sorted(state["inventory"].items())
                          for item, count in sorted(inventory.items()))
         visual += "|" + (items or "-")
+    elif objects is not None:
+        visual += "|_"
+    if objects is not None:
+        visual += "|" + encode_objects(objects)
     return f"{header}|{ready}|{reach}|{units}|{turn_preview}|{completed}|{frozen}|{bulwark}|{remote}|{visual}\n"
 
 

@@ -54,6 +54,7 @@ def verify(stock):
                    ("mov", "rcx, qword ptr [rcx + 0x30]"),
                    ("mov", "eax, dword ptr [rcx + rdx*4 + 4]"),
                ))
+    assert 12 in status.NONSTACKING_ENUMS and 10 not in status.NONSTACKING_ENUMS
     start, _, code = row_name
     instructions = list(Cs(CS_ARCH_X86, CS_MODE_64).disasm(code, start))
     assert sum(i.size for i in instructions) == len(code)
@@ -79,7 +80,7 @@ def verify(stock):
     assert [int(i.op_str, 16) for i in instructions if i.mnemonic == "call"] == [
         status.FIND_ACTOR, status.GET_STATUS_ATTACK, status.TO_FNAME,
     ]
-    for rva, enum in ((0x3E1B420, 2), (0x3E1B430, 3), (0x3E1B440, 4)):
+    for rva, enum in ((0x3E1B420, 2), (0x3E1B430, 3), (0x3E1B440, 4), (0x3E1B4A0, 10), (0x3E1B4C0, 12)):
         assert struct.unpack_from("<Q", source, host.file_offset(source, rva) + 8)[0] == enum
 
     try:

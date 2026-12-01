@@ -1,7 +1,7 @@
 """Validate untrusted roster proposals without the GUI or game process."""
 
 
-MAX_NATIVE_REPORT_LENGTH = 1024
+MAX_NATIVE_REPORT_LENGTH = 3072
 DIRECTIONS = {"north", "east", "south", "west"}
 
 

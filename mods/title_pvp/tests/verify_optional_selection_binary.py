@@ -6,6 +6,10 @@ import struct
 import sys
 
 import pefile
+from capstone import CS_ARCH_X86, CS_MODE_64, Cs
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import optional_host as host
 
 
 STOCK_SHA256 = "20c99fb9fa78d9160f1b26bdb4fa5c66c8ec05bfc44387089247b03d23a1d889"
@@ -44,6 +48,23 @@ def verify(path: Path) -> None:
         expect(0xDE9ECD, "48 8d 4f d0 b2 0f")
         expect_target(0xDE9ED3, "e8", 0xDF5790)
         expect_target(0xEDCFA9, "e9", 0xDEA9F0)
+        entry, adapter = host.patches()
+        for rva, original, _ in (entry, adapter):
+            assert read(rva, len(original)) == original
+        start, _, code = adapter
+        ops = list(Cs(CS_ARCH_X86, CS_MODE_64).disasm(code, start))
+        assert sum(op.size for op in ops) == len(code)
+        ai, player, confirm = ops[-3:]
+        assert (ai.mnemonic, ai.op_str) == ("jmp", hex(host.NATIVE_AI))
+        assert (player.mnemonic, player.op_str) == ("mov", "dl, 0xf")
+        assert (confirm.mnemonic, confirm.op_str) == ("jmp", hex(host.NATIVE_CONFIRM))
+        assert [(op.mnemonic, op.op_str) for op in ops if op.mnemonic in ("je", "jne")] == [
+            ("je", hex(player.address)), ("jne", hex(ai.address)),
+            ("je", hex(ai.address)), ("je", hex(player.address)),
+        ]
+        assert [(op.mnemonic, op.op_str) for op in ops if op.mnemonic in ("cmp", "call")] == [
+            ("cmp", "al, 0x20"), ("cmp", "al, 0xd"), ("call", hex(host.FORCED_AI_STATUS)),
+        ]
 
         for mode, confirm, cancel in (
             (0x1A, 0xDF598A, 0xDEA02D),
@@ -91,7 +112,7 @@ def verify(path: Path) -> None:
         expect_target(0xDEA054, "e8", 0xDF25A0)
         expect_message(0xDEA08A, 0xDEA0A0, "UNIT_WORK_CANCEL")
 
-    print("Verified original move/rotate confirmation, rejection, and cancellation routes.")
+    print("Verified original confirmation and cancellation routes and the host AI dispatch adapter.")
 
 
 if __name__ == "__main__":

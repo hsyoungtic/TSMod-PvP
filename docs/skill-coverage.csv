@@ -59,9 +59,9 @@ p007,修艾特,BATTLE_ABILITY_STITCH_SHADOW,Shadowstitching Arrow,已实机验�
 p007,修艾特,BATTLE_ABILITY_SUREHIT,Focus,自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,verify_engine_ice、verify_spectator_lua；模拟自施扣 1 TP，同步 1 回合幸运和命中增益
 p007,修艾特,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派
 p008,艾拉德尔,BATTLE_ABILITY_ATTACK_FORM,On the Attack,自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,verify_engine_ice、verify_spectator_lua；模拟自施扣 1 TP，同步力量提升和物防下降
-p008,艾拉德尔,BATTLE_ABILITY_LEAVE_IT,King's Shield,尚未实现,关闭,"status,special_rule,unsupported_effect"
+p008,艾拉德尔,BATTLE_ABILITY_LEAVE_IT,King's Shield,已实机验证,host/guest --host-actions --status-bridge,主机扣 4 TP，两端读回自身无敌 1→0 与两个敌军的单回合挑衅。强制和手动剑兵普攻均结算，保护期间 HP 保持 538。到期后客机普攻使 HP 538→494，双方交接至 rev 67。
 p008,艾拉德尔,BATTLE_ABILITY_MOV_UP_P008,Sprint,尚未实现,关闭,"buff,unsupported_effect"
-p008,艾拉德尔,BATTLE_ABILITY_PROVOCATION,Provoke,尚未实现,关闭,"status,unsupported_effect"
+p008,艾拉德尔,BATTLE_ABILITY_PROVOCATION,Provoke,已实机验证,host/guest --host-actions --status-bridge,原版确认对照中，客机蜜萝在两次强制行动中令施术者 HP 538→511→468。双端读回愤怒到期并继续交接。
 p008,艾拉德尔,BATTLE_ABILITY_TACKLE,Ram Foe,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟通畅和受阻击退
 p008,艾拉德尔,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派
 p009,路德鲁夫,BATTLE_ABILITY_BOOBY_TRAP,Steel Trap,尚未实现,关闭,"special_rule,unsupported_effect"
@@ -85,11 +85,11 @@ p011,尤里欧,BATTLE_ABILITY_SUCCESSOR,Inheritor,自动测试通过,host/guest,
 p011,尤里欧,BATTLE_ABILITY_SUPPRESS,Not on My Watch,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派
 p011,尤里欧,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派
 p012,蜜萝,BATTLE_ABILITY_ABILITY_EXTENSION_CHARM,Heart Stealer Success Rate Up,尚未实现,关闭,missing_attack_parameters
-p012,蜜萝,BATTLE_ABILITY_KOT,Power of Love,尚未实现,关闭,"status,unsupported_effect"
+p012,蜜萝,BATTLE_ABILITY_KOT,Power of Love,自动测试通过,host/guest --host-actions --status-bridge,双席位准入回归及一回合 TEMPTATION_1T、状态清除和原队友伤害的房间交接专项。
 p012,蜜萝,BATTLE_ABILITY_MOON_JUMP,Moon Jump,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟落点、TP 和行动消耗
 p012,蜜萝,BATTLE_ABILITY_POISON_DANCE,Green Mist,已实机验证,host/guest --host-actions --status-bridge,title_pvp_status_reuse 大厅；主机命中修艾特，HP 477→340，客机读回中毒 4→3→2→1
 p012,蜜萝,BATTLE_ABILITY_STARDUST,Stardust,已实机验证,host/guest --host-actions --status-bridge,rev 28 原版登记特拉维斯重击。rev 32 客机蜜萝 Stardust 主机扣 3 TP 并施加 2 回合 PARALYSIS，客机读回来源 2-1 和空 FName；双方继续交接到 rev 45。归档未覆盖特拉维斯下一次接管，取消蓄力的差分由 Lua 桩验证。
-p012,蜜萝,BATTLE_ABILITY_SUCKER,Heart Stealer,尚未实现,关闭,"status,unsupported_effect"
+p012,蜜萝,BATTLE_ABILITY_SUCKER,Heart Stealer,已实机验证,host/guest --host-actions --status-bridge,原版确认对照中，客机蜜萝施加魅惑，主机艾拉德尔在强制行动中使原队友 HP 522→342。双端读回魅惑 2→1 并聚焦 rev 75。
 p012,蜜萝,BATTLE_ABILITY_WEAKEN_DANCE,Blue Night,已实机验证,host/guest --effects-test --host-actions --buff-read（隔离回环）,大厅客机发起，主机原版确认 9:11，目标 TP 2→1，满 TP 蜜萝结算仍为 5；客机 rev 29 读回力量与魔攻下降各 3 回合
 p012,蜜萝,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派
 p013,科迪莉娅,BATTLE_ABILITY_BLINK,BATTLE_ABILITY_BLINK,自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,verify_engine_ice；模拟扣 1 TP 并同步单体回避提升，实机与武器延长待验证
@@ -154,7 +154,7 @@ p023,弗拉纳甘,BATTLE_ABILITY_COVER,BATTLE_ABILITY_COVER,尚未实现,关闭,
 p023,弗拉纳甘,BATTLE_ABILITY_FORTRESS_P023,BATTLE_ABILITY_FORTRESS_P023,尚未实现,关闭,"buff,unsupported_effect"
 p023,弗拉纳甘,BATTLE_ABILITY_GUARDIAN,BATTLE_ABILITY_GUARDIAN,尚未实现,关闭,"status,unsupported_effect"
 p023,弗拉纳甘,BATTLE_ABILITY_HAWK_SCREW,BATTLE_ABILITY_HAWK_SCREW,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟落点、伤害及行动消耗
-p023,弗拉纳甘,BATTLE_ABILITY_NOSE_BREAK,BATTLE_ABILITY_NOSE_BREAK,尚未实现,关闭,status
+p023,弗拉纳甘,BATTLE_ABILITY_NOSE_BREAK,BATTLE_ABILITY_NOSE_BREAK,自动测试通过,host/guest --host-actions --status-bridge,双席位准入、权限、退回与撤销。精确 ANGRY 槽及交接复用 Provoke 专项。
 p023,弗拉纳甘,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派
 p024,艾泽娜,BATTLE_ABILITY_ANGRY_SKY,BATTLE_ABILITY_ANGRY_SKY,自动测试通过,host/guest --host-actions --effects-test --host-actions --status-bridge,双席位房间验证登记蓄力不扣 TP，释放时结算 5 TP、两名敌军的 HP 与精确一回合麻痹行。
 p024,艾泽娜,BATTLE_ABILITY_CYCLONE_RITUAL,BATTLE_ABILITY_CYCLONE_RITUAL,尚未实现,关闭,"terrain,special_rule"
@@ -166,11 +166,11 @@ p024,艾泽娜,basic,basic,自动测试通过,host/guest,verify_skill_contract�
 p025,莱昂纳尔,BATTLE_ABILITY_CLOTHES_OFF,BATTLE_ABILITY_CLOTHES_OFF,自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,verify_engine_ice；模拟扣 1 TP 与主机双防下降回报，基础及强化效果实机待验证
 p025,莱昂纳尔,BATTLE_ABILITY_FULL_SWING,BATTLE_ABILITY_FULL_SWING,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派
 p025,莱昂纳尔,BATTLE_ABILITY_GOLD_RUSH,BATTLE_ABILITY_GOLD_RUSH,尚未实现,关闭,"status,unsupported_effect"
-p025,莱昂纳尔,BATTLE_ABILITY_SLANDER,BATTLE_ABILITY_SLANDER,尚未实现,关闭,"status,unsupported_effect"
+p025,莱昂纳尔,BATTLE_ABILITY_SLANDER,BATTLE_ABILITY_SLANDER,自动测试通过,host/guest --host-actions --status-bridge,双席位准入、权限、退回与撤销。精确 ANGRY 槽及交接复用 Provoke 专项。
 p025,莱昂纳尔,BATTLE_ABILITY_SPEECH,BATTLE_ABILITY_SPEECH,已实机验证,host/guest --effects-test --host-actions --buff-read（隔离回环） --host-actions --status-bridge,大厅客机两次发起，主机各扣 3 TP，两名目标分别读回沉默和睡眠，并与速度下降同一快照。继续交接至 rev 60。
 p025,莱昂纳尔,BATTLE_ABILITY_WHISPER,BATTLE_ABILITY_WHISPER,尚未实现,关闭,"status,special_rule,unsupported_effect"
 p025,莱昂纳尔,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派
-p026,格罗马,BATTLE_ABILITY_COME_ON,BATTLE_ABILITY_COME_ON,尚未实现,关闭,"status,unsupported_effect"
+p026,格罗马,BATTLE_ABILITY_COME_ON,BATTLE_ABILITY_COME_ON,自动测试通过,host/guest --host-actions --status-bridge,双席位准入、权限、退回与撤销。精确 ANGRY 槽及交接复用 Provoke 专项。
 p026,格罗马,BATTLE_ABILITY_FOOT_SWEEP,BATTLE_ABILITY_FOOT_SWEEP,自动测试通过,host/guest --host-actions --status-bridge,verify_host_actions / verify_spectator_lua。 主机前方三格路径。房间回归检查扣费、受击 HP、禁移回报和交接
 p026,格罗马,BATTLE_ABILITY_HADOUKEN,BATTLE_ABILITY_HADOUKEN,自动测试通过,host/guest,verify_host_actions；双席位模拟伤害回报
 p026,格罗马,BATTLE_ABILITY_SHORYUKEN,BATTLE_ABILITY_SHORYUKEN,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派

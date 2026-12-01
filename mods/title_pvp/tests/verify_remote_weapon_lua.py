@@ -40,6 +40,24 @@ function IsInBattleUnitSelectActionTargetMode() return false end
 function ClearCellInfo() end
 function Wait(seconds) if seconds == 0.4 then targetingReady = true end end
 function log() end
+EUnitAITypeNONE, EUnitAITypeNORMAL, EUnitAITypeANGRY = 0, 1, 2
+SysInfo = {BATTLE_ACTIVE_UNIT = 1}
+sys_info = {"Roland"}
+function TSModPvpGetOwner(name) if name == "Roland" then return 2 end end
+function GetAIType() return EUnitAITypeNONE end
+local nativeAITurns, nativeDecisions = 0, 0
+function GetAIAction() return {Action=2, GopID="weapon", PosX=9, PosY=11} end
+function CheckAttackType() return {Type="Instant"} end
+function GetDamageInfo() return {Serenoa=32} end
+function GetMissDamageInfo() return {} end
+function OnActiveUnitAI()
+  nativeAITurns = nativeAITurns + 1
+  assert(GetAIAction().GopID == "weapon")
+  assert(CheckAttackType().Type == "Instant")
+  assert(GetDamageInfo().Serenoa == 32 and next(GetMissDamageInfo()) == nil)
+  assert(DecideAITarget() == 0)
+  nativeDecisions = nativeDecisions + 1
+end
 CHAR_DIR_EAST = 1
 function GetActorDirectionOnMap() return CHAR_DIR_EAST end
 function GetActorMapGridLocation() return {X = 9, Y = 11} end
@@ -100,6 +118,36 @@ assert(report(endState, "2-1") == nil, "handoff sent a receipt without its requi
 buffDuration = 3
 assert(report(endState, "2-1") == "2-1@2-1:124:3:9:11:east@F:8:11@R:I7:11@S:2-1:2:0:0@V:2-1:3")
 print("Handoff waits for readable buffs and emits fire, terrain reactions, status and buff sections in order.")
+
+local lease = {hostActions = true, statusBridge = true, winner = 0, revision = 38}
+upvalue(GetAIType, "snapshot", function() return lease end)
+local angry, charmed, terminalReports = 0, 1, 0
+function GetStatusEffectCount(query)
+  if query == "@Q:" then return -1 end
+  if query == "@LF0:Roland" then return angry end
+  if query == "@L_0:Roland" then return charmed end
+  error(query)
+end
+upvalue(OnActiveUnitAI, "reportTerminalHandoff", function(state)
+  assert(state == lease)
+  terminalReports = terminalReports + 1
+end)
+assert(GetAIType("Roland") == EUnitAITypeNONE)
+lease.schedule = 3
+assert(GetAIType("Other") == EUnitAITypeNONE)
+local originalAction, originalDecide = GetAIAction, DecideAITarget
+local originalCheck, originalDamage, originalMiss = CheckAttackType, GetDamageInfo, GetMissDamageInfo
+assert(GetAIType("Roland") == EUnitAITypeNORMAL)
+OnActiveUnitAI()
+assert(GetAIAction == originalAction and DecideAITarget == originalDecide and CheckAttackType == originalCheck)
+assert(GetDamageInfo == originalDamage and GetMissDamageInfo == originalMiss)
+angry = 2
+assert(GetAIType("Roland") == EUnitAITypeANGRY)
+OnActiveUnitAI()
+angry, charmed = 0, 0
+assert(GetAIType("Roland") == EUnitAITypeNONE)
+assert(nativeAITurns == 2 and nativeDecisions == 2 and terminalReports == 2)
+print("Host dispatches native forced AI only for the active registered unit during handoff.")
 """
 
 if __name__ == "__main__":

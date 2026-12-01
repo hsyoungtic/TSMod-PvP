@@ -22,10 +22,8 @@ if setup and TSModTitlePvPActive then
     end
   end
 
-  -- Called by the original command loop when the menu button is pressed or
-  -- the window loses focus. A title match must not pause, otherwise switching
-  -- between the two lab windows freezes the match. Returning nil resumes the
-  -- current command.
+  -- Returning nil from the original battle menu entry resumes the current
+  -- command. Window focus is handled separately by the local lab launcher.
   local pauseLogged = false
   function OpenMainMenuMain()
     if not pauseLogged then

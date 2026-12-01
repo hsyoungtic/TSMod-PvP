@@ -22,26 +22,31 @@ if setup and setup.steam and TSModTitlePvPActive then
   local directions = {"north", "east", "south", "west"}
   local legacyStatusKinds = {"P", "B", "S"}
   local legacyStatusSlots = {P = true, B = true, S = true}
-  local statusKinds = {"P", "B", "S", "R", "I", "V", "F", "A", "E", "Y", "J", "L", "H", "N", "U", "O"}
+  local statusKinds = {"P", "B", "S", "R", "I", "V", "F", "A", "E", "Y", "J", "L", "H", "N", "U", "O", "Q", "g", "i"}
   local countedStatusKinds = {H = true, N = true, U = true, O = true}
-  local statusSlotSelectors = {P = "B", B = "D", S = "C", R = "^", I = "H", V = "G", F = "V", A = "A", E = "E", Y = "N", J = "I", L = "b", H = "K", N = "M", U = "p", O = "]"}
+  local statusSlotSelectors = {P = "B", B = "D", S = "C", R = "^", I = "H", V = "G", F = "V", A = "A", E = "E", Y = "N", J = "I", L = "b", H = "K", N = "M", U = "p", O = "]", Q = "F", g = "_", i = "L"}
   local statusRows = {P = {"POISON", "POISON_P019"}, B = {"BLIND"}, S = {"SLEEP"},
                       R = {"REGENE"}, I = {"IMMOVABLE"}, V = {"STEALTH"}, F = {"ABSORB_FIRE"},
                       A = {"PARALYSIS", "PARALYSIS_1T"}, E = {"SILENCE"}, Y = {"AMBUSH_BY_BOW"}, J = {"COUNTER_FIRE"},
                       L = {"DELAY_DAMAGE_1T"}, H = {"INVINCIBLE_COUNT"}, N = {"REFLECT_ICE"},
-                      U = {"INVINCIBLE_COUNT_REFLECT_ICE"}, O = {"AUTO_REVIVE"}}
+                      U = {"INVINCIBLE_COUNT_REFLECT_ICE"}, O = {"AUTO_REVIVE"}, Q = {"ANGRY", "ANGRY_1T"},
+                      g = {"TEMPTATION", "TEMPTATION_1T"}, i = {"INVINCIBLE_TURN_1"}}
   local statusRowCodes = {POISON = "P", BLIND = "B", SLEEP = "S", POISON_P019 = "M", REGENE = "R",
                           IMMOVABLE = "I", STEALTH = "V", ABSORB_FIRE = "F", PARALYSIS = "A", SILENCE = "E", AMBUSH_BY_BOW = "Y",
                           COUNTER_FIRE = "J", DELAY_DAMAGE_1T = "L", INVINCIBLE_COUNT = "H",
-                          REFLECT_ICE = "N", INVINCIBLE_COUNT_REFLECT_ICE = "U", AUTO_REVIVE = "O", PARALYSIS_1T = "W"}
-  local statusSlotByRow = {P = "P", B = "B", S = "S", M = "P", R = "R", I = "I", V = "V", F = "F", A = "A", E = "E", Y = "Y", J = "J", L = "L", H = "H", N = "N", U = "U", O = "O", W = "A"}
+                          REFLECT_ICE = "N", INVINCIBLE_COUNT_REFLECT_ICE = "U", AUTO_REVIVE = "O", PARALYSIS_1T = "W",
+                          ANGRY = "Q", ANGRY_1T = "q", TEMPTATION = "g", TEMPTATION_1T = "c",
+                          INVINCIBLE_TURN_1 = "i"}
+  local statusSlotByRow = {P = "P", B = "B", S = "S", M = "P", R = "R", I = "I", V = "V", F = "F", A = "A", E = "E", Y = "Y", J = "J", L = "L", H = "H", N = "N", U = "U", O = "O", W = "A", Q = "Q", q = "Q", g = "g", c = "g", i = "i"}
+  local oneTurnStatusRows = {W = true, c = true, q = true, i = true}
   local knownStatusRows = {}
   local statusAttacks = {
     P = {P = "POISON_THROW", G = "POISON_DANCE", M = "AUTO_POSION"},
     B = {B = "BLIND_ARROW", D = "DARKNESS_ARROW"},
     S = {S = "SLEEPY_DAGGER", T = "TRANQUILIZER", K = "BREAK_SKULL"},
     R = {R = "REGEN"},
-    I = {}, V = {}, F = {}, A = {X = "SPARK", Z = "LIGHTNING"}, E = {}, Y = {}, J = {}, L = {}, H = {}, N = {}, U = {}, O = {},
+    I = {}, V = {}, F = {}, A = {X = "SPARK", Z = "LIGHTNING"}, E = {}, Y = {}, J = {}, L = {}, H = {}, N = {}, U = {}, O = {}, Q = {}, g = {},
+    i = {},
   }
   local function validStatusAttack(kind, attack)
     return attack == "0" or statusAttacks[kind][attack] ~= nil
@@ -242,11 +247,13 @@ if setup and setup.steam and TSModTitlePvPActive then
     local header, ready, reachable, units, turns, completed, frozen, bulwark, remote, visual =
       raw:match("^([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^\r\n]+)")
     if not header then return nil end
-    local statusText, inventoryText
+    local statusText, inventoryText, objectsText
     visual, statusText = visual:match("^([^|]+)|?(.*)$")
     if not visual then return nil end
     statusText, inventoryText = statusText:match("^([^|]*)|?(.*)$")
+    inventoryText, objectsText = inventoryText:match("^([^|]*)|?(.*)$")
     if statusText == "_" then statusText = "" end
+    if inventoryText == "_" then inventoryText = "" end
     local session, revision, ack, failed, winner, active, seconds, moved, undoMove, actionsLeft, freeUsed,
       schedule, iceTest, hostActions, engineOrder, heartbeat, optionalTargets, terrainBridge, overhealBridge = header:match(
         "^(%x+) (%d+) (%d+) ([01]) ([0123]) ([012]%-[0-3]) (%d+) ([01]) ([01]) (%d+) ([01]) ([%-0-3]+) ([01]) ([01]) ([01]) (%d+)( ?[01]?)( ?[01]?)( ?1?)$")
@@ -267,6 +274,10 @@ if setup and setup.steam and TSModTitlePvPActive then
       hostActions = hostActions == "1", engineOrder = engineOrder == "1", optionalTargets = optionalTargets == " 1",
       remote = remote ~= "-" and remote or nil,
       ready = ready, reach = {}, units = {}, turns = {}, completed = {}, bulwark = {}, visual = visual}
+    if objectsText ~= "" then
+      result.fieldObjects = fieldObjects.decode(objectsText, setup.map.battlefield)
+      if not result.fieldObjects then return nil end
+    end
     if inventoryText ~= "" then
       result.inventory = {{}, {}}
       for entry in inventoryText:gmatch("[^;]+") do
@@ -301,11 +312,11 @@ if setup and setup.steam and TSModTitlePvPActive then
     if statusText ~= "-" then
       for status in statusText:gmatch("[^;]+") do
         local key, kind, turns, source, origin, row = status:match(
-          "^([12]%-[1-3]):([PBSRIVFAEYJLHNUO]):([1-9]):([0-9%-]+):([0PBSTKGMDRXZ]):?([PBSMRIVFAEYJLHNUOW]?)$")
+          "^([12]%-[1-3]):([PBSRIVFAEYJLHNUOQgi]):([1-9]):([0-9%-]+):([0PBSTKGMDRXZ]):?([PBSMRIVFAEYJLHNUOWQqgci]?)$")
         if not key or not result.units[key] or result.units[key].hp == 0 or source ~= "-" and not steamActors[source]
             or not validStatusAttack(kind, origin) or row ~= "" and statusSlotByRow[row] ~= kind
             or countedStatusKinds[kind] and turns ~= "1"
-            or row == "W" and (turns ~= "1" or origin ~= "0")
+            or oneTurnStatusRows[row] and (turns ~= "1" or origin ~= "0")
             or row == "" and (not legacyStatusSlots[kind] or source == "-" or origin == "0" or origin == "D" or origin == "M") then return nil end
         result.statuses[key] = result.statuses[key] or {}
         if result.statuses[key][kind] then return nil end
@@ -662,7 +673,7 @@ if setup and setup.steam and TSModTitlePvPActive then
               local origin = effect and effect.origin or kind
               if effect and (origin == "0" or not effect.row) then
                 source = "!" .. source
-                if origin == "0" then origin = effect.row == "W" and "W" or kind end
+                if origin == "0" then origin = kind == "P" and kind or effect.row or kind end
               end
               if effect and effect.row and kind == "P" then
                 source = (effect.row == "M" and "+" or "-") .. source
@@ -676,6 +687,12 @@ if setup and setup.steam and TSModTitlePvPActive then
           end
         end
       end
+    end
+    if state.fieldObjects then
+      local adapter = TSModTitlePvPFieldObjectAdapter
+      local objectsAligned = adapter ~= nil
+      if setup.seat == 2 then objectsAligned = fieldObjects.align(adapter, state.fieldObjects) end
+      aligned = aligned and objectsAligned
     end
     syncBulwark(state)
     if not syncBuffDurations(state) then aligned = false end
@@ -1042,9 +1059,17 @@ if setup and setup.steam and TSModTitlePvPActive then
   local function nativeReceiptSuffix(state, units, statuses, footprint, snowMelt, clearedSnow)
     local suffix = fireExpiryReceipt(state) .. reactionReceipt(state, footprint, snowMelt, clearedSnow)
     if state.statusBridge then suffix = suffix .. statusReceipt(statuses, GetStatusEffectCount("@Q:") == -1) end
-    if not state.buffRead then return suffix end
-    local buffs = buffReceipt(units)
-    if buffs then return suffix .. buffs end
+    if state.buffRead then
+      local buffs = buffReceipt(units)
+      if not buffs then return nil end
+      suffix = suffix .. buffs
+    end
+    if state.fieldObjects then
+      local objects = fieldObjects.receipt(TSModTitlePvPFieldObjectAdapter, setup.map.battlefield)
+      if not objects then return nil end
+      suffix = suffix .. objects
+    end
+    return suffix
   end
 
   local function reportEngineHandoff(state, actor)
@@ -1080,7 +1105,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     table.sort(entries)
     local suffix = nativeReceiptSuffix(state, liveUnits, statuses)
     if not suffix then
-      log("Steam PvP could not read native buffs during handoff")
+      log("Steam PvP could not read native receipts during handoff")
       return
     end
     return actor .. "@" .. table.concat(entries, ";") .. suffix, not (livingSides["1"] and livingSides["2"])
@@ -1091,6 +1116,76 @@ if setup and setup.steam and TSModTitlePvPActive then
     if payload and terminal then
       log("Steam PvP engine terminal handoff " .. payload)
       return send(state, "engine_next", payload)
+    end
+  end
+
+  local originalAIType, originalActiveUnitAI = GetAIType, OnActiveUnitAI
+  if setup.seat == 1 and type(originalAIType) == "function" and type(originalActiveUnitAI) == "function" then
+    local forcedState
+    function GetAIType(name, ...)
+      if TSModTitlePvPActive and name == sys_info[SysInfo.BATTLE_ACTIVE_UNIT]
+          and TSModPvpGetOwner(name) and type(GetStatusEffectCount) == "function" then
+        local state = snapshot()
+        if state and state.winner == 0 and state.hostActions and state.statusBridge and state.schedule ~= nil
+            and GetStatusEffectCount("@Q:") == -1 then
+          local angry = GetStatusEffectCount("@LF0:" .. name) > 0
+          if angry or GetStatusEffectCount("@L_0:" .. name) > 0 then
+            forcedState = state
+            log("Steam PvP forced AI selected " .. name .. " rev=" .. state.revision
+              .. (angry and " status=ANGRY" or " status=TEMPTATION"))
+            return angry and EUnitAITypeANGRY or EUnitAITypeNORMAL
+          end
+        end
+      end
+      return originalAIType(name, ...)
+    end
+
+    function OnActiveUnitAI(...)
+      local state = forcedState
+      forcedState = nil
+      if not state then return originalActiveUnitAI(...) end
+      -- Read the decisions and results the stock AI loop already consumes.
+      local getAction, decideTarget, checkAttack = GetAIAction, DecideAITarget, CheckAttackType
+      local getDamage, getMiss = GetDamageInfo, GetMissDamageInfo
+      GetAIAction = function(...)
+        local action = getAction(...)
+        if action then
+          log("Steam PvP forced AI action rev=" .. state.revision .. " type=" .. tostring(action.Action)
+            .. " command=" .. tostring(action.GopID) .. " parameter=" .. tostring(action.AttackParamGopID)
+            .. " cell=" .. tostring(action.PosX) .. ":" .. tostring(action.PosY))
+        end
+        return action
+      end
+      DecideAITarget = function(...)
+        local result = decideTarget(...)
+        local command = GetCurrentAttackCommand()
+        log("Steam PvP forced AI decision rev=" .. state.revision .. " result=" .. tostring(result)
+          .. " parameter=" .. tostring(command and command.AttackParam)
+          .. " reserved=" .. tostring(coordinate(GetAttackTargetCoordinate())))
+        return result
+      end
+      CheckAttackType = function(...)
+        local info = checkAttack(...)
+        log("Steam PvP forced AI attack type rev=" .. state.revision .. " type=" .. tostring(info and info.Type))
+        return info
+      end
+      local function resultProbe(label, read)
+        return function(...)
+          local result = read(...)
+          for name in pairs(result or {}) do
+            log("Steam PvP forced AI " .. label .. " rev=" .. state.revision .. " target=" .. tostring(name))
+          end
+          return result
+        end
+      end
+      GetDamageInfo, GetMissDamageInfo = resultProbe("damage", getDamage), resultProbe("miss", getMiss)
+      local result = originalActiveUnitAI(...)
+      GetAIAction, DecideAITarget, CheckAttackType = getAction, decideTarget, checkAttack
+      GetDamageInfo, GetMissDamageInfo = getDamage, getMiss
+      forcedState = nil
+      log("Steam PvP forced AI completed rev=" .. state.revision)
+      reportTerminalHandoff(state)
+      return result
     end
   end
 
@@ -1473,7 +1568,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     if #melted > 0 then report = report .. "@" .. table.concat(melted, ";") end
     local suffix = nativeReceiptSuffix(state, after, statuses, terrainCells, melted, clearedSnow)
     if not suffix then
-      log("Steam PvP could not read native buffs after " .. key)
+      log("Steam PvP could not read native receipts after " .. key)
       send(lease, "native_abort")
       return
     end

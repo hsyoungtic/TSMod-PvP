@@ -403,7 +403,9 @@ print("Guest waits for the native Immovable slot and clears it on expiry.")
 for _, slot in ipairs({{"V", "G", "STEALTH", 2, 701}, {"F", "V", "ABSORB_FIRE", 3, 702},
                          {"Y", "N", "AMBUSH_BY_BOW", 1, 703}, {"H", "K", "INVINCIBLE_COUNT", 1, 704},
                          {"N", "M", "REFLECT_ICE", 1, 705}, {"U", "p", "INVINCIBLE_COUNT_REFLECT_ICE", 1, 706},
-                         {"O", "]", "AUTO_REVIVE", 1, 707}, {"A", "A", "PARALYSIS_1T", 1, 708, "W"}}) do
+                         {"O", "]", "AUTO_REVIVE", 1, 707}, {"A", "A", "PARALYSIS_1T", 1, 708, "W"},
+                         {"Q", "F", "ANGRY_1T", 1, 709, "q"},
+                         {"i", "L", "INVINCIBLE_TURN_1", 1, 710}}) do
   local kind, selector, row, turns, index = unpack(slot)
   local rowCode = slot[6] or kind
   local prefix = "@L" .. selector

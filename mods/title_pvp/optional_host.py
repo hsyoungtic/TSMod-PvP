@@ -11,6 +11,7 @@ ENTRY = 0xEDCFA9
 STUB = 0x58D140
 NATIVE_AI = 0xDEA9F0
 NATIVE_CONFIRM = 0xDF5790
+FORCED_AI_STATUS = 0xDB80C0
 
 
 def jump(rva, target):
@@ -18,10 +19,42 @@ def jump(rva, target):
 
 
 def patches():
-    # Both jumps are tail calls with the stock RCX and stack layout.
-    test_modes = bytes.fromhex("80 b9 e8 00 00 00 0d 74 0e 80 b9 e8 00 00 00 20 74 05")
-    stub = (test_modes + jump(STUB + len(test_modes), NATIVE_AI)
-            + bytes.fromhex("b2 0f") + jump(STUB + len(test_modes) + 7, NATIVE_CONFIRM))
+    # Secondary selection always uses player confirmation. Primary selection
+    # preserves the stock AI result and message for anger and temptation.
+    # The guest-only status writer uses this padding in a separate executable.
+    stub = bytearray()
+    labels = {}
+    branches = []
+
+    def emit(instructions):
+        stub.extend(bytes.fromhex(instructions))
+
+    def branch(opcode, target):
+        emit(opcode)
+        branches.append((len(stub), target))
+        stub.append(0)
+
+    emit("8a 81 e8 00 00 00 3c 20")
+    branch("74", "player")
+    emit("3c 0d")
+    branch("75", "ai")
+    emit("48 8b 81 00 01 00 00 48 85 c0")
+    branch("74", "ai")
+    emit("51 48 83 ec 20 48 8d 88 80 01 00 00")
+    address = STUB + len(stub)
+    stub.extend(b"\xe8" + struct.pack("<i", FORCED_AI_STATUS - address - 5))
+    emit("48 83 c4 20 59 84 c0")
+    branch("74", "player")
+    labels["ai"] = len(stub)
+    stub.extend(jump(STUB + len(stub), NATIVE_AI))
+    labels["player"] = len(stub)
+    emit("b2 0f")
+    stub.extend(jump(STUB + len(stub), NATIVE_CONFIRM))
+    for position, target in branches:
+        struct.pack_into("<b", stub, position, labels[target] - position - 1)
+    if STUB + len(stub) > 0x58D180:
+        raise ValueError("Host targeting adapter exceeds its reserved space")
+    stub = bytes(stub)
     return (ENTRY, jump(ENTRY, NATIVE_AI), jump(ENTRY, STUB)), (STUB, b"\xCC" * len(stub), stub)
 
 

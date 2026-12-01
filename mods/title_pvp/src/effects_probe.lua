@@ -88,6 +88,20 @@ if setup and TSModTitlePvPActive and not setup.steam
     end
   end
 
+  local function observeTrapCheck(original, label, noTrap)
+    if type(original) ~= "function" then return original end
+    return function(name)
+      local result = original(name)
+      if result ~= noTrap then
+        log("PvP effects trap " .. label .. " actor=" .. tostring(name) .. " result=" .. tostring(result))
+      end
+      return result
+    end
+  end
+
+  CheckTrapOnMap = observeTrapCheck(CheckTrapOnMap, "check", 0)
+  CheckAndActivationTrapOnMap = observeTrapCheck(CheckAndActivationTrapOnMap, "activate", -1)
+
   local function snapshotEffects()
     local fields, actors = {}, {}
     local durationProbe = type(GetStatusEffectCount) == "function" and GetStatusEffectCount("@P:") == -1
@@ -115,7 +129,8 @@ if setup and TSModTitlePvPActive and not setup.steam
         end
       end
     end
-    return {fields = fields, actors = actors}
+    return {fields = fields, actors = actors,
+      gimmicks = fieldObjects and fieldObjects.observeGimmicks()}
   end
 
   local function reportChanges(before, after, label)
@@ -136,6 +151,52 @@ if setup and TSModTitlePvPActive and not setup.steam
     local after = snapshotEffects()
     reportChanges(before.fields, after.fields, label .. " terrain")
     reportChanges(before.actors, after.actors, label .. " units")
+    if before.gimmicks and after.gimmicks then
+      reportChanges(before.gimmicks, after.gimmicks, label .. " gimmicks")
+    end
+  end
+
+  local wallMirror
+  local probeWallName = "TSMOD_WALL_PROBE"
+  local function reportWall(target, cell, aligned)
+    local valid = IsValidActor(probeWallName)
+    local stats = valid and GetUnitStatus(probeWallName)
+    local facing = valid and GetActorDirectionOnMap(probeWallName)
+    log("PvP effects wall mirror " .. target .. " cell=" .. cell.id .. " aligned=" .. tostring(aligned)
+      .. " actor=" .. tostring(valid) .. " occupant=" .. tostring(GetActorNameOnMapGrid(cell.x, cell.y))
+      .. " hp=" .. tostring(stats and stats.Hp) .. " facing=" .. tostring(facing))
+    return aligned
+  end
+
+  local function replayWall(target, cell)
+    wallMirror = wallMirror or fieldObjects.wallMirror()
+    local desired = {}
+    if target ~= "clear" then
+      desired.PROBE = {kind = "wall", template = "UNIT_MASTER_OBJ_ICE_ROCK", source = "1-1",
+        cell = cell.id, facing = 0, hp = target == "damage" and 25 or 50, turns = 0}
+    end
+    for _ = 1, 30 do
+      if fieldObjects.align(wallMirror, desired) then
+        return reportWall(target, cell, true)
+      end
+      Wait(0.1)
+    end
+    return reportWall(target, cell, false)
+  end
+
+  local function probeWallDamage(cell, label, apply, amount)
+    if type(apply) ~= "function" then
+      log("PvP effects wall mirror " .. label .. " unavailable")
+      return
+    end
+    local ok, result = pcall(apply, probeWallName, amount)
+    log("PvP effects wall write " .. label .. " amount=" .. amount .. " called=" .. tostring(ok)
+      .. " result=" .. tostring(result))
+    Wait(0.1)
+    local walls = wallMirror.read()
+    local wall = walls and walls.PROBE
+    reportWall(label, cell, wall ~= nil and wall.hp == 25 and wall.facing == 0)
+    return wall
   end
 
   local replayFile = "TSMod_TitlePvP.effects-replay"
@@ -148,7 +209,19 @@ if setup and TSModTitlePvPActive and not setup.steam
     local kind, target = request:match("^(%l+) ([%w_:]+)$")
     local cell = validCells[target]
     local before = snapshotEffects()
-    if cell and (kind == "fire" or kind == "ice") then
+    if cell and fieldObjects and kind == "wallcycle" then
+      if replayWall("wall", cell) then
+        local wall = probeWallDamage(cell, "AddHP", AddHP, -25)
+        if wall and wall.hp == 50 and wall.facing == 0 then
+          probeWallDamage(cell, "ApplyDamage", ApplyDamage, 25)
+        end
+      end
+      replayWall("clear", cell)
+      return
+    elseif cell and fieldObjects and (kind == "wall" or kind == "damage" or kind == "clear") then
+      replayWall(kind, cell)
+      return
+    elseif cell and (kind == "fire" or kind == "ice") then
       local apply = kind == "fire" and StartFire or StartFreeze
       if type(apply) == "function" then apply(cell.x, cell.y) end
     elseif kind == "bulwark" and before.actors[target] and type(AddBuffDebuffToUnit) == "function" then

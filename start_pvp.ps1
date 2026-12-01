@@ -5,11 +5,15 @@
   用法:
     pwsh -File .\start_pvp.ps1
     pwsh -File .\start_pvp.ps1 -Pak build\title_pvp_xxx\TitlePvP_P.pak
+    pwsh -File .\start_pvp.ps1 -Pak build\title_pvp_xxx\TitlePvP_P.pak -Match docs\test-fixtures\demo-status.json -StatusBridge
     pwsh -File .\start_pvp.ps1 -NoBridge
 #>
 [CmdletBinding()]
 param(
     [string]$Pak,
+    [string]$Match,
+    [switch]$StatusBridge,
+    [switch]$StockAiTargeting,
     [switch]$NoBridge
 )
 
@@ -44,11 +48,12 @@ $guestRoot = Join-Path $PSScriptRoot 'build/pvp_lab/title-pvp-peer/runtime'
 $hostBin = Join-Path $hostRoot 'TRIANGLE_STRATEGY/Binaries/Win64'
 $guestBin = Join-Path $guestRoot 'TRIANGLE_STRATEGY/Binaries/Win64'
 
-foreach ($required in 'steam_game.py', 'demo-teleport.json') {
-    if (-not (Test-Path -LiteralPath (Join-Path $buildDir $required))) {
-        throw "构建目录缺少 $required：$buildDir"
-    }
+$bridgePath = Join-Path $buildDir 'steam_game.py'
+if (-not (Test-Path -LiteralPath $bridgePath)) {
+    throw "构建目录缺少 steam_game.py：$buildDir"
 }
+if (-not $Match) { $Match = Join-Path $buildDir 'demo-teleport.json' }
+$matchPath = (Resolve-Path -LiteralPath $Match).Path
 
 $running = Get-Process 'TRIANGLE_STRATEGY-Win64-Shipping' -ErrorAction SilentlyContinue
 if ($running) {
@@ -66,11 +71,6 @@ foreach ($bridge in $staleBridges) {
     Stop-Process -Id $bridge.ProcessId -Force -ErrorAction SilentlyContinue
 }
 $keeperScript = Join-Path $PSScriptRoot 'mods/tavern_pvp/lab/focus_keepalive.ps1'
-$staleKeepers = Get-CimInstance Win32_Process |
-    Where-Object { $_.CommandLine -like "*$keeperScript*" }
-foreach ($keeper in $staleKeepers) {
-    Stop-Process -Id $keeper.ProcessId -Force -ErrorAction SilentlyContinue
-}
 
 # 原版 PAK 与实验目录可能跨磁盘，无法硬链接；为两个隔离运行时预先建立符号链接。
 $gamePak = (py -c "import sys; sys.path.insert(0, 'tools'); import paths; print(paths.game_pak())" | Select-Object -Last 1)
@@ -92,11 +92,23 @@ foreach ($runtime in @($hostRoot, $guestRoot)) {
 }
 
 Write-Host '[1/3] 启动主机隔离运行时（首次会复制游戏资源，需要等待）...' -ForegroundColor Cyan
-py mods/tavern_pvp/lab/lab.py launch title-pvp --test-pak $pakPath --optional-host
+$hostOptions = @()
+$guestOptions = @('--peer')
+$bridgeOptions = @('--native-attack', '--host-actions', '--lab-timers')
+if (-not $StockAiTargeting) {
+    $hostOptions += '--optional-host'
+    $bridgeOptions += '--optional-targets'
+}
+if ($StatusBridge) {
+    $hostOptions += '--status-duration'
+    $guestOptions += '--status-duration', '--status-write'
+    $bridgeOptions += '--status-bridge'
+}
+py mods/tavern_pvp/lab/lab.py launch title-pvp --test-pak $pakPath @hostOptions
 if ($LASTEXITCODE -ne 0) { throw '主机启动失败' }
 
 Write-Host '[2/3] 启动客机隔离运行时...' -ForegroundColor Cyan
-py mods/tavern_pvp/lab/lab.py launch title-pvp --test-pak $pakPath --peer
+py mods/tavern_pvp/lab/lab.py launch title-pvp --test-pak $pakPath @guestOptions
 if ($LASTEXITCODE -ne 0) { throw '客机启动失败' }
 
 Write-Host '[3/3] 启动文件桥。两个窗口进入：自定义对战 -> Load Steam match -> 各点 Ready' -ForegroundColor Cyan
@@ -104,10 +116,14 @@ Write-Host '文件桥保持本窗口运行，Ctrl+C 结束。' -ForegroundColor 
 if ($NoBridge) { return }
 
 $pwshExe = (Get-Process -Id $PID).Path
-$keeper = Start-Process $pwshExe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$keeperScript`"" `
+$gameName = 'TRIANGLE_STRATEGY-Win64-Shipping.exe'
+$hostExe = Join-Path $hostBin $gameName
+$guestExe = Join-Path $guestBin $gameName
+$keeper = Start-Process $pwshExe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$keeperScript`" -HostExe `"$hostExe`" -GuestExe `"$guestExe`"" `
     -WindowStyle Hidden -PassThru
 try {
-    py (Join-Path $buildDir 'steam_game.py') (Join-Path $buildDir 'demo-teleport.json') $hostBin $guestBin --native-attack --host-actions --optional-targets --lab-timers
+    py $bridgePath $matchPath $hostBin $guestBin @bridgeOptions
+    if ($LASTEXITCODE -ne 0) { throw "文件桥退出，代码 $LASTEXITCODE" }
 } finally {
     Stop-Process -Id $keeper.Id -Force -ErrorAction SilentlyContinue
 }

@@ -140,6 +140,56 @@ function OnActiveUnit()
 end
 """
 
+WALL_SETUP = r"""
+local mode, wall, damageCalls, clears = "ignored", nil, 0, 0
+local oldReadLine = readLine
+local function readLine(name)
+  if name == "TSMod_TitlePvP.effects-replay" then return "wallcycle 1:0" end
+  return oldReadLine(name)
+end
+io.open = function() return {close = function() end} end
+function OnActiveUnitPlayer() end
+function Wait() end
+function IsValidActor() return wall ~= nil end
+function GetUnitStatus() return wall or {Hp=100} end
+function GetActorNameOnMapGrid() return wall and "TSMOD_WALL_PROBE" end
+function GetActorDirectionOnMap() return 0 end
+local function align(_, desired)
+  if not desired.PROBE then
+    clears, wall = clears + 1, nil
+    return true
+  end
+  if mode == "spawn-fails" then return false end
+  wall = {Hp=50}
+  return true
+end
+local fieldObjects = {observeGimmicks=function() return {} end, align=align, wallMirror=function()
+  return {read=function() return {PROBE={hp=wall.Hp, facing=0}} end}
+end}
+function AddHP(name, amount)
+  assert(name == "TSMOD_WALL_PROBE" and amount == -25 and wall.Hp == 50)
+  if mode == "accepted" then wall.Hp = wall.Hp + amount end
+  if mode == "different-hp" then wall.Hp = 40 end
+end
+function ApplyDamage(name, amount)
+  assert(name == "TSMOD_WALL_PROBE" and amount == 25 and wall.Hp == 50)
+  damageCalls, wall.Hp = damageCalls + 1, wall.Hp - amount
+end
+"""
+
+CHECK_WALL = r"""
+OnActiveUnitPlayer()
+local logs = table.concat(messages, "\n")
+assert(logs:find("AddHP cell=1:0 aligned=false actor=true occupant=TSMOD_WALL_PROBE hp=50", 1, true))
+assert(logs:find("ApplyDamage cell=1:0 aligned=true actor=true occupant=TSMOD_WALL_PROBE hp=25", 1, true))
+for _, scenario in ipairs({"accepted", "different-hp", "spawn-fails"}) do
+  mode = scenario
+  OnActiveUnitPlayer()
+end
+assert(damageCalls == 1 and clears == 4 and not wall)
+print("Wall damage probe compares writers only when AddHP leaves the registered wall at 50 HP.")
+"""
+
 CHECK_CALLBACK = """
 TSModPvpRegisterUnit("caster", 2)
 OnActiveUnit()
@@ -152,6 +202,7 @@ print("PvP kept the original delayed ability callback and redirected ordinary AI
 if __name__ == "__main__":
     lua = (MOD / "src" / "effects_probe.lua").read_text(encoding="utf-8")
     battle = (ROOT / "mods/tavern_pvp/src/battlebase_append.lua").read_text(encoding="utf-8")
-    for script in (SETUP + lua + CHECK, CALLBACK + battle + CHECK_CALLBACK):
+    for script in (SETUP + lua + CHECK, SETUP + WALL_SETUP + lua + CHECK_WALL,
+                   CALLBACK + battle + CHECK_CALLBACK):
         subprocess.run([ROOT / "tools" / "lua51" / "lua51.exe", "-"],
                        input=script.encode("utf-8"), check=True)

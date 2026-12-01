@@ -7,6 +7,19 @@ if setup and setup.map.level == GetLevelName() then
   TSModPvpReset()
   TSModTitlePvPNetwork = setup.steam ~= nil
 
+  if not setup.steam then
+    local enterMoveMode = ChangeBattleUnitMoveMode
+    function ChangeBattleUnitMoveMode(...)
+      local active = sys_info[SysInfo.BATTLE_ACTIVE_UNIT]
+      if TSModTitlePvPActive and TSModPvpGetOwner(active) then
+        -- Offline PvP can change the active unit's team before the stock input loop.
+        ClearActiveUnitMoveableInfo()
+        UpdateMoveCellInfo()
+      end
+      return enterMoveMode(...)
+    end
+  end
+
   local function spawn()
     for side, roster in ipairs(setup.teams) do
       for _, fighter in ipairs(roster) do

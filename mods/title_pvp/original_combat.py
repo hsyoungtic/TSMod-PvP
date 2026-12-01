@@ -97,6 +97,13 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             ("BATTLE_ATTACKPARAM_ABILITY_REFLECT_ICE", "BATTLE_STATUSEFFECTATK_APLLY_REFLECT_ICE"): "N",
             ("BATTLE_ATTACKPARAM_ABILITY_AUTO_REVIVE", "BATTLE_STATUSEFFECTATK_APLLY_AUTO_REVIVE"): "O",
             ("BATTLE_ATTACKPARAM_ABILITY_ANGRY_SKY", "BATTLE_STATUSEFFECTATK_APLLY_PARALYSIS_1T"): "A",
+            ("BATTLE_ATTACKPARAM_ABILITY_PROVOCATION", "BATTLE_STATUSEFFECTATK_APLLY_ANGRY"): "Q",
+            ("BATTLE_ATTACKPARAM_ABILITY_NOSE_BREAK", "BATTLE_STATUSEFFECTATK_APLLY_ANGRY_II"): "Q",
+            ("BATTLE_ATTACKPARAM_ABILITY_SLANDER", "BATTLE_STATUSEFFECTATK_APLLY_ANGRY_II"): "Q",
+            ("BATTLE_ATTACKPARAM_ABILITY_COME_ON", "BATTLE_STATUSEFFECTATK_APLLY_ANGRY_II"): "Q",
+            ("BATTLE_ATTACKPARAM_ABILITY_LEAVE_IT", "BATTLE_STATUSEFFECTATK_APLLY_ANGRY_1T_100"): "Q",
+            ("BATTLE_ATTACKPARAM_ABILITY_KOT", "BATTLE_STATUSEFFECTATK_APLLY_TEMPTATION_1T"): "g",
+            ("BATTLE_ATTACKPARAM_ABILITY_SUCKER", "BATTLE_STATUSEFFECTATK_APLLY_TEMPTATION_II"): "g",
         }.get((data["SelfId"], data["StatusEffectId"]), "")
 
     def puddle_propagation(data, definition):
@@ -154,6 +161,11 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             return False
         if puddle_propagation(data, definition):
             return True
+        if definition["SelfId"] == "BATTLE_ABILITY_LEAVE_IT":
+            return ((data["SelfId"], ailment(data), enum(definition["eAbilityClassType"]),
+                     definition["FNameParam1"], enum(data["eAdoptableRangeType"])) ==
+                    ("BATTLE_ATTACKPARAM_ABILITY_LEAVE_IT", "Q", "INVINCIBLE_ENEMY_PROVOCATE",
+                     "BATTLE_STATUSEFFECT_INVINCIBLE_TURN_1", "NO_CONDITIONAL"))
         if ailment(data) == "O":
             return (enum(definition["eAbilityClassType"]) == "AUTO_REVIVE"
                     and enum(data["eTargetCategory"]) == "FOR_FRIEND"
@@ -283,6 +295,8 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             impact = "STATUS_EFFECT"
         elif (impact, target, shape, ailment(data)) == ("BUFF", "FOR_FRIEND", "CIRCLE", "H") and data["bMustHit"]:
             impact = "STATUS_EFFECT"
+        elif (impact, target, shape, ailment(data)) == ("BUFF", "FOR_ENEMY", "AROUND", "Q") and native_condition(data, definition):
+            impact = "STATUS_EFFECT"
         elif impact == "HEAL" and ailment(data) == "O" and native_condition(data, definition):
             impact = "STATUS_EFFECT"
         elif buff_impact:
@@ -300,7 +314,7 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
                 or (target == "NONE" and impact != "POSITIONING")
                 or (impact not in {"DAMAGE", "HEAL", "POSITIONING", "TURN_ORDER", "EXTRA_SERIES", "BULWARK",
                                    "SWAP_POSITION", "DELAY_TURN", "MIXED_HP_LINE", "STAT_BUFF"}
-                    and not (impact == "STATUS_EFFECT" and ailment(data) in {"G", "I", "M", "V", "F", "A", "Y", "L", "H", "N", "O"}))
+                    and not (impact == "STATUS_EFFECT" and ailment(data) in {"G", "I", "M", "V", "F", "A", "Y", "L", "H", "N", "O", "Q", "g"}))
                 or not (data["bActivateNow"] or delayed_attack(data))
                 or (impact == "HEAL" and not (data["bHealHP"] or data.get("bHealTP") or ailment(data) in {"C", "R"}))):
             return None

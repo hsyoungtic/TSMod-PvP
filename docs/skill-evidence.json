@@ -1,5 +1,65 @@
 {
   "runs": {
+    "2026-12-01-kings-shield-hall": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-forced-status.json",
+      "pak": "build/title_pvp_forced_dispatch_v2/TitlePvP_P.pak",
+      "pak_sha256": "ca23be2754877404ca9289f5254e164f294281eb9ab9c6bfce20061b652591f5",
+      "host_log": "build/title_pvp_forced_dispatch_v2/kings-shield-20261201-110156/host.log",
+      "guest_log": "build/title_pvp_forced_dispatch_v2/kings-shield-20261201-110156/guest.log",
+      "note": "房间 8fc2968408da。首轮成功交接，王之盾消耗 4 TP，双端读回两项单回合挑衅与自身无敌。强制与手动普攻均完成，受保护时 HP 538；到期后 HP 538→494，双端继续到 rev 67。"
+    },
+    "2026-12-01-forced-status-stock-confirm": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-forced-status.json",
+      "pak": "build/title_pvp_forced_status/TitlePvP_P.pak",
+      "pak_sha256": "54896647a42224ac2702aa222241a33dfb0004dfa0ea5521f248c74a8eed8254",
+      "host_log": "build/title_pvp_forced_status/stock-ai-20261201-104304/title-pvp/TSMod_TitlePvP.log",
+      "guest_log": "build/title_pvp_forced_status/stock-ai-20261201-104304/title-pvp-peer/TSMod_TitlePvP.log",
+      "note": "保留原版 AI 确认的大厅对照。Provoke 两次扣血并到期，Heart Stealer 使原队友扣血且魅惑 2→1。双端在 rev 75 读回。"
+    },
+    "2026-12-01-kings-shield-automated": {
+      "date": "2026-12-01",
+      "pak": "build/title_pvp_forced_dispatch_v2/TitlePvP_P.pak",
+      "pak_sha256": "ca23be2754877404ca9289f5254e164f294281eb9ab9c6bfce20061b652591f5",
+      "deployment": "build/title_pvp_forced_dispatch_v2/deployment.json",
+      "deployment_sha256": "fef9ba9d63ae300a707dc0372cf582eb1a3e3e077daf84c73e46be577dd1c0c8",
+      "log": "build/title_pvp_forced_dispatch_v2/verify_skill_contract.log",
+      "note": "165 条常规有限状态契约通过，共 21600 次转移检查。王之盾通过双席位房间、Lua 镜像和 enum 12 隔离 EXE 读写回归，待代表实机。"
+    },
+    "2026-12-01-forced-status-live": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-forced-status.json",
+      "pak": "build/title_pvp_forced_status/TitlePvP_P.pak",
+      "pak_sha256": "54896647a42224ac2702aa222241a33dfb0004dfa0ea5521f248c74a8eed8254",
+      "host_log": "build/title_pvp_forced_status/run-hall-20261201-101252/title-pvp-tested.log",
+      "guest_log": "build/title_pvp_forced_status/run-hall-20261201-101252/title-pvp-peer-tested.log",
+      "note": "Provoke 与 Heart Stealer 的原版状态、移动和交接均见双端。日志期间 HP 未因强制行动下降。失焦仍可暂停，手动启动未带焦点辅助。"
+    },
+    "2026-12-01-forced-status-focus-recheck": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-forced-status.json",
+      "pak": "build/title_pvp_forced_status/TitlePvP_P.pak",
+      "pak_sha256": "54896647a42224ac2702aa222241a33dfb0004dfa0ea5521f248c74a8eed8254",
+      "host_log": "build/title_pvp_forced_status/focus-run-20261201-102953/title-pvp-observed.log",
+      "guest_log": "build/title_pvp_forced_status/focus-run-20261201-102953/title-pvp-peer-observed.log",
+      "note": "用户确认切窗正常。两招的受术者都到达可攻击的相邻格，未观察到强制普攻结算。"
+    },
+    "2026-12-01-forced-status-automated": {
+      "date": "2026-12-01",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-forced-status.json",
+      "pak": "build/title_pvp_forced_status/TitlePvP_P.pak",
+      "pak_sha256": "54896647a42224ac2702aa222241a33dfb0004dfa0ea5521f248c74a8eed8254",
+      "deployment": "build/title_pvp_forced_status/deployment.json",
+      "deployment_sha256": "32030549a725f3a98701d71363bfa16d0b648fbf5f816f0dd83670dd93e02fa8",
+      "log": "build/title_pvp_forced_status/verify_skill_contract.log",
+      "note": "164 条常规有限状态契约、两席位强制行动回报、Lua 调度、状态二进制及双文件桥回归通过。"
+    },
     "2026-12-01-shields-charge-automated": {
       "date": "2026-12-01",
       "map": "hall",
@@ -530,6 +590,41 @@
     }
   },
   "skills": {
+    "p008/BATTLE_ABILITY_LEAVE_IT": {
+      "level": "live",
+      "run": "2026-12-01-kings-shield-hall",
+      "note": "主机扣 4 TP，两端读回自身无敌 1→0 与两个敌军的单回合挑衅。强制和手动剑兵普攻均结算，保护期间 HP 保持 538。到期后客机普攻使 HP 538→494，双方交接至 rev 67。"
+    },
+    "p008/BATTLE_ABILITY_PROVOCATION": {
+      "level": "live",
+      "run": "2026-12-01-forced-status-stock-confirm",
+      "note": "原版确认对照中，客机蜜萝在两次强制行动中令施术者 HP 538→511→468。双端读回愤怒到期并继续交接。"
+    },
+    "p023/BATTLE_ABILITY_NOSE_BREAK": {
+      "level": "automated",
+      "run": "2026-12-01-forced-status-automated",
+      "note": "双席位准入、权限、退回与撤销。精确 ANGRY 槽及交接复用 Provoke 专项。"
+    },
+    "p025/BATTLE_ABILITY_SLANDER": {
+      "level": "automated",
+      "run": "2026-12-01-forced-status-automated",
+      "note": "双席位准入、权限、退回与撤销。精确 ANGRY 槽及交接复用 Provoke 专项。"
+    },
+    "p026/BATTLE_ABILITY_COME_ON": {
+      "level": "automated",
+      "run": "2026-12-01-forced-status-automated",
+      "note": "双席位准入、权限、退回与撤销。精确 ANGRY 槽及交接复用 Provoke 专项。"
+    },
+    "p012/BATTLE_ABILITY_KOT": {
+      "level": "automated",
+      "run": "2026-12-01-forced-status-automated",
+      "note": "双席位准入回归及一回合 TEMPTATION_1T、状态清除和原队友伤害的房间交接专项。"
+    },
+    "p012/BATTLE_ABILITY_SUCKER": {
+      "level": "live",
+      "run": "2026-12-01-forced-status-stock-confirm",
+      "note": "原版确认对照中，客机蜜萝施加魅惑，主机艾拉德尔在强制行动中使原队友 HP 522→342。双端读回魅惑 2→1 并聚焦 rev 75。"
+    },
     "p019/BATTLE_ABILITY_AUTO_POSION": {
       "level": "automated",
       "run": "2026-12-01-inventory-composed-automated",

@@ -937,6 +937,106 @@ def verify_angry_sky(folder):
     print("Angry Sky registers without cost and preserves both enemies' native outcomes and the one-turn row on release.")
 
 
+def verify_forced_status_handoff(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    setup_file = folder / "demo-forced-status.json"
+    if not setup_file.is_file():
+        setup_file = Path(__file__).resolve().parents[3] / "docs/test-fixtures/demo-forced-status.json"
+    fixture = json.loads(setup_file.read_bytes())
+    for command, kind, row, duration in (
+        ("PROVOCATION", "Q", "Q", 2),
+        ("KOT", "g", "c", 1),
+    ):
+        for seat in (1, 2):
+            setup = {**fixture, "teams": [[slot.copy() for slot in team] for team in fixture["teams"]]}
+            for side in (1, 2):
+                setup["teams"][side - 1][0]["unit"] = "p008" if (side == seat) == (kind == "Q") else "p012"
+            room = Match(rules, setup, 60, original=True, native=True,
+                         host_actions=True, status_bridge=True)
+            actor, forced, ally = f"{seat}-1", f"{3 - seat}-2", f"{3 - seat}-3"
+            room.begin_turn(actor)
+            room.units[actor].update(cell="9:10", tp=5)
+            room.units[forced]["cell"] = "9:11"
+            room.units[ally]["cell"] = "10:11"
+            start = room.units
+            skill = "BATTLE_ABILITY_" + command
+            move = room.stats[actor]["native_moves"][skill]
+            assert move["status"] == kind
+            target = start[forced]["cell"]
+            room.begin_native(seat, f"{skill}@{target}")
+            rows = ";".join(
+                f"{key}:{u['hp']}:{u['hp']}:{int(u['tp'])}:{int(u['tp']) - (move['tp'] if key == actor else 0):g}:"
+                f"{u['cell']}:{u['facing']}" for key, u in start.items()
+            )
+            record = f"{kind}{duration}{row}0{actor.replace('-', '')}"
+            armed = ";".join(f"{key}:{record if key == forced else '-'}" for key in start)
+            room.command(1, dict(action="native_result", target=f"north@{rows}@S:X;{armed}", revision=room.revision))
+            assert room.statuses[forced][kind] == (duration, actor, "0", row)
+            assert f"{forced}:{kind}:{duration}:{actor}:0:{row}" in state_line("0123456789ab", room.view(2), 0, 0)
+            room.command(seat, dict(action="wait", revision=room.revision))
+            assert room.schedule is not None
+            victim = actor if kind == "Q" else ally
+            handoff = ";".join(
+                f"{key}:{u['hp'] - 50 * (key == victim)}:{int(u['tp'])}:{u['cell']}:{u['facing']}"
+                for key, u in room.units.items()
+            )
+            record = f"{kind}1{row}0{actor.replace('-', '')}" if duration == 2 else "-"
+            after = ";".join(f"{key}:{record if key == forced else '-'}" for key in room.units)
+            hp = room.units[victim]["hp"]
+            room.command(1, dict(action="engine_next", target=f"{ally}@{handoff}@S:X;{after}", revision=room.revision))
+            assert room.units[victim]["hp"] == hp - 50
+            assert room.view(1)["active"] == room.view(2)["active"] == ally
+            assert room.units[forced]["seat"] == 3 - seat
+            assert room.statuses[forced] == ({kind: (1, actor, "0", row)} if duration == 2 else {})
+    print("Forced status handoff preserves the native outcome and does not transfer control or allegiance.")
+
+
+def verify_kings_shield(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    fixture = Path(__file__).resolve().parents[3] / "docs/test-fixtures/demo-forced-status.json"
+    for seat in (1, 2):
+        for has_enemy in (False, True):
+            setup = json.loads(fixture.read_bytes())
+            if seat == 2:
+                setup["teams"][0][0]["unit"] = "p012"
+                setup["teams"][1][0]["unit"] = "p008"
+            room = Match(rules, setup, 60, original=True, native=True, host_actions=True, status_bridge=True)
+            actor, enemy = f"{seat}-1", f"{3 - seat}-1"
+            room.begin_turn(actor)
+            room.units[actor].update(tp=5)
+            if has_enemy:
+                room.units[actor]["cell"], room.units[enemy]["cell"] = "9:10", "9:11"
+            move = room.stats[actor]["native_moves"]["BATTLE_ABILITY_LEAVE_IT"]
+            assert (move["status"], move["shape"], move["tp"]) == ("Q", "AROUND", 4)
+            room.begin_native(seat, f"BATTLE_ABILITY_LEAVE_IT@{room.units[actor]['cell']}")
+            source = actor.replace("-", "")
+            report = ";".join(
+                f"{key}:{unit['hp']}:{unit['hp']}:{int(unit['tp'])}:{int(unit['tp']) - 4 * (key == actor)}:"
+                f"{unit['cell']}:{unit['facing']}" for key, unit in room.units.items()
+            )
+            slots = {actor: f"i1i0{source}"}
+            if has_enemy:
+                slots[enemy] = f"Q1q0{source}"
+            receipt = ";".join(f"{key}:{slots.get(key, '-')}" for key in room.units)
+            for invalid in (receipt.replace("i1i0", "i2i0"), receipt.replace("Q1q0", "Q2q0")):
+                if invalid != receipt:
+                    try:
+                        room.read_exact_status_receipt(invalid, room.units.keys())
+                    except ValueError:
+                        pass
+                    else:
+                        raise AssertionError("King's Shield accepted a two-turn status variant")
+            room.command(1, dict(action="native_result", target=f"north@{report}@S:X;{receipt}", revision=room.revision))
+            assert room.units[actor]["tp"] == 1
+            assert room.statuses[actor] == {"i": (1, actor, "0", "i")}
+            assert room.statuses[enemy] == ({"Q": (1, actor, "0", "q")} if has_enemy else {})
+            for viewer in (1, 2):
+                line = state_line("0123456789ab", room.view(viewer), 0, 0)
+                assert f"{actor}:i:1:{actor}:0:i" in line
+                assert (f"{enemy}:Q:1:{actor}:0:q" in line) == has_enemy
+    print("King's Shield accepts an enemy-free cast and reports turn invincibility separately from provocation.")
+
+
 def verify_disabling_statuses(folder):
     rules = json.loads((folder / "deployment.json").read_bytes())
     for unit_id, ability, kind, cost, terrain in (
@@ -1098,6 +1198,8 @@ if __name__ == "__main__":
     verify_counted_shield(folder)
     verify_ice_shield_and_revive(folder)
     verify_angry_sky(folder)
+    verify_forced_status_handoff(folder)
+    verify_kings_shield(folder)
     verify_disabling_statuses(folder)
     verify_speech(folder)
     verify_native_status_triggers(folder)

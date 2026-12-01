@@ -14,7 +14,7 @@
 ## 当前状态
 
 <!-- skill-coverage:begin -->
-技能目录共 203 条，已开放 161 条，其中 30 条有实机证据、131 条通过自动回归、0 条已有代码，另有 42 条关闭。
+技能目录共 203 条，已开放 168 条，其中 33 条有实机证据、135 条通过自动回归、0 条已有代码，另有 35 条关闭。
 <!-- skill-coverage:end -->
 
 - 已打通：固定大厅双端开局与 Ready、主机原版结算、普攻与技能、位移和交换、火冰地形反应与融雪清雪、毒/黑暗/睡眠/活化等状态、Bulwark/Raging Beast/Haste 等增益、库存道具、过量疗法、蓄力实验路径。
@@ -23,10 +23,9 @@
 
 ## 当前验证锚点
 
-- `build/title_pvp_main_baseline`：对应本地主线源码，通过构建、暂存校验、技能契约、主机结算、固定地图文件桥、可选技能和 Lua 观战回归。
-- `build/title_pvp_pending_observe`：最新已部署隔离包，等待/观察流程已自动化，双窗口启动过，实机功能待复核。
-- `build/title_pvp_handoff_audit`：由当前源重新打包并通过检查，未部署。
-- 实机锚点：`title_pvp_optional_online` 的 Teleport 双端落点与后续交接，`title_pvp_fixed_map` 的 Swap Unit 主机原版结算。
+- `build/title_pvp_forced_dispatch_v2`：165 条常规技能契约通过，共 21,600 次状态转移。王之盾在大厅双端通过首轮交接、免伤与到期验证。Provoke 与 Heart Stealer 的强制普攻已有双端原版确认对照。见 [王之盾](docs/testing.md#王之盾)。
+- 场地对象已通过房间、文件桥及 Lua 读回回归。冰墙的原版创建、格占用、HP 50→25 与移除已有单窗口证据，双端多段墙与完整机关同步仍待实测。见 [场地单位基础接口](docs/architecture.md#场地单位基础接口)。
+- 位置同步实机锚点为 `title_pvp_optional_online` 的 Teleport 双端落点与后续交接，以及 `title_pvp_fixed_map` 的 Swap Unit 主机原版结算。
 
 历史构建与逐批实测见 [构建与测试](docs/testing.md) 和 [技能证据](docs/skill-evidence.json)。
 
