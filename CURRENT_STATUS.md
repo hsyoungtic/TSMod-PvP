@@ -23,6 +23,8 @@
 
 ## 当前验证锚点
 
+- `build/title_pvp_main_publish`：完整交接采用主机原版 TP。乾坤一掷双席回归确认扣 4 TP，之后经过四次自身回合从 1 回到 5。见 [回合 TP 重复回复](docs/testing.md#回合-tp-重复回复)。
+
 - `build/title_pvp_elemental_dispel`：Blazing Chains 与 Glacial Moon 接入地形和增益组合。双席房间模型及 Lua 桩通过，覆盖半径 2 和逐项驱散。见 [火链与冰月](docs/testing.md#blazing-chains-与-glacial-moon)。
 
 - `build/title_pvp_battle_funds_v3`：隔离双端确认客机乾坤一掷扣 7,500，伤害、魅惑、到期与交接一致，剩余 2,500 时无法再次施放。本次实测关闭原版行动条，主线默认开启。见 [双席余额验证](docs/testing.md#双席战斗余额)。

@@ -522,7 +522,7 @@ Lua 桩回归：`py mods/title_pvp/tests/verify_skill_probe.py`。
 
 ## Blazing Chains 与 Glacial Moon
 
-`build/title_pvp_elemental_dispel` 使用常规主线构建。双端文件桥通过 `-BuffRead` 启用属性和施法时的地形回报，`-StatusBridge` 可同时记录独立状态。当前增益桥与完整地形反应桥互斥，火冰重叠沿用原有准入限制，自然熄火与融雪同步依赖完整地形桥。Steam 对战入口尚未开放增益桥。
+`build/title_pvp_elemental_dispel` 使用 `-BuffRead` 启用属性和施法时的地形回报，可加 `-StatusBridge` 记录独立状态。合并版的本地文件桥还支持 `-SkillBridge`，用于同时启用增益同步和完整地形反应，自然熄火与融雪同步依赖这一地形桥。该组合与异常状态桥分开运行。Steam 对战入口尚未开放增益桥。
 
 - 房间模型覆盖双席发起、主机回报伤害和 TP、Blazing Chains 的单格火与移动下降，以及 Glacial Moon 的半径 2 冻格和多个正面效果清除。Glacial Moon 的原版攻击表仅开启移除全部正面增益。用例同时保留目标既有减益、独立中毒和友军、未命中及圈外敌军的增益。缺失或越界回报保持当前租约和战场状态。
 - Lua 桩覆盖半径 2 的轴向与斜向格，客机逐 ID 清除归零的增益并读回，同时保留减益。未启动原版游戏。

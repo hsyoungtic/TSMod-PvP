@@ -24,7 +24,6 @@ if setup and setup.steam and TSModTitlePvPActive then
   local playedEffect = 0
   local freezeAttempts, fireAttempts = {}, {}
   local meltAttempts, appliedMelt = {}, {}
-  local skippedCoverRev = nil
   local verifiedSnowClear = {}
   local appliedBulwark = {}
   local nativeBulwarkReceipts = {}
@@ -140,7 +139,6 @@ if setup and setup.steam and TSModTitlePvPActive then
   end
 
   local function statusAttack(name, kind, selector)
-    if next(statusAttacks[kind]) == nil then return "0" end
     local index = GetStatusEffectCount("@A" .. selector .. "1:" .. name)
     local number = GetStatusEffectCount("@A" .. selector .. "2:" .. name)
     if index == 0 and number == 0 then return "0" end
@@ -289,7 +287,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     if inventoryText == "_" then inventoryText = "" end
     local session, revision, ack, failed, winner, active, seconds, moved, undoMove, actionsLeft, freeUsed,
       schedule, iceTest, hostActions, engineOrder, heartbeat, optionalTargets, terrainBridge, overhealBridge = header:match(
-        "^(%x+) (%d+) (%d+) ([01]) ([0123]) ([012]%-[0-4]) (%d+) ([01]) ([01]) (%d+) ([01]) ([%-0-3]+) ([01]) ([01]) ([01]) (%d+)( ?[01]?)( ?[01]?)( ?1?)$")
+        "^(%x+) (%d+) (%d+) ([01]) ([0123]) ([012]%-[0-9]) (%d+) ([01]) ([01]) (%d+) ([01]) ([%-0-3]+) ([01]) ([01]) ([01]) (%d+)( ?[01]?)( ?[01]?)( ?1?)$")
     if session ~= setup.steam then return nil end
     if os.difftime(os.time(), tonumber(heartbeat)) > 12 then return nil end
     local burning, snowMelt, expiredFire, reactions
@@ -347,7 +345,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     if statusText ~= "-" then
       for status in statusText:gmatch("[^;]+") do
         local key, kind, turns, source, origin, row = status:match(
-          "^([12]%-[1-3]):([A-Za-z]):([1-9][0-9]?):([0-9%-]+):([0A-Za-z]):?([A-Za-z]?)$")
+          "^([12]%-[1-9]):([A-Za-z]):([1-9][0-9]?):([0-9%-]+):([0A-Za-z]):?([A-Za-z]?)$")
         if not key or not result.units[key] or result.units[key].hp == 0 or source ~= "-" and not steamActors[source]
             or not validStatusAttack(kind, origin) or row ~= "" and statusSlotByRow[row] ~= kind
             or (kind ~= "c" and #turns ~= 1) or (kind == "d" and tonumber(turns) > 2)
@@ -1643,9 +1641,6 @@ if setup and setup.steam and TSModTitlePvPActive then
     local bulwark = type(support) == "table" and support.bulwark
     local swap = type(support) == "table" and support.swap
     local delayed = type(support) == "table" and support.delayed
-    -- Status-granting support skills (COVER, GUARDIAN) add a row to the caster
-    -- and/or the allied target, so that delta is expected rather than a desync.
-    local statusMove = type(support) == "table" and support.status and support.status ~= ""
     if delayed and not (state.hostActions and state.iceTest) then
       return reject("charged skills need host settlement and the effects test mode")
     end
@@ -1671,7 +1666,7 @@ if setup and setup.steam and TSModTitlePvPActive then
 
     local trackCharge = state.statusBridge and type(IsStatusEffectTriggered) == "function"
       and EStatusEffectCHARGE_TIME ~= nil
-    local before, seriesTarget, bulwarkTarget, exchangeTarget, allyTarget = {}, nil, nil, nil, nil
+    local before, seriesTarget, bulwarkTarget, exchangeTarget = {}, nil, nil, nil
     for id, unit in pairs(state.units) do
       if unit.hp > 0 then
         local actor = steamActors[id].name
@@ -1872,13 +1867,8 @@ if setup and setup.steam and TSModTitlePvPActive then
       local cell = hp and hp > 0 and coordinate(GetActorMapGridLocation(actor))
       local direction = hp and hp > 0 and directionName(actor) or "none"
       local count = hp and hp > 0 and previous.statusCount and GetStatusEffectCount(actor)
-      local statusBearer = statusMove and (id == state.active or id == allyTarget)
-      local knownChange = (id == seriesTarget or delayed and id == state.active or statusBearer)
+      local knownChange = (id == seriesTarget or delayed and id == state.active)
         and count and count == previous.statusCount + 1
-      if state.statusBridge and statusBearer and count and count ~= previous.statusCount then
-        log("Steam PvP native status move change " .. id .. " " .. tostring(previous.statusCount)
-          .. "->" .. tostring(count))
-      end
       if state.statusBridge and hp and hp > 0 then
         local turns, mirroredCount = statusTurns(actor, GetStatusEffectCount("@Q:") == -1)
         if not turns then
@@ -1894,8 +1884,7 @@ if setup and setup.steam and TSModTitlePvPActive then
         end
         knownChange = count and (count == previous.statusCount + delta
           or (id == seriesTarget or delayed and not trackCharge and id == state.active)
-            and count == previous.statusCount + delta + 1
-          or statusBearer and count == previous.statusCount + delta + 1)
+            and count == previous.statusCount + delta + 1)
       end
       if not hp or (hp > 0 and (not cell or direction == "none"
           or previous.statusCount and count ~= previous.statusCount and not knownChange)) then

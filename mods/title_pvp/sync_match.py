@@ -32,25 +32,12 @@ STATUS_ORIGIN_KIND = {
 }
 EXACT_STATUS = re.compile(
     rf"([{''.join(sorted(set(STATUS_ROW_KIND.values())))}])([1-9][0-9]?)"
-    rf"([{''.join(STATUS_ROW_KIND)}])([0{''.join(STATUS_ORIGIN_KIND)}])([12][1-3]|00)"
+    rf"([{''.join(STATUS_ROW_KIND)}])([0{''.join(STATUS_ORIGIN_KIND)}])([12][1-9]|00)"
 )
 BUFF_UNIT = re.compile(rf"([12]-[1-9]):([0-9]{{{len(BUFF_IDS)}}})")
 STATUS_KIND = {"P": "P", "B": "B", "S": "S", "T": "S", "K": "S", "G": "P"}
 FUNDS_RECEIPT = re.compile(r"([12]):([0-9]{1,6}):([0-9]{1,6})")
 ITEM_RECEIPT = re.compile(r"(ITEM_[A-Z0-9_]{1,59}):([0-9]{1,2}):([0-9]{1,2})")
-MOVE_BUFFS = {"BATTLE_BUFFEFFECT_B_MOV_UP_II": 1, "BATTLE_BUFFEFFECT_DB_MOV_DOWN_II": -1}
-JUMP_BUFFS = {"BATTLE_BUFFEFFECT_B_JMP_UP_II": 1}
-
-
-def buff_delta(durations, bonuses):
-    applied = 0
-    for effect, bonus in bonuses.items():
-        index = BUFF_IDS.index(effect)
-        if index < len(durations) and durations[index] != "0":
-            applied += bonus
-    return applied
-
-
 MOVE_BUFFS = {"BATTLE_BUFFEFFECT_B_MOV_UP_II": 1, "BATTLE_BUFFEFFECT_DB_MOV_DOWN_II": -1}
 JUMP_BUFFS = {"BATTLE_BUFFEFFECT_B_JMP_UP_II": 1}
 

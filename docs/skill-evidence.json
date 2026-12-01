@@ -902,6 +902,24 @@
       "deployment_sha256": "faafcd18c9ec5e84a449c62ed36bee19f75ae5f2b4cd462e3f9851ee94e4b277",
       "log": "build/title_pvp_skills_b6/verify_host_actions.log",
       "note": "关闭技能第二批。掩护、守护、时间停止接入精确状态桥。客机状态写入器选择器表迁入共享 .tsinv 段，新增 COVER/COVER_MASTER/GUARDIAN/STOP 四行；隔离 EXE 二进制补丁与库存桥共存验证通过。实机首轮发现 COVER_MASTER 槽位码错位（enum 44 应为 l），已修正并在二进制测试中断言。"
+    },
+    "2026-12-01-terrain-skills-c": {
+      "date": "2026-12-01",
+      "deployment": "build/title_pvp_terrain/deployment.json",
+      "deployment_sha256": "f46a93770414e72403adc7ad2d18375d228aefccb736d3ba918aaf6cb68bb5ba",
+      "pak": "build/title_pvp_terrain/TitlePvP_P.pak",
+      "pak_sha256": "b2b9087352628ff406c18a819dd1800c9994c37fa15637b32aa875f3fc69b398",
+      "log": "build/title_pvp_terrain/run-skill-probe.log",
+      "note": "第四批火点/冰面 2 招。verify_skill_contract 73 条结算、107 条准入；verify_engine_ice 覆盖半径二冰面与强化解除；真实引擎隔离主机探针 2 招均 native/ok。"
+    },
+    "2026-12-01-buff-skills-b": {
+      "date": "2026-12-01",
+      "deployment": "build/title_pvp_buffs/deployment.json",
+      "deployment_sha256": "9d2ec6f658b4769dc1a9597d23e7e7ba90185924ba981d0adb23209c8cdaa149",
+      "pak": "build/title_pvp_buffs/TitlePvP_P.pak",
+      "pak_sha256": "5bbb317c488e07bd5c02f326ad0837667f8e91de836fde6c46ccd1c9c7432d13",
+      "log": "build/title_pvp_buffs/run-skill-probe.log",
+      "note": "第三批属性增益 5 招。verify_skill_contract 73 条结算、105 条准入；verify_engine_ice 覆盖增益回报与移动可达格；真实引擎隔离主机探针 5 招均 native/ok。"
     }
   },
   "skills": {
@@ -918,27 +936,32 @@
     "p003/BATTLE_ABILITY_MOVE_UP_2": {
       "level": "live",
       "run": "2026-12-01-street-move-effect-acceptance",
-      "note": "主机本尼迪克扣 1 TP，客机读回移动、跳跃各 4→3 回合，主机剑兵跳到 16:3，两端位置一致。"
+      "note": "主机本尼迪克扣 1 TP，客机读回移动、跳跃各 4→3 回合，主机剑兵跳到 16:3，两端位置一致。",
+      "manual": true
     },
     "p008/BATTLE_ABILITY_MOV_UP_P008": {
       "level": "live",
       "run": "2026-12-01-street-move-effect-acceptance",
-      "note": "客机艾拉德尔发起，主机原版扣 1 TP，客机原版读回移动提升 3 回合，并移到 12:24 后交接。"
+      "note": "客机艾拉德尔发起，主机原版扣 1 TP，客机原版读回移动提升 3 回合，并移到 12:24 后交接。",
+      "manual": true
     },
     "p016/BATTLE_ABILITY_WIDE_SLASH": {
       "level": "automated",
       "run": "2026-12-01-main-movement-skills",
-      "note": "原版 FRONT3 攻击关联回避与移动下降。本地房间验证主客两席的技能准入，命中和效果读回待实机。"
+      "note": "原版 FRONT3 攻击关联回避与移动下降。本地房间验证主客两席的技能准入，命中和效果读回待实机。。远端单端原版探针另有记录，见 2026-12-01-buff-skills-b。",
+      "manual": true
     },
     "p023/BATTLE_ABILITY_FORTRESS_P023": {
       "level": "live",
       "run": "2026-12-01-street-move-effect-acceptance",
-      "note": "主机弗拉纳甘扣 1 TP，客机读回物防提升、移动下降 3→2 回合，移动后继续交接。"
+      "note": "主机弗拉纳甘扣 1 TP，客机读回物防提升、移动下降 3→2 回合，移动后继续交接。",
+      "manual": true
     },
     "p028/BATTLE_ABILITY_HP4_ATK": {
       "level": "automated",
       "run": "2026-12-01-main-movement-skills",
-      "note": "原版 EXISTS_UNIT_HP4 攻击关联移动下降。本地房间验证主客两席的技能准入，命中和效果读回待实机。"
+      "note": "原版 EXISTS_UNIT_HP4 攻击关联移动下降。本地房间验证主客两席的技能准入，命中和效果读回待实机。。远端单端原版探针另有记录，见 2026-12-01-buff-skills-b。",
+      "manual": true
     },
     "p001/BATTLE_ABILITY_COVER_P001": {
       "level": "live",
@@ -1127,9 +1150,9 @@
       "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
     },
     "p001/BATTLE_ABILITY_COVER_P001": {
-      "level": "automated",
-      "run": "2026-12-01-status-class",
-      "note": "verify_host_actions：双席位原版掩护，受保护单位 COVER 与施术者 COVER_MASTER 经精确状态桥回报"
+      "level": "live",
+      "run": "2026-12-01-cover-pair-v3",
+      "note": "客机读回技能来源 e。剑兵命中弗拉纳甘后，瑟雷诺亚与弗拉纳甘各损失 74 HP。双端确认计时 2→1。"
     },
     "p001/basic": {
       "level": "automated",
@@ -1382,9 +1405,9 @@
       "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
     },
     "p025/BATTLE_ABILITY_GOLD_RUSH": {
-      "level": "automated",
-      "run": "2026-12-01-skills-batch-a",
-      "note": "verify_host_actions：双席位一回合 TEMPTATION_1T 强制行动回报，交接后由原版结算队友伤害"
+      "level": "live",
+      "run": "2026-12-01-battle-funds-v3",
+      "note": "隔离双端客机实测扣 7500，主机余额维持 5000。双方同步 362 点伤害、一回合魅惑和到期，余额 2500 时无法再次施放。"
     },
     "p025/BATTLE_ABILITY_WHISPER": {
       "level": "automated",
@@ -1544,7 +1567,9 @@
     },
     "p004/BATTLE_ABILITY_FLAME_CHAIN": {
       "level": "automated",
-      "note": "verify_engine_ice 与 verify_skill_contract。双席发起、主机扣 2 TP、单格火与移动下降回报、拒绝范围外或不完整回报"
+      "note": "verify_engine_ice 与 verify_skill_contract。双席发起、主机扣 2 TP、单格火与移动下降回报、拒绝范围外或不完整回报。远端单端原版探针另有记录，见 2026-12-01-terrain-skills-c。",
+      "manual": true,
+      "run": "2026-12-01-terrain-skills-c"
     },
     "p005/BATTLE_ABILITY_STATUS_CURE_MAGIC": {
       "level": "automated",
@@ -1586,7 +1611,9 @@
     },
     "p010/BATTLE_ABILITY_ICE_SPECIAL": {
       "level": "automated",
-      "note": "verify_engine_ice、verify_fixed_map_battle 与 verify_spectator_lua。双席发起，模拟主机扣 4 TP、半径 2 冻格并驱散命中敌军增益，保留减益与独立状态，客机按效果逐项清除"
+      "note": "verify_engine_ice、verify_fixed_map_battle 与 verify_spectator_lua。双席发起，模拟主机扣 4 TP、半径 2 冻格并驱散命中敌军增益，保留减益与独立状态，客机按效果逐项清除。远端单端原版探针另有记录，见 2026-12-01-terrain-skills-c。",
+      "manual": true,
+      "run": "2026-12-01-terrain-skills-c"
     },
     "p010/BATTLE_ABILITY_ICE_SPIKE": {
       "level": "live",
@@ -1697,14 +1724,14 @@
       "note": "verify_optional_online；模拟落点、伤害及行动消耗"
     },
     "p023/BATTLE_ABILITY_COVER": {
-      "level": "automated",
-      "run": "2026-12-01-status-class",
-      "note": "verify_host_actions：双席位原版掩护，复用 COVER/COVER_MASTER 精确状态桥"
+      "level": "live",
+      "run": "2026-12-01-cover-pair-v3",
+      "note": "客机读回技能来源 h。剑兵命中琥珀后，弗拉纳甘与琥珀各损失 185 HP。与瑟雷诺亚的护卫并存，双端交接到修订 70。"
     },
     "p023/BATTLE_ABILITY_GUARDIAN": {
-      "level": "automated",
-      "run": "2026-12-01-status-class",
-      "note": "verify_host_actions：自身 CHANGE_AROUND_UNIT_PARAM 守护状态经精确状态桥回报"
+      "level": "live",
+      "run": "2026-12-01-local-guardian-hall",
+      "note": "大厅隔离双端。弗拉纳甘主机施法 TP 5→1，客机原版读回 3 回合、状态来源与技能名；施术者移动后继续交接。客机主动发起、自然到期与减伤数值待实测。"
     },
     "p026/BATTLE_ABILITY_HADOUKEN": {
       "level": "automated",
@@ -1731,9 +1758,9 @@
       "note": "旧版双端回环 11:7→11:11，主机 TP 3→1，随后能交接"
     },
     "p029/BATTLE_ABILITY_TIME_BREAK": {
-      "level": "automated",
-      "run": "2026-12-01-status-class",
-      "note": "verify_host_actions：全场排除施术者的 STOP 精确状态回报，施术者继续行动"
+      "level": "live",
+      "run": "2026-12-01-status-wire-hall",
+      "note": "大厅隔离双端。琥珀主机施法 TP 5→2，客机对其余五人原版读回 STOP 2→1→0；施术者移动后继续交接。客机主动发起待实测。"
     },
     "p030/BATTLE_ABILITY_ICE_IMPALE": {
       "level": "live",

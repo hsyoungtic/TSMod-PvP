@@ -87,9 +87,10 @@ local step = upvalue(OnActiveUnitPlayer, "spectateStep")
 local inspect = upvalue(step, "inspectUnit")
 local readSnapshot = upvalue(inspect, "snapshot")
 local realOpen = io.open
-local function wireSnapshot(active, field, statuses)
+local function wireSnapshot(active, field, statuses, extraUnits)
   local raw = "abcdefabcdef 2 0 0 0 " .. active .. " 120 0 0 1 0 -1 1 1 1 " .. os.time()
-    .. "|11|-|1-1,9:10,110,110,2,0,north;2-1,8:9,40,40,2,0,south|-|-|-|" .. field .. "|-|-|" .. (statuses or "")
+    .. "|11|-|1-1,9:10,110,110,2,0,north;2-1,8:9,40,40,2,0,south"
+    .. (extraUnits or "") .. "|-|-|-|" .. field .. "|-|-|" .. (statuses or "")
   io.open = function() return {read=function() return raw end, close=function() end} end
   local result = readSnapshot()
   io.open = realOpen
@@ -104,6 +105,11 @@ local effects = wireSnapshot("1-1", "-", "1-1:k:3:1-1:o:o;2-1:z:2:1-1:0:s").stat
 assert(not wireSnapshot("1-1", "-", "1-1:c:9:2-1:0:e"))
 local pairsWire = wireSnapshot("1-1", "-", "1-1:d:2:2-1:0:m;2-1:c:99:1-1:e:e").statuses
 assert(pairsWire["2-1"].c.turns == 99 and pairsWire["1-1"].d.turns == 2)
+steamActors["1-5"] = {name = "Fifth unit"}
+local fifth = wireSnapshot("1-5", "-", "1-5:d:2:2-1:0:m;2-1:c:99:1-5:e:e",
+  ";1-5,10:10,40,40,2,0,north")
+assert(fifth.active == "1-5" and fifth.statuses["2-1"].c.source == "1-5")
+steamActors["1-5"] = nil
 assert(not wireSnapshot("1-1", "-", "1-1:k:30:1-1:o:o"))
 assert(effects["1-1"].k.origin == "o" and effects["2-1"].z.source == "1-1")
 assert(not wireSnapshot("1-1", "-", "1-1:k:3:1-1:o:s"))

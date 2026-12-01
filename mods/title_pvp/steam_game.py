@@ -231,12 +231,12 @@ def main():
             elif args.field_objects:
                 from wall_hp_lab import verify_wall_hp_bridge
                 verify_wall_hp_bridge(args.guest / EXE, terrain_bridge=True)
+            elif args.buff_read:
+                from buff_read_lab import verify_buff_read_bridge
+                verify_buff_read_bridge(args.guest / EXE, write=True, terrain_bridge=args.terrain_bridge)
             elif args.terrain_bridge:
                 from terrain_lab import verify_terrain_bridge
                 verify_terrain_bridge(args.guest / EXE)
-            elif args.buff_read:
-                from buff_read_lab import verify_buff_read_bridge
-                verify_buff_read_bridge(args.guest / EXE, write=True)
         elif args.field_objects:
             from terrain_lab import verify_terrain_bridge
             from wall_hp_lab import verify_wall_hp_bridge

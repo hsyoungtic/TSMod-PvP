@@ -14,6 +14,7 @@ param(
     [string]$Match,
     [switch]$StatusBridge,
     [switch]$BuffRead,
+    [switch]$SkillBridge,
     [switch]$IceWalls,
     [switch]$TurnPreview,
     [switch]$NativeTurnBar,
@@ -24,7 +25,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-if ($IceWalls -and ($StatusBridge -or $BuffRead)) { throw '冰墙验证需要独立的地形桥对局' }
+if ($IceWalls -and ($StatusBridge -or $BuffRead -or $SkillBridge)) { throw '冰墙验证需要独立的地形桥对局' }
+if ($SkillBridge -and $StatusBridge) { throw '地形与增益组合需要独立于异常状态桥运行' }
 if ($NativeTurnBar -and $NoNativeTurnBar) { throw '行动条启用与禁用参数互斥' }
 
 if (-not $Pak) {
@@ -62,7 +64,7 @@ $defaultBar = (Test-Path -LiteralPath $turnModule) -and
     (Select-String -LiteralPath $turnModule -Pattern '^TURN_BAR_DEFAULT = True$' -Quiet)
 if ($defaultBar -and -not $TurnPreview -and -not $NoNativeTurnBar) { $NativeTurnBar = $true }
 if ($NativeTurnBar) { $TurnPreview = $true }
-if ($TurnPreview -and -not $defaultBar -and ($IceWalls -or $StatusBridge -or $BuffRead)) {
+if ($TurnPreview -and -not $defaultBar -and ($IceWalls -or $StatusBridge -or $BuffRead -or $SkillBridge)) {
     throw '旧版行动预览需要独立的验证对局'
 }
 $hostRoot = Join-Path $PSScriptRoot 'build/pvp_lab/title-pvp/runtime'
@@ -126,10 +128,15 @@ if ($StatusBridge) {
     $guestOptions += '--status-duration', '--status-write'
     $bridgeOptions += '--status-bridge'
 }
-if ($BuffRead) {
+if ($BuffRead -or $SkillBridge) {
     $hostOptions += '--buff-read'
     $guestOptions += '--buff-read'
     $bridgeOptions += '--effects-test', '--buff-read'
+}
+if ($SkillBridge) {
+    $hostOptions += '--terrain-bridge'
+    $guestOptions += '--terrain-bridge'
+    $bridgeOptions += '--terrain-bridge'
 }
 if ($IceWalls) {
     $hostOptions += '--terrain-bridge'
