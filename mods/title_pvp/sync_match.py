@@ -37,6 +37,17 @@ EXACT_STATUS = re.compile(
 BUFF_UNIT = re.compile(rf"([12]-[1-3]):([0-9]{{{len(BUFF_IDS)}}})")
 STATUS_KIND = {"P": "P", "B": "B", "S": "S", "T": "S", "K": "S", "G": "P"}
 ITEM_RECEIPT = re.compile(r"(ITEM_[A-Z0-9_]{1,59}):([0-9]{1,2}):([0-9]{1,2})")
+MOVE_BUFFS = {"BATTLE_BUFFEFFECT_B_MOV_UP_II": 1, "BATTLE_BUFFEFFECT_DB_MOV_DOWN_II": -1}
+JUMP_BUFFS = {"BATTLE_BUFFEFFECT_B_JMP_UP_II": 1}
+
+
+def buff_delta(durations, bonuses):
+    applied = 0
+    for effect, bonus in bonuses.items():
+        index = BUFF_IDS.index(effect)
+        if index < len(durations) and durations[index] != "0":
+            applied += bonus
+    return applied
 
 
 class Match:
@@ -322,7 +333,10 @@ class Match:
         occupied = {unit["cell"]: unit["seat"] for unit in self.units.values() if unit["hp"] > 0}
         walls = self.field_walls()
         stats = self.stats[self.active]
-        budget = stats["move"] if stats else 4
+        durations = self.buff_durations.get(self.active, "")
+        budget = max(0, (stats["move"] if stats else 4) + buff_delta(durations, MOVE_BUFFS))
+        jump_up = max(0, (stats["jump_up"] if stats else 2) + buff_delta(durations, JUMP_BUFFS))
+        jump_down = max(0, (stats["jump_down"] if stats else 2) + buff_delta(durations, JUMP_BUFFS))
         if stats and (passive := stats.get("nearby_enemy_move")):
             x, y = self.xy(origin)
             height = self.board[origin]
@@ -346,7 +360,7 @@ class Match:
                 if neighbor in occupied and (not self.original or occupied[neighbor] != active_seat):
                     continue
                 difference = self.board[neighbor] - self.board[cell]
-                if difference > (stats["jump_up"] if stats else 2) or -difference > (stats["jump_down"] if stats else 2):
+                if difference > jump_up or -difference > jump_down:
                     continue
                 visited.add(neighbor)
                 queue.append((neighbor, distance + 1))

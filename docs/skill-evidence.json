@@ -1,5 +1,14 @@
 {
   "runs": {
+    "2026-12-01-buff-skills-b": {
+      "date": "2026-12-01",
+      "deployment": "build/title_pvp_buffs/deployment.json",
+      "deployment_sha256": "9d2ec6f658b4769dc1a9597d23e7e7ba90185924ba981d0adb23209c8cdaa149",
+      "pak": "build/title_pvp_buffs/TitlePvP_P.pak",
+      "pak_sha256": "5bbb317c488e07bd5c02f326ad0837667f8e91de836fde6c46ccd1c9c7432d13",
+      "log": "build/title_pvp_buffs/run-skill-probe.log",
+      "note": "第三批属性增益 5 招。verify_skill_contract 73 条结算、105 条准入；verify_engine_ice 覆盖增益回报与移动可达格；真实引擎隔离主机探针 5 招均 native/ok。"
+    },
     "2026-12-01-field-stock-street": {
       "date": "2026-12-01",
       "map": "street",
@@ -682,6 +691,31 @@
     }
   },
   "skills": {
+    "p003/BATTLE_ABILITY_MOVE_UP_2": {
+      "level": "automated",
+      "run": "2026-12-01-buff-skills-b",
+      "note": "verify_engine_ice：MOV_UP_II 与 JMP_UP_II 各 3 回合经原版回报，房间可达格随移动增益扩增；真实引擎探针 native/ok，TP 4→3"
+    },
+    "p008/BATTLE_ABILITY_MOV_UP_P008": {
+      "level": "automated",
+      "run": "2026-12-01-buff-skills-b",
+      "note": "verify_engine_ice：MOV_UP_II 3 回合，房间移动预算 +1；真实引擎探针 native/ok，TP 3→2"
+    },
+    "p016/BATTLE_ABILITY_WIDE_SLASH": {
+      "level": "automated",
+      "run": "2026-12-01-buff-skills-b",
+      "note": "verify_skill_contract 准入与结算；AGI_DOWN_II_M 与 MOV_DOWN_II 各 3 回合；真实引擎探针 native/ok，TP 3→1，该次未命中"
+    },
+    "p023/BATTLE_ABILITY_FORTRESS_P023": {
+      "level": "automated",
+      "run": "2026-12-01-buff-skills-b",
+      "note": "verify_skill_contract 准入与结算；DEF_UP_II_L 与 MOV_DOWN_II 各 3 回合；真实引擎探针 native/ok，TP 3→2"
+    },
+    "p028/BATTLE_ABILITY_HP4_ATK": {
+      "level": "automated",
+      "run": "2026-12-01-buff-skills-b",
+      "note": "verify_skill_contract 准入与结算；DB_MOV_DOWN_II 3 回合；真实引擎探针 native/ok，TP 3→1，目标 HP 500→354"
+    },
     "p010/BATTLE_ABILITY_ICE_WALL": {
       "level": "live",
       "run": "2026-12-01-ice-wall-hall",

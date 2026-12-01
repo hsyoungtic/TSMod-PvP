@@ -288,6 +288,30 @@ def verify(folder):
     assert all(value == empty_buffs for key, value in room.buff_durations.items() if key != "1-2")
     print("Assist [TP0] mirrors the host's TP-zero ally result from a group cast.")
 
+    move_effect = BUFF_IDS.index("BATTLE_BUFFEFFECT_B_MOV_UP_II")
+    slow_effect = BUFF_IDS.index("BATTLE_BUFFEFFECT_DB_MOV_DOWN_II")
+
+    def reach_with(unit_buffs):
+        nonlocal room
+        room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                     ice_test=True, buff_read=True)
+        order(1, "ready")
+        order(2, "ready")
+        order(1, "engine_next", buff_handoff("1-2", unit_buffs))
+        assert room.active == "1-2"
+        return room.reachable()
+
+    base = reach_with(empty_buffs)
+    effects = list(empty_buffs)
+    effects[move_effect] = "3"
+    boosted = reach_with("".join(effects))
+    assert base < boosted
+    effects = list(empty_buffs)
+    effects[slow_effect] = "3"
+    slowed = reach_with("".join(effects))
+    assert slowed < base
+    print("Movement buffs expand or shrink the room's reachable cells until expiry.")
+
     setup = json.loads((folder / "demo-teleport.json").read_bytes())
     for element in ("FIRE", "ICE"):
         extended = rules["units"]["p018"]["combat"]["native_moves"][f"BATTLE_ABILITY_{element}_MAGIC_P018"]

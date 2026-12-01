@@ -385,6 +385,19 @@ Lua 桩回归：`py mods/title_pvp/tests/verify_skill_probe.py`。
 
 证据来自房间模拟、Lua 桩和静态/二进制检查。三条技能的双端原游戏实机确认待补。见 [技能证据](skill-evidence.json) 的 `2026-12-01-skills-batch-a`。
 
+## 关闭技能第三批：属性增益
+
+`build/title_pvp_buffs`（`--skill-probe`）接入 5 条以原版 `BuffEffectId` 结算的关闭技能：本尼迪克 `Bird of Prey`、艾拉德尔 `Sprint`、奥罗拉 `Wide Slash`、弗拉纳甘 `Fortress`、德西玛尔 `HP4_ATK`。`buff_schema.py` 新增 `MOV_UP_II`、`JMP_UP_II`、`DB_MOV_DOWN_II`、`DB_AGI_DOWN_II_M`、`DEF_UP_II_L`；`original_combat.py` 允许带增减益的 `FRONT3` 与 `EXISTS_UNIT_HP4` 伤害招；`sync_match.py` 的 `reachable()` 按 `MOV_UP_II`/`DB_MOV_DOWN_II` 调整移动预算、按 `JMP_UP_II` 调整跳跃，客机提交移动前使用同一批可达格。
+
+| 检查 | 结果与类型 |
+| --- | --- |
+| verify_skill_contract | 通过。73 条结算契约、105 条准入契约，共 1600/630 次状态访问与 17,396/5,040 次转移断言。 |
+| verify_engine_ice | 通过。新增移动增益使房间可达格严格扩增、减速严格收缩；原有增益与冰火回归无变化。 |
+| verify_host_actions、verify_skill_probe、verify_spectator_lua、verify_remote_weapon_lua、verify_field_objects | 通过。房间、Lua 桩、客机等待与场地对象无回归。 |
+| 真实引擎探针 | `build/title_pvp_buffs` 隔离主机，5 招均 `native/ok`：`MOVE_UP_2` TP 4→3；`MOV_UP_P008` TP 3→2；`FORTRESS_P023` TP 3→2；`WIDE_SLASH` TP 3→1（该次未命中）；`HP4_ATK` TP 3→1、目标 HP 500→354。 |
+
+探针只确认施放、费用和直接伤害；增益时长与客机镜像由 `verify_engine_ice` 和增益桥覆盖。日志见 `build/title_pvp_buffs/run-skill-probe.log`，证据见 [技能证据](skill-evidence.json) 的 `2026-12-01-buff-skills-b`。
+
 ## 保留的实机观察
 
 - **`title_pvp_buff_mirror` 大厅回环。** 本尼迪克对 `10:15` 的主机剑兵施放 Bulwark，扣 TP `3 → 2`，主机回报强化双防各 3 回合。客机逐项读回强化物防 `DEF_UP_III_S` 和强化魔防 `MDF_UP_III_S`，rev 8、11、23、35 依次为 3、2、1、0。双方基础双防均为 0，rev 35 均切至客机克伦蒂。

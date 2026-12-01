@@ -1,5 +1,13 @@
 # PvP 更新日志
 
+## 2026-12-01 关闭技能第三批：属性增益
+
+- 接入本尼迪克 `Bird of Prey`、艾拉德尔 `Sprint`、奥罗拉 `Wide Slash`、弗拉纳甘 `Fortress`、德西玛尔 `HP4_ATK`。五招均以原版 `AddBuffDebuffToUnit` 结算并经增益读取桥回报。
+- `buff_schema.py` 新增 `MOV_UP_II`、`JMP_UP_II`、`DB_MOV_DOWN_II`、`DB_AGI_DOWN_II_M`、`DEF_UP_II_L`；`original_combat.py` 放行带增减益的 `FRONT3` 与 `EXISTS_UNIT_HP4` 伤害招。
+- `sync_match.py` 的可达格按 `MOV_UP_II`/`DB_MOV_DOWN_II` 调整移动预算、按 `JMP_UP_II` 调整跳跃，客机移动提交与房间校验使用同一结果。
+- 契约 73 条结算、105 条准入，房间与 Lua 回归全部通过；真实引擎隔离主机探针 5 招均 `native/ok`。技能目录开放 175→181，关闭 28→22（同时恢复冰墙的既有实机证据）。
+- 证据见 [测试记录](testing.md#关闭技能第三批属性增益) 和 [技能证据](skill-evidence.json) 的 `2026-12-01-buff-skills-b`。
+
 ## 2026-12-01 网页竞价布阵
 
 - 新增 `draft_server.py` 与 `draft.html`。两名玩家在本地各开一个浏览器标签页，用房间码加入，完成单位暗标竞价、物品拍卖和双方布阵。

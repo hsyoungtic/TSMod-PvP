@@ -270,6 +270,7 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
         impact = enum(data["eAttackEvaluationType"])
         if (target not in {"FOR_FRIEND", "FOR_ENEMY"}
                 or (shape not in {"POINT", "EXISTS_UNIT_TP", "EXISTS_UNIT"}
+                    and not (impact == "DAMAGE" and shape in {"FRONT3", "EXISTS_UNIT_HP4"})
                     and (data["SelfId"], shape, impact) !=
                     ("BATTLE_ATTACKPARAM_ABILITY_SPEECH", "CIRCLE", "STATUS_EFFECT"))
                 or impact not in {"BUFF", "DEBUFF", "OTHER", "DAMAGE", "STATUS_EFFECT"}
