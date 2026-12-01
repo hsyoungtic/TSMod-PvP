@@ -529,7 +529,7 @@ function GetTeamId(query)
   if kind == "DB" then effect = kind .. "_" .. effect end
   if action == "W" then
     writes[#writes+1] = effect .. ":" .. turns
-    if effect ~= "MDF_UP_III_S" then nativeBuffs[effect] = tonumber(turns) end
+    if effect ~= "MDF_UP_III_S" or turns == "0" then nativeBuffs[effect] = tonumber(turns) end
     if invalidateEarlierRead and effect == "SPD_UP_II_S" then nativeBuffs.STR_UP_III_S = 0 end
   end
   return nativeBuffs[effect] or 0
@@ -551,6 +551,19 @@ invalidateEarlierRead = true
 assert(not render(state) and nativeBuffs.STR_UP_III_S==0)
 invalidateEarlierRead = false
 assert(render(state) and nativeBuffs.STR_UP_III_S==3)
+local dispelled = {}
+for i, id in ipairs(nativeBuffIds) do
+  local digit = state.buffDurations["1-1"]:sub(i,i)
+  dispelled[i] = id:match("^BATTLE_BUFFEFFECT_B_") and "0" or digit
+end
+state.buffDurations["1-1"] = table.concat(dispelled)
+local previousWrites = #writes
+assert(render(state) and #writes==previousWrites+7)
+for i=previousWrites+1,#writes do
+  assert(writes[i]:match("_UP_.*:0$"), writes[i])
+end
+assert(nativeBuffs.DEF_UP_III_S==0 and nativeBuffs.MDF_UP_III_S==0)
+assert(nativeBuffs.DB_MDF_DOWN_III_L_5T==5 and nativeBuffs.DB_DEF_DOWN_II_S==3)
 state.buffRead = false
 GetTeamId = nil
 print("Guest mirrors the host's specific buff variants and waits for duration readback.")

@@ -14,7 +14,7 @@
 ## 当前状态
 
 <!-- skill-coverage:begin -->
-技能目录共 203 条，已开放 181 条，其中 42 条有实机证据、139 条通过自动回归、0 条已有代码，另有 22 条关闭。
+技能目录共 203 条，已开放 183 条，其中 42 条有实机证据、141 条通过自动回归、0 条已有代码，另有 20 条关闭。
 <!-- skill-coverage:end -->
 
 - 已打通：固定大厅双端开局与 Ready、主机原版结算、普攻与技能、位移和交换、火冰地形反应与融雪清雪、毒/黑暗/睡眠/活化等状态、Bulwark/Raging Beast/Haste 等增益、库存道具、过量疗法、蓄力实验路径。
@@ -23,6 +23,7 @@
 
 ## 当前验证锚点
 
+- `build/title_pvp_elemental_dispel`：Blazing Chains 与 Glacial Moon 接入地形和增益组合。双席房间模型及 Lua 桩通过，覆盖半径 2 和逐项驱散。见 [火链与冰月](docs/testing.md#blazing-chains-与-glacial-moon)。
 
 - `build/title_pvp_battle_funds_v3`：隔离双端确认客机乾坤一掷扣 7,500，伤害、魅惑、到期与交接一致，剩余 2,500 时无法再次施放。本次实测关闭原版行动条，主线默认开启。见 [双席余额验证](docs/testing.md#双席战斗余额)。
 

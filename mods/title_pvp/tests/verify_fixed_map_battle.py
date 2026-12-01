@@ -403,6 +403,28 @@ execute(state,"caster",{Category=1,AttackParam="ICE_MAGIC",InfoGopId=iceSkill},
 assert(areaReported and not sampled["8:6"] and sampled["9:7"] and tp==1)
 print("Area ice reports only the valid tiles that the native engine froze after execution.")
 
+iceSkill = "BATTLE_ABILITY_ICE_SPECIAL"
+setup.map.battlefield["11:7"] = true
+setup.map.battlefield["10:6"] = true
+setup.map.battlefield["11:8"] = true
+sampled, froze, areaReported = {}, false, false
+function IsFreezing(x,y)
+  local cell = x .. ":" .. y
+  assert(froze and setup.map.battlefield[cell], cell)
+  sampled[cell] = true
+  return cell=="8:6" or cell=="11:7"
+end
+get(execute,"send",function(_, verb, report)
+  assert(verb=="native_result" and report:match("@8:6;11:7$"), report)
+  areaReported = true
+  return true
+end)
+tp = 5
+execute(state,"caster",{Category=1,AttackParam="ICE_SPECIAL",InfoGopId=iceSkill},
+  iceSkill,"9:7",false,{terrain="ice_area",terrainRadius=2},state)
+assert(areaReported and sampled["8:6"] and sampled["11:7"] and sampled["10:6"] and not sampled["11:8"])
+print("Glacial Moon samples axial and diagonal radius-two tiles and excludes the next ring.")
+
 do
   local oldReserved, oldOpponentHp, oldTp = reserved, opponentHp, tp
   local withFunds = get(OnActiveUnitPlayer, "withBattleFunds")

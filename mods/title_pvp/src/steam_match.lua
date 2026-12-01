@@ -1746,11 +1746,13 @@ if setup and setup.steam and TSModTitlePvPActive then
         end
       else
         if terrain == "ice_area" or terrain == "fire_area" then
-          add(centerX - 1, centerY)
-          add(centerX, centerY - 1)
-          add(centerX, centerY)
-          add(centerX, centerY + 1)
-          add(centerX + 1, centerY)
+          local radius = support.terrainRadius or 1
+          for dx = -radius, radius do
+            local height = radius - math.abs(dx)
+            for dy = -height, height do
+              add(centerX + dx, centerY + dy)
+            end
+          end
         else
           add(centerX, centerY)
         end

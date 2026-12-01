@@ -1542,6 +1542,10 @@
       "run": "2026-12-01-hall-haste-action-start",
       "note": "大厅客机吉拉自施及给剑兵施放，主机各扣 1 TP，客机分别读回速度 4；吉拉 rev 71 归零并交接，剑兵剩 2；行动条前后位置待核对"
     },
+    "p004/BATTLE_ABILITY_FLAME_CHAIN": {
+      "level": "automated",
+      "note": "verify_engine_ice 与 verify_skill_contract。双席发起、主机扣 2 TP、单格火与移动下降回报、拒绝范围外或不完整回报"
+    },
     "p005/BATTLE_ABILITY_STATUS_CURE_MAGIC": {
       "level": "automated",
       "note": "verify_host_actions 与 verify_spectator_lua；模拟主机扣 1 TP 同时清中毒和失明并保留另一单位的睡眠；客机清除后读回"
@@ -1579,6 +1583,10 @@
     "p010/BATTLE_ABILITY_ICE_MAGIC": {
       "level": "live",
       "note": "title_pvp_area_ice 双端回环；客机发起、五格读回、TP 3→1，随后移动并交接"
+    },
+    "p010/BATTLE_ABILITY_ICE_SPECIAL": {
+      "level": "automated",
+      "note": "verify_engine_ice、verify_fixed_map_battle 与 verify_spectator_lua。双席发起，模拟主机扣 4 TP、半径 2 冻格并驱散命中敌军增益，保留减益与独立状态，客机按效果逐项清除"
     },
     "p010/BATTLE_ABILITY_ICE_SPIKE": {
       "level": "live",

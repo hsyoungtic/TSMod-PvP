@@ -245,14 +245,18 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             "BATTLE_ATTACKPARAM_ABILITY_ICE_ARROW", "BATTLE_ATTACKPARAM_ABILITY_ICY",
         }:
             return "ice"
-        if element == "FIRE" and key in {
+        if element == "FIRE" and shape == "POINT" and key in {
             "BATTLE_ATTACKPARAM_ABILITY_LONG_FIRE_ARROW", "BATTLE_ATTACKPARAM_ABILITY_FLAME_CHAIN",
-        } and shape == "POINT":
+        }:
             return "fire_point"
         if element == "ICE" and key == "BATTLE_ATTACKPARAM_ABILITY_ICE_SPECIAL" and shape == "CIRCLE":
             return "ice_area"
         if element == "FIRE" and key == "BATTLE_ATTACKPARAM_ABILITY_FIRE_CARNIVAL" and shape == "FRONT5":
             return "fire_front5"
+        if (element, key, shape, data["fEffectiveRangeLevel"]) == (
+            "ICE", "BATTLE_ATTACKPARAM_ABILITY_ICE_SPECIAL", "CIRCLE", 2,
+        ):
+            return "ice_area"
         if shape == "CIRCLE" and data["fEffectiveRangeLevel"] == 1:
             if element == "ICE" and key in {
                 "BATTLE_ATTACKPARAM_ABILITY_ICE_MAGIC", "BATTLE_ATTACKPARAM_ABILITY_ICE_MAGIC_P018",
@@ -286,6 +290,15 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
         target = enum(data["eTargetCategory"])
         shape = enum(data["eEffectableRangeType"])
         impact = enum(data["eAttackEvaluationType"])
+        if ((data["SelfId"], target, shape, impact, data["BuffEffectId"]) == (
+            "BATTLE_ATTACKPARAM_ABILITY_ICE_SPECIAL", "FOR_ENEMY", "CIRCLE", "DAMAGE",
+            "BATTLE_BUFFEFFECTATK_DB_UN_BUFF",
+        ) and terrain_effect(data) == "ice_area" and not data["bFriendlyFire"]):
+            removal = values(buff_tables[0].get(data["BuffEffectId"], {}))
+            if (removal.get("bRemoveBuffAll") is True
+                    and removal.get("bRemoveDebuffAll") is False and removal.get("bApply") is False
+                    and all(removal.get(f"BuffEffect{i}") == "None" for i in range(1, 5))):
+                return "DAMAGE", 0
         additional_shapes = {
             ("BATTLE_ATTACKPARAM_ABILITY_SPEECH", "CIRCLE", "STATUS_EFFECT"),
             ("BATTLE_ATTACKPARAM_ABILITY_WIDE_SLASH", "FRONT3", "DAMAGE"),

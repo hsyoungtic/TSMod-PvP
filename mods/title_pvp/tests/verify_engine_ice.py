@@ -45,6 +45,13 @@ def verify_buff_catalog():
 
     units = export_with(different_attack_id)
     assert units["p005"]["combat"]["native_moves"]["BATTLE_ABILITY_ACCELERATION"]["buff_sync"]
+
+    def remove_both_kinds(name, table):
+        if name == "GOP_Battle_BuffEffectAtk":
+            table["BATTLE_BUFFEFFECTATK_DB_UN_BUFF"]["bRemoveDebuffAll"]["v"] = True
+
+    units = export_with(remove_both_kinds)
+    assert "buff" in units["p010"]["combat"]["native_blocked"]["BATTLE_ABILITY_ICE_SPECIAL"]
     print("Shared buff admission depends on effect support and duration, independent of the attack ID.")
 
 
@@ -643,7 +650,99 @@ def verify_native_preview(folder):
     print("Native preview authority, duplicate units, wire snapshot, and stale preview clearing verified.")
 
 
+def verify_elemental_dispel(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+
+    def durations(*effects):
+        slots = list("0" * len(BUFF_IDS))
+        for effect in effects:
+            slots[BUFF_IDS.index("BATTLE_BUFFEFFECT_" + effect)] = "3"
+        return "".join(slots)
+
+    penalties = ("DB_MOV_DOWN_II", "DB_DEF_DOWN_II_S")
+    mixed = durations("B_DEF_UP_III_S", "B_MDF_UP_III_S", "B_SPD_UP_II_S", *penalties)
+
+    for hero, skill, cost, terrain, radius in (
+        ("p004", "BATTLE_ABILITY_FLAME_CHAIN", 2, "fire_point", 0),
+        ("p010", "BATTLE_ABILITY_ICE_SPECIAL", 4, "ice_area", 2),
+    ):
+        move = rules["units"][hero]["combat"]["native_moves"][skill]
+        assert (move["tp"], move["terrain"], move["radius"], move["buff_sync"]) == (cost, terrain, radius, True)
+        for seat in (1, 2):
+            setup = json.loads((folder / "demo-stat-conditions.json").read_bytes())
+            setup["teams"][seat - 1][0]["unit"] = hero
+            room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                         ice_test=True, buff_read=True, status_bridge=True)
+            actor, ally, reserve = (f"{seat}-{i}" for i in (1, 2, 3))
+            hit, miss, outside = (f"{3 - seat}-{i}" for i in (1, 2, 3))
+            cells = {actor: "9:8", ally: "8:11", reserve: "11:8",
+                     hit: "11:11" if radius else "9:11", miss: "8:12", outside: "9:14"}
+
+            def command(player, action, target=None):
+                room.command(player, dict(revision=room.revision, action=action, target=target))
+
+            def reject(player, action, target):
+                previous = (room.revision, room.units.copy(), room.frozen.copy(),
+                            room.burning.copy(), room.statuses.copy(), room.buff_durations.copy(),
+                            room.native_pending)
+                try:
+                    command(player, action, target)
+                except ValueError:
+                    assert previous == (room.revision, room.units, room.frozen, room.burning,
+                                        room.statuses, room.buff_durations, room.native_pending)
+                    return
+                raise AssertionError(f"{skill}: invalid {action} accepted")
+
+            def snapshot(marker, rows):
+                return marker + ";".join(f"{key}:{value}" for key, value in rows.items())
+
+            def unit_rows(settled=False):
+                rows = []
+                for key, unit in room.units.items():
+                    hp, tp = unit["hp"], int(unit["tp"])
+                    fields = (hp, hp - 25 * (key == hit), tp, tp - cost * (key == actor)) if settled else (hp, tp)
+                    rows.append(":".join(map(str, (key, *fields, cells[key], unit["facing"]))))
+                return ";".join(rows)
+
+            command(1, "ready")
+            command(2, "ready")
+            before = dict.fromkeys(room.units, mixed)
+            if not radius:
+                before[hit] = durations("B_DEF_UP_III_S", "DB_DEF_DOWN_II_S")
+            status_rows = dict.fromkeys(room.units, "-")
+            status_rows[hit] = "P3P0" + actor.replace("-", "")
+            status = snapshot("@S:X;", status_rows)
+            command(1, "engine_next", f"{actor}@{unit_rows()}" + status + snapshot("@V:", before))
+            room.units[actor]["tp"] = 5
+            selection = f"{skill}@9:11"
+            room.buff_read = False
+            reject(seat, "native_begin", selection)
+            room.buff_read = True
+            command(seat, "native_begin", selection)
+            assert set(room.native_pending[2]) == ({hit, miss} if radius else {hit})
+            expected = before | {
+                hit: durations(*penalties) if radius else durations("B_DEF_UP_III_S", *penalties)
+            }
+            report = "south@" + unit_rows(settled=True)
+            tiles = "8:11;8:12;11:11" if radius else "9:11"
+            reject(1, "native_result", report + f"@{tiles}" + status)
+            reject(1, "native_result", report + f"@{tiles}" + status + snapshot("@V:", {hit: expected[hit]}))
+            reject(1, "native_result", report + "@8:13" + status + snapshot("@V:", expected))
+            complete = report + f"@{tiles}" + status + snapshot("@V:", expected)
+            reject(2, "native_result", complete)
+            old_hp = room.units[hit]["hp"]
+            command(1, "native_result", complete)
+            assert room.units[actor]["tp"] == 5 - cost and room.units[hit]["hp"] == old_hp - 25
+            assert room.buff_durations == expected and room.statuses[hit]["P"] == (3, actor, "0", "P")
+            assert room.buff_durations[ally] == room.buff_durations[outside] == room.buff_durations[miss] == mixed
+            assert (room.frozen if radius else room.burning) == set(tiles.split(";"))
+            guest = state_line("abcdefabcdef", room.view(2), 0, 0)
+            assert all(f"{key}:{value}" in guest for key, value in expected.items())
+    print("Blazing Chains and Glacial Moon: both seats, compound receipts, area, selective dispel, and atomic rejection.")
+
+
 if __name__ == "__main__":
     verify_buff_catalog()
     verify(Path(sys.argv[1]))
     verify_native_preview(Path(sys.argv[1]))
+    verify_elemental_dispel(Path(sys.argv[1]))

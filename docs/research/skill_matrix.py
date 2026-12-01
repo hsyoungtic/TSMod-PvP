@@ -51,12 +51,12 @@ def inventory(deployment, historic_names, zh_names, ledger):
                     route += " --optional-targets"
                 if move.get("self_landing") or move.get("impact_move"):
                     route = "host；guest --host-actions --optional-targets"
-                if move.get("terrain") or move["impact"] == "BULWARK":
+                if move.get("terrain") or move["impact"] == "BULWARK" or move.get("buff_sync"):
                     route += " --effects-test"
                 if move["impact"] == "BULWARK":
                     route += " --host-actions --buff-read（隔离回环）"
                 if move.get("buff_sync"):
-                    route += " --effects-test --host-actions --buff-read（隔离回环）"
+                    route += " --host-actions --buff-read（隔离回环）"
                 if move.get("terrain") in {"ice_tomb", "ice_line"}:
                     route += " --host-actions --terrain-bridge"
                 if move.get("terrain") == "ice_wall":

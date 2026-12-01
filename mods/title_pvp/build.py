@@ -175,6 +175,7 @@ def main():
                   "terrain": move.get("terrain", ""), "bulwark": move["impact"] == "BULWARK",
                   "buffSync": move.get("buff_sync", False),
                   "terrainReach": move["maximum"] if move.get("terrain") == "ice_line" else 0,
+                  **({"terrainRadius": move["radius"]} if move.get("terrain") in {"ice_area", "fire_area"} else {}),
                   "remote": (move["optional_move"] == "NONE" or move["impact"] == "SWAP_POSITION"
                              or move.get("self_landing", False) or move.get("impact_move", False)),
                   "nativeMoveTarget": move.get("self_landing", False) or move.get("impact_move", False),
