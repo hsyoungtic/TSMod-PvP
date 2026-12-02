@@ -1,138 +1,49 @@
-# Triangle Strategy 标题菜单 PvP
+# 《三角战略》标题菜单 PvP · TSMod-PvP
 
-**实战引擎 1.0** 在 Windows Steam 版标题菜单提供本地双端对战。全技能包覆盖 202 条计划内技能目录记录，支持每队 1 至 9 人及不等人数阵容。 [1.0 构建与启动](docs/pvp-engine-1.0.md) · [技能覆盖](docs/coverage.md) · [技术文档](docs/README.md)
+**实战引擎 1.0** 为 Windows x64 上的 Steam 版《三角战略》1.1.0 提供标题菜单双端对战。主机使用原版引擎结算，客机通过原版战斗界面下令并读回主机状态。 [1.0 版本说明](docs/pvp-engine-1.0.md)
 
-## TSMod: new recruits, cut battles and a save editor for Triangle Strategy
+- 支持每队 1 至 9 人及双方人数不同的阵容，部署仍受地图格位与布阵预算限制。 [自定义阵容](docs/experiments/harness-baselines.md#自定义人数对局存档)
+- 全技能包覆盖 30 名角色和 6 个士兵模板的 202 条计划内技能记录，含按单位统计的普攻。62 条有实机证据，139 条通过自动回归，1 条由原版被动同步。 [技能覆盖与例外](docs/coverage.md)
+- 本地双端已有 3v2 从大厅打到终局的实机记录。跨机全技能对局和完整客机演出仍待验收。 [完整对局](docs/experiments/harness-baselines.md#3v2-大厅完整实机)
 
-A mod for **Triangle Strategy** (PC / Steam, v1.1.0) with three parts:
+## 本地双端快速开始
 
-- **20 new recruits:** named characters and bosses from the story join your army for good.
-- **9 cut-content battles:** battles the developers drafted and cut, restored and playable.
-- **A save editor:** edit any value in a save, with every edit rated Safe / Risky / Dangerous.
+准备 Windows x64、Steam 版游戏、Python 3.11+、PowerShell 7、Lua 5.1 工具及 repak。首次构建需要从本机游戏准备原版资源。 [环境与资源准备](docs/experiments/harness-baselines.md#环境和原版资源)
 
-**PvP development line:** this branch's active work is a title-menu PvP mode built on top of TSMod. Start at [docs/README.md](docs/README.md) for architecture, native research, coverage and build/test instructions; current state is in [CURRENT_STATUS.md](CURRENT_STATUS.md); task tracking is in [GitHub Issues](https://github.com/hsyoungtic/TSMod-PvP/issues).
+在仓库根目录构建。已有同版本构建时可跳过这一步。重新构建请使用新的输出目录。
 
-Screenshots of the new content: [imgur album](https://imgur.com/a/MJwAZbd).
-
-## The recruits
-Booker, Clarus, Dragan, Erika, Exharme, Gustadolph, Idore, Jerrom, Kamsell, Landroi, Lyla, Patriatte, Plinius, Rufus,
-Silvio, Sorsley, Svarog, Sycras, Symon and Thalas.
-
-Each one fights with their own moves from the game, plus new abilities that fit the character. They promote with
-medals like the main cast and have their own weapon, upgrade tree and weapon skill. Their battle and menu sprites are
-their own, mounted ones included. Every recruit's classes, moves, weapon tree and stats: [characters/](characters/README.md).
-
-- **New Game:** nothing to do. All 20 join right after the Chapter 1 battle (when Anna joins), at the level the game
-  gives its own late joiners.
-- **A save started without the mod, or a New Game+ from one:** the game only creates character slots at New Game, so
-  add the recruits once with the save editor ("Add TSMod recruits"). They join at the next story scene or world-map
-  visit, at the same level a New Game would give them.
-- **Golden route:** at the Chapter 17 three-squad split, the recruits join the squads automatically. The save editor
-  can move any of them to another squad.
-
-## Cut-content battles
-Nine battles found in the game files, playable from the **Story Battles** list with "(Cut Content)" in the title:
-
-| Battle | What it is |
-|---|---|
-| The Tourney Final | A final round cut from Chapter 2: Serenoa and Roland face Maxwell and Julio for the title. |
-| Roland's Defiance | A cut Chapter 17 duel: when the vote favours Benedict's plan, Roland stands against Serenoa one on one. |
-| Frederica's Defiance | The same duel when the vote favours Roland's plan. |
-| Benedict's Defiance | The same duel when the vote favours Frederica's plan. |
-| Routing the Roselle (Draft) | An early draft of the battle against Jerrom: rain, barricades and Rufus at your side, on an older map. |
-| The Norzelia River (Test) | A test version of the battle against Avlora's ship: much the same fight, with a plain polygon staircase in place of the boarding mechanic. |
-| Fighting Idore (Early) | An earlier battle at the waterfall, with a different Hyzantine force and Roselle fighters against you. |
-| Fighting Lyla (Early) | An earlier battle in the streets of Hyzante, with a different enemy force. |
-| The Final Battle (Early) | An earlier final battle: Idore and the Hierophant together in the audience hall, surrounded by Automatons. |
-
-They're listed from the start, so their titles can spoil the story. Clearing one gives its rewards but no crown.
-What else was cut, and how these were restored: [CUT_CONTENT.md](CUT_CONTENT.md).
-
-## Save editor
-A standalone editor for any Triangle Strategy save, with or without the mod. It runs on Windows and on Steam Deck /
-Linux (Desktop Mode). Every edit is rated **Safe / Risky / Dangerous** from the game's own data, and Dangerous edits ask
-first. Before every write it backs up the whole save folder, and it won't write while the game is running.
-
-- **Units:** level, EXP, stats, class and weapon; learn or unlearn moves; **Learn all qualifying moves**;
-  promote and demote; un-buy weapon-tree nodes; export a unit to a file and import it into another save.
-- **Recruits:** add the TSMod recruits to any save; remove them; back up and restore a recruit; pick each recruit's
-  Golden route squad; **Scrub TSMod data**, which removes everything TSMod added to a save, as a way back to the unmodded game (not yet proven in game).
-- **Items and shop:** counts of items, materials, medals and accessories; set shop stock, or restock everything sold out.
-- **Quietus and unlocks:** Quietus orders, mental mock battles and character-story episodes.
-- **Story:** go back to any story point with a world-map marker, choosing from a tree of every chapter; jump forward
-  (experimental), replaying the branches and party changes on the way.
-- **Overview:** gold, the Scales of Conviction, script variables, story flags, and a Fast Chapter 1 battle switch.
-- **Issues:** a legality report for the whole save, with one-click fixes for common problems.
-- **Backups, Compare, Undo:** restore any backup; compare the save with another slot or a backup; undo and redo edits.
-- **Export crash logs:** packs the game's crash reports into one zip with your machine ids and user name removed.
-
-Setup and details: [tools/saveeditor/README.md](tools/saveeditor/README.md).
-
-## Install
-1. Download the latest `TSMod_v*.zip` from the [Releases](../../releases) page and unzip it.
-2. Close the game. In Steam, right-click Triangle Strategy → Manage → Browse local files, and open
-   `TRIANGLE_STRATEGY\Content\Paks`.
-3. Copy `TSMod_P.pak` into that folder, next to `TRIANGLE_STRATEGY-WindowsNoEditor.pak`. Keep the name as it is.
-4. The `SaveEditor` folder can go anywhere. On Windows, start it with `TSMod Save Editor.bat` (it needs Python 3.11 or
-   newer and offers to install it); on Steam Deck / Linux, run `sh "TSMod Save Editor.sh"`.
-
-**Steam Deck:** step-by-step guide in [STEAM_DECK.md](STEAM_DECK.md).
-
-**Back up your saves first** (`Documents\My Games\TRIANGLE_STRATEGY\Steam\<id>\SaveGames`).
-
-**Turn off Steam Cloud for Triangle Strategy before editing saves** (right-click the game → Properties → General →
-Steam Cloud). Otherwise Steam can replace a save the editor just wrote with its older cloud copy, or upload a modded
-save that then needs the pak on every PC you play on.
-
-## Good to know
-- A save that contains the recruits needs the pak installed to load. Don't remove the pak while you play such a save.
-- To uninstall, delete `TSMod_P.pak` and play saves made before installing (or a backup).
-- Recruit weapon trees cost gold only (the game's Materials screen has room for a fixed number of characters).
-- Exharme and Clarus are shown on foot in the roster and smithy lists; they ride in battle and in the detail menus.
-- **Reporting a crash:** in the save editor, click **Export crash logs…** on the Overview tab and attach the zip to
-  your report.
-
-## For modders
-- [SYSTEMS.md](SYSTEMS.md): how the game's battle data, AI, sprites, maps and scripts fit together, and what can be modded.
-- [SAVE_FORMAT.md](SAVE_FORMAT.md): the save file format (encryption, unit records, learned lists, weapon purchases).
-- [CUT_CONTENT.md](CUT_CONTENT.md): cut and unused content found in the game files (battles, scenes, abilities, the debug menu).
-
-Claims in these docs are tagged **[tested]** (proven in game), **[read]** (read from game data or scripts),
-**[community]** (reported by other modders) or **[inferred]**.
-
-## Building from source
-The repository holds the mod sources (`mods/`: data edits as JSON, Lua hooks) and the tools that build them
-(`tools/`). Data tables and scripts are read from your installed game at build time. A few edited game assets are
-included because the build packs them as they are: the cut battles' six levels (`mods/cut_battles/maps/out/`) and
-Dragan's trap actor and actor table (`mods/dragan_trap/src/`). The game's Lua XOR key (`lub_key.bin`) is included too.
-
-Requirements:
-- Python 3.11+ with `pycryptodome`.
-- [repak](https://github.com/trumank/repak) as `tools/repak/repak.exe`.
-- A Lua 5.1 compiler as `tools/lua51/luac5.1.exe`.
-- The game's Lua scripts, in three forms the build uses:
-  - extracted from the game pak, still encrypted, into `extracted_lub/` (`python tools/tspak.py extract <game pak> extracted_lub LuaScriptBin`);
-  - decrypted with `tools/lubcrypt.py dec` (it uses the 256-byte XOR key `lub_key.bin` in the repository root);
-  - decompiled with [unluac](https://sourceforge.net/projects/unluac/) into `decompiled/`, keeping the layout below `LuaScriptBin/Src/`.
-    The Lua hooks are appended to these sources.
-- The game's data tables as JSON (`python tools/dump_tables.py`, into `data/tables/`) if you regenerate a recruit
-  with `tools/gen_recruit.py`.
-
-If the game isn't in a standard Steam folder, set `TS_PAKS_DIR` to its `Content\Paks` folder. The full release pak:
-
-```
-python tools/build_mod.py mods/recruit_*_full mods/join_release mods/ch17g_split mods/dragan_trap mods/landroi_heroic_end mods/b2_hooks mods/c_hooks mods/d_hooks mods/cut_battles mods/npc_prohibit mods/fast_ch1 mods/unlock_repair mods/release_log mods/deploy_fix --name TSMod --out build
-python tools/verify_stage.py build
+```powershell
+$build = 'build/title_pvp_engine_v1_0_0'
+python -X utf8 mods/title_pvp/build.py $build
 ```
 
-## License
-The mod's code and data edits are MIT-licensed ([LICENSE](LICENSE)). Triangle Strategy and its assets belong to Square Enix.
+开启 Steam，关闭先前的游戏窗口和文件桥，再启动全技能双端。
 
-## Credits
-Thanks to the Triangle Strategy modding community for the groundwork this builds on, and to the authors of
-[repak](https://github.com/trumank/repak), [UAssetGUI](https://github.com/atenfyr/UAssetGUI) and unluac.
-Triangle Strategy is © Square Enix. This is an unofficial fan project, not affiliated with or endorsed by Square Enix.
+```powershell
+$build = 'build/title_pvp_engine_v1_0_0'
+pwsh -File .\start_pvp.ps1 -AllSkills -Pak "$build/TitlePvP_P.pak"
+```
 
----
-<sub>Made with AI assistance (Claude, by Anthropic), used for research, tooling and code; design decisions and
-in-game testing by the author.</sub>
+两端各从标题菜单进入「自定义对战」并点 Ready。使用自定义阵容时，在启动命令末尾加上 `-Match <对局 JSON 路径>`。对局结束后可在启动终端按 Ctrl+C 停止文件桥与失焦保活。 [构建、启动参数与日志](docs/testing.md)
+
+## 项目文档
+
+- [当前状态](CURRENT_STATUS.md) · [更新日志](docs/CHANGELOG.md) · [技术文档索引](docs/README.md)
+- [主机结算与同步协议](docs/architecture.md) · [任务与问题](https://github.com/hsyoungtic/TSMod-PvP/issues)
+
+## 历史资料
+
+早期 TSMod 的剧情招募、删减战斗和存档编辑器资料可查阅以下文档。
+
+- [剧情招募角色](characters/README.md) · [删减战斗](CUT_CONTENT.md)
+- [存档编辑器](tools/saveeditor/README.md) · [存档格式](SAVE_FORMAT.md) · [游戏系统](SYSTEMS.md)
+
+## 贡献者与致谢
+
+- **OpenAI Codex** 协助标题菜单 PvP 的引擎与技能接入、回归验证和开发文档整理。
+- **Claude（Anthropic）** 协助早期 TSMod 的研究、工具与代码。
+- 感谢《三角战略》模组社区和工具作者提供的研究与工具。 [repak](https://github.com/trumank/repak) · [UAssetGUI](https://github.com/atenfyr/UAssetGUI) · [unluac](https://sourceforge.net/projects/unluac/)
+
+## 许可
+
+模组代码和数据修改采用 MIT 许可。本项目是非官方玩家模组，《三角战略》及其游戏资产归 Square Enix 所有。 [LICENSE](LICENSE)
