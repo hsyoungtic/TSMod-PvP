@@ -1,5 +1,43 @@
 {
   "runs": {
+    "2026-12-02-mimic-heavy-smash": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "pak": "build/title_pvp_mimic_oriented/TitlePvP_P.pak",
+      "pak_sha256": "19d4c7b5396a3043ea817811dc2e9a22a56840a6611dd101812c3575b6be4fe5",
+      "fixture": "build/title_pvp_mimic_oriented/demo-mimic-heavy.json",
+      "host_log": "build/title_pvp_mimic_oriented/run-20261202-230548-host.log",
+      "guest_log": "build/title_pvp_mimic_oriented/run-20261202-230548-guest.log",
+      "host_casts": [
+        "1-1 move 9:10",
+        "1-1 BATTLE_ABILITY_HEAVY_SMASH 2-1"
+      ],
+      "guest_casts": [
+        "2-1 move 10:10",
+        "2-1 BATTLE_ABILITY_COPY_ABILITY 1-1",
+        "2-1 BATTLE_ABILITY_HEAVY_SMASH 1-1"
+      ],
+      "note": "碧可蕾塔复制重击后在 rev 65 登记蓄力。rev 76 双端确认自然释放，特拉维斯 HP 535→425。"
+    },
+    "2026-12-02-mimic-always-hit": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "pak": "build/title_pvp_mimic_sequence/TitlePvP_P.pak",
+      "pak_sha256": "671c3c2e787bc97d7a42d3f64907dc1c7f0453604b4cd43b9ab7db74ce5485b2",
+      "fixture": "build/title_pvp_mimic_sequence/demo-mimic-trish.json",
+      "host_log": "build/title_pvp_mimic_sequence/run-20261202-225531-host.log",
+      "guest_log": "build/title_pvp_mimic_sequence/run-20261202-225531-guest.log",
+      "host_casts": [
+        "1-1 move 10:10",
+        "1-1 BATTLE_ABILITY_ALWAYS_HIT 2-2"
+      ],
+      "guest_casts": [
+        "2-1 move 9:11",
+        "2-1 BATTLE_ABILITY_COPY_ABILITY 1-1",
+        "2-1 BATTLE_ABILITY_ALWAYS_HIT 1-1"
+      ],
+      "note": "Guest read back Trish HP 487 to 396 after using the copied command. Host receipt recorded Piccoletta TP 5 to 4. Completion gate used guest damage, after host settlement."
+    },
     "2026-12-02-mimic-blind-arrow": {
       "date": "2026-12-02",
       "map": "hall",
@@ -1302,7 +1340,7 @@
     "p027/BATTLE_ABILITY_COPY_ABILITY": {
       "level": "live",
       "run": "2026-12-02-mimic-blind-arrow",
-      "note": "客席复制与执行黑暗之箭通过隔离双端。房间模拟覆盖双席失败及成功后一次性消耗。当前复制目录限黑暗之箭。"
+      "note": "客席复制与执行黑暗之箭通过隔离双端。房间模拟覆盖双席失败及成功后一次性消耗。 百发百中和重击补验见 2026-12-02-mimic-always-hit 与 2026-12-02-mimic-heavy-smash。"
     },
     "p019/BATTLE_ABILITY_DOUBLE_ITEM": {
       "level": "live",

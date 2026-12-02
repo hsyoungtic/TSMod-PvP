@@ -12,6 +12,32 @@
 if setup and TSModTitlePvPActive and setup.steam
     and type(TSModInstallSteamProbe) == "function"
     and readLine("TSMod_TitlePvP.skill-probe") == "trace" then
+  if setup.seat == 1 then
+    local function traceNative(name, label)
+      local original = _G[name]
+      if type(original) ~= "function" then return end
+      _G[name] = function(...)
+        log("PvP sequence probe " .. label .. " start " .. tostring((...)))
+        local result = original(...)
+        log("PvP sequence probe " .. label .. " returned " .. tostring(result))
+        return result
+      end
+    end
+    traceNative("UseMimicAbilityCheck", "mimic check")
+    traceNative("PlaySequenceForBattleSimpleAbility", "simple ability")
+    traceNative("PlaySequenceForBattle", "attack")
+    traceNative("PlaySequence", "event")
+    local retry = _retry
+    if type(retry) == "function" then
+      function _retry(callback, ...)
+        if callback ~= SYS_WaitSequencePlaying then return retry(callback, ...) end
+        log("PvP sequence probe wait start")
+        local result = retry(callback, ...)
+        log("PvP sequence probe wait returned")
+        return result
+      end
+    end
+  end
   local stockDialog = DoMessageDialogChoice
   function DoMessageDialogChoice(text, yes, no)
     if type(text) == "string" and text:match("^Steam PvP: Player %d+$") then
@@ -92,12 +118,7 @@ if setup and TSModTitlePvPActive and setup.steam
   end
 
   local function supportFor(api, state, entry)
-    local actor = api.actors[state.active]
-    local support = actor and (actor.nativeSkills or {})[entry.skill]
-    local copy = (state.mimicCopies or {})[state.active]
-    if not support and copy and copy.skill == entry.skill then
-      support = (api.actors[copy.source].nativeSkills or {})[entry.skill]
-    end
+    local support = api.support(state, entry.skill)
     if type(support) ~= "table" then return nil end
     if type(support.commandId) ~= "string" or type(support.parameter) ~= "string" then return nil end
     return support

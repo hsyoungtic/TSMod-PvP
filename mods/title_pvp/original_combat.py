@@ -563,6 +563,25 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             **({"charge_idle_animation": data["iChargeTimeIdleAnim"]} if delayed else {}),
         }
 
+    def active_command(data, definition, command):
+        all_tp = (transfers_all_tp(data, definition)
+                  or decimal_hp_attack(data, definition) and data["fUseTP"] == -1)
+        cost = 1 if all_tp or charged_fire(data, definition) else max(0, command["tp"])
+        return dict(command, tp=cost, all_tp=all_tp, continues=bool(definition["bIsNotEndAction"]))
+
+    copy_catalog = {}
+    copy_eligible = set()
+    for key, row in abilities.items():
+        definition = values(row)
+        if (enum(definition["eAbilityCategory"]) != "COMMAND"
+                or not (definition.get("bEnableCopy") or definition.get("bEnableCopyAtEnemySide"))):
+            continue
+        if enum(definition["eAbilityClassType"]) == "COMMAND_STEAL":
+            continue  # Robbery is excluded from the PvP coverage plan.
+        copy_eligible.add(key)
+    rules["copy_eligible"] = sorted(copy_eligible)
+    rules["copy_catalog"] = copy_catalog
+
     for unit in rules["units"].values():
         param = values(params[unit["param"]])
         hero = unit["kind"] == "hero"
@@ -658,21 +677,21 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
                            and enum(definition["eOptionalEffect"]) == "CHANGE_DIRECTION")):
                 reasons.append("special_target")
             elif (command and "item_cost" not in reasons
-                  and (command["target"] != "FOR_ALL"
-                       or command["global_status"])
+                  and (command["target"] != "FOR_ALL" or command["global_status"])
                   and not (native_condition(data, definition) or command.get("cyclone"))):
                 moves[key] = command
             if reasons:
                 blocked[key] = reasons
             if command and reasons in ([], ["item_cost"]):
-                all_tp = (transfers_all_tp(data, definition)
-                          or decimal_hp_attack(data, definition) and data["fUseTP"] == -1)
-                cost = 1 if all_tp or charged_fire(data, definition) else max(0, command["tp"] - discounts.get(key, 0))
-                maximum = command["maximum"]
+                base_move = active_command(data, definition, command)
+                move = dict(base_move)
+                if not (move["all_tp"] or charged_fire(data, definition)):
+                    move["tp"] = max(0, move["tp"] - discounts.get(key, 0))
                 if key in {"BATTLE_ABILITY_FIRE_MAGIC_P018", "BATTLE_ABILITY_ICE_MAGIC_P018"} and not data["bDisableRangeExtend"]:
-                    maximum += magic_extension
-                move = dict(command, tp=cost, maximum=maximum, all_tp=all_tp,
-                            continues=bool(definition["bIsNotEndAction"]))
+                    move["maximum"] += magic_extension
+                if not reasons and key in copy_eligible:
+                    move["mimic_eligible"] = True
+                    copy_catalog.setdefault(key, base_move)
                 if reasons:
                     item_moves[key] = dict(move, item_cost=item_costs[key])
                 else:

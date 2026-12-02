@@ -153,6 +153,31 @@ assert(readPreview(alive, "2-1") == "-")
 print("Host preview preserves repeated units and drops a sample with an invalid active slot or unavailable cache.")
 
 local refreshBar = upvalue(OnActiveUnitPlayer, "refreshGuestNativeBar")
+local statusTurns = upvalue(report, "statusTurns")
+local originalReadStatus = upvalue(statusTurns, "readStatusDuration")
+function GetStatusEffectCount(query) return query == "@Q:" and -1 or 0 end
+upvalue(statusTurns, "readStatusDuration", function(_, kind)
+  if kind == "I" then return 2, "IMMOVABLE", "unmapped", 2, "0" end
+  return 0, "-", "-", 0, "-"
+end)
+local previous = {I = {source = "1-1", row = "I", origin = "0"}}
+local sourcePresent = true
+function GetUnitStatus(name)
+  if name ~= "Serenoa" or sourcePresent then return {Hp = 124, Tp = 3} end
+end
+function IsBattleUnitDead() return false end
+function IsValidActor(name) return name ~= "Serenoa" or sourcePresent end
+assert(statusTurns("Roland", true, previous) == nil, "an unexplained source mismatch must still be rejected")
+sourcePresent = false
+assert(statusTurns("Roland", true, previous) == "I2I000")
+assert(report({units = {["1-1"] = {hp = 97, cell = "8:11"}, ["2-1"] = {hp = 124, cell = "9:11"}},
+    statusBridge = true, statuses = {["2-1"] = previous}}, "0-0")
+    == "0-0@1-1:0:0:8:11:none;2-1:124:3:9:11:east@S:X;2-1:I2I000")
+previous.I.source = "-"
+assert(statusTurns("Roland", true, previous) == "I2I000")
+upvalue(statusTurns, "readStatusDuration", originalReadStatus)
+sourcePresent = true
+print("A defeated source leaves Immovable active and keeps an unrecognized live source strict.")
 local beforeCharge, targetCharge = "42c400000000000000000000", "42c800004120000041000000"
 local charge = {Roland = beforeCharge, Serenoa = targetCharge}
 local writes, refreshes, open = 0, 0, false
@@ -199,8 +224,22 @@ barState.ctRevision, barState.turns = 35, {"2-1", "2-1", "1-1"}
 charge.Roland = beforeCharge
 refreshBar(barState, "Roland", true)
 assert(writes == 3 and refreshes == 3 and not open and charge.Roland == beforeCharge)
+barState.ctRevision, barState.chargeWords = 37, "x;" .. targetCharge
+barState.turns = {"2-1", "1-1", "2-1", "1-1"}
+local oldGetCount = GetStatusEffectCount
+function GetStatusEffectCount(query)
+  assert(not query:match("^@C[TRD]:Serenoa$"), "a registered charge uses its own CT")
+  return oldGetCount(query)
+end
+masks.Serenoa = 2
+function WaitFrame() masks.Serenoa = 10 end
+refreshBar(barState, "Roland", true)
+assert(open and writes == 4 and refreshes == 5)
+barState.ctRevision, barState.chargeWords = 39, "y;" .. targetCharge
+refreshBar(barState, "Roland", true)
+assert(open and writes == 4 and refreshes == 6)
 setup.seat = 1
-print("Guest CT refresh applies once per handoff and restores corrected CT when the native queue differs.")
+print("Guest CT skips registered charges and special clocks, retries stale queues, and rolls back persistent mismatches.")
 
 local lease = {hostActions = true, statusBridge = true, winner = 0, revision = 38}
 upvalue(GetAIType, "snapshot", function() return lease end)

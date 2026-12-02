@@ -158,6 +158,10 @@ class Match:
             move.get("rain") for stats in self.stats.values() for move in stats["native_moves"].values()
         )
         self.weather = None
+        self.copy_catalog = rules.get("copy_catalog")
+        self.copy_eligible = rules.get("copy_eligible")
+        if self.copy_eligible is not None:
+            self.copy_eligible = frozenset(self.copy_eligible)
         self.mimic_copies = {}
         self.mimic_history = {}
         self.mimic_enabled = host_actions and any(
@@ -328,15 +332,20 @@ class Match:
         if len(sides) > 1 and (actor not in resolved or resolved[actor]["hp"] <= 0):
             raise ValueError("主机引擎返回了无效行动单位")
         self.validate_native_preview(preview, resolved)
+        charges, charge_events = self.read_charge_receipt(charge_receipt, resolved, handoff=True)
         if ct_separator:
             rows = ct.split(";")
-            if (not self.host_actions or len(rows) != sum(unit["hp"] > 0 for unit in resolved.values())
-                    or any(not re.fullmatch(r"[0-9a-f]{24}", row) for row in rows)
-                    or any(int(row[index:index + 8], 16) >= 0x7f800000 for row in rows for index in (0, 8, 16))):
+            roster = sorted(key for key, unit in resolved.items() if unit["hp"] > 0)
+            if not self.host_actions or len(rows) != len(roster):
                 raise ValueError("原版集气回报无效")
+            for key, row in zip(roster, rows):
+                if (row == "x" and key in charges) or (row == "y" and preview):
+                    continue
+                if (not re.fullmatch(r"[0-9a-f]{24}", row)
+                        or any(int(row[index:index + 8], 16) >= 0x7f800000 for index in (0, 8, 16))):
+                    raise ValueError("原版集气回报无效")
         status_snapshot = self.read_status_receipt(statuses, resolved)
         buff_snapshot = self.read_buff_receipt(buffs, resolved)
-        charges, charge_events = self.read_charge_receipt(charge_receipt, resolved, handoff=True)
         remaining_water = (self.puddles | self.snow_melt.keys() | reactions["W"]) - reactions["D"]
         remaining_ice = self.frozen - reactions["I"]
         if remaining_water & ((self.burning - expired_fire) | fire | remaining_ice) or fire & remaining_ice:
@@ -464,6 +473,8 @@ class Match:
                     buff_read=self.buff_read, buff_durations=self.buff_durations,
                     inventory=self.inventory, field_objects=self.field_objects,
                     mimic_copies=self.mimic_copies,
+                    mimic_offer=self.native_pending[3].get("mimic_offer")
+                    if self.native_pending and seat == 1 else None,
                     wind_sync=self.wind_sync, wind=self.wind,
                     rain_sync=self.rain_sync, weather=self.weather,
                     battle_funds=list(self.battle_funds.values()) if self.battle_funds is not None else None,
@@ -594,6 +605,21 @@ class Match:
         return {f"{x + dx}:{y + dy}" for dx in range(-radius, radius + 1)
                 for dy in range(-radius, radius + 1) if abs(dx) + abs(dy) <= radius} & self.board.keys()
 
+    def can_copy(self, source, skill):
+        if self.copy_eligible is not None:
+            return skill in self.copy_eligible
+        original = self.stats[source]["native_moves"].get(skill, {})
+        return bool(original.get("mimic_eligible"))
+
+    def copied_command(self, source, skill):
+        if self.copy_catalog is not None:
+            return self.copy_catalog.get(skill)
+        original = self.stats[source]["native_moves"].get(skill)
+        if original and original.get("mimic_eligible"):
+            return dict(original, tp=original.get("mimic_tp", original["tp"]),
+                        maximum=original.get("mimic_maximum", original["maximum"]))
+        return None
+
     def begin_native(self, seat, order):
         if self.actions_left <= 0:
             raise ValueError("本回合的攻击指令已用完")
@@ -606,10 +632,11 @@ class Match:
         if key != "basic" and not self.double_item_pending and "E" in self.statuses.get(self.active, {}):
             raise ValueError("沉默期间不能使用技能")
         attack = stats["native_moves"].get(key)
-        if attack is None and self.active in self.mimic_copies:
-            source, copied = self.mimic_copies[self.active]
-            if key == copied:
-                attack = dict(self.stats[source]["native_moves"][copied], mimic_use=True)
+        copy = self.mimic_copies.get(self.active)
+        if copy and key == copy[1]:
+            source, copied = copy
+            original = self.copied_command(source, copied)
+            attack = dict(original, mimic_source=source) if original else None
         if attack is None and self.inventory is not None:
             attack = stats.get("item_moves", {}).get(key)
         if not attack or cell not in self.board:
@@ -776,7 +803,8 @@ class Match:
             attack = dict(attack, mimic_key=key)
             if attack.get("mimic_copy"):
                 source = targets[0]
-                attack["mimic_offer"] = (source, self.mimic_history.get(source))
+                skill = self.mimic_history.get(source)
+                attack["mimic_offer"] = (source, skill if self.can_copy(source, skill) else None)
         remaining = max(0, self.deadline - self.clock())
         self.native_pending = (seat, self.active, targets, attack, remaining, cell, destination)
         if self.host_actions and seat == 2:
@@ -938,9 +966,9 @@ class Match:
             if start:
                 if not registration or registered or start[1] != registration[0] or start[1] in charges:
                     raise ValueError("原版蓄力登记回报无效")
-                actor, skill, cell = registration
-                charges[actor] = (self.revision + 1, skill, cell)
-                events.append(("S", actor, *charges[actor]))
+                actor, skill, cell, *source = registration
+                charges[actor] = (self.revision + 1, skill, cell, *source)
+                events.append(("S", actor, *charges[actor][:3]))
                 registered = True
                 continue
             result = re.fullmatch(r"([RC])([12]-[1-9]):([1-9][0-9]*)", entry)
@@ -950,14 +978,14 @@ class Match:
             charge = charges.pop(actor, None)
             if charge is None or str(charge[0]) != revision:
                 raise ValueError("原版蓄力结果不匹配登记")
-            events.append((outcome, actor, *charge))
+            events.append((outcome, actor, *charge[:3]))
         if registration and not registered:
             raise ValueError("原版技能缺少蓄力登记回报")
         # A defeated unit cannot retain a scheduled action, including at battle end.
         for actor, charge in tuple(charges.items()):
             if units[actor]["hp"] <= 0:
                 del charges[actor]
-                events.append(("C", actor, *charge))
+                events.append(("C", actor, *charge[:3]))
         return charges, events
 
     def charged_fire_footprint(self, receipt):
@@ -969,8 +997,9 @@ class Match:
             actor, revision = release.groups()
             charge = self.charges.get(actor)
             if charge and str(charge[0]) == revision:
-                _, skill, cell = charge
-                attack = self.stats[actor]["native_moves"][skill]
+                _, skill, cell, *source = charge
+                attack = (self.copied_command(source[0], skill) if source
+                          else self.stats[actor]["native_moves"][skill])
                 if attack.get("terrain") in FIRE_TERRAIN:
                     footprint.update(self.terrain_footprint(attack, self.units[actor]["cell"], cell))
         return footprint
@@ -1180,7 +1209,11 @@ class Match:
             raise ValueError("回溯缺少完整存活单位及精确状态回报")
         status_snapshot = self.read_status_receipt(statuses, updated, actor, attack.get("status"), targets)
         buff_snapshot = self.read_buff_receipt(buffs, updated)
-        registration = (actor, attack["charge_skill"], target_cell) if attack.get("delayed") else None
+        registration = None
+        if attack.get("delayed"):
+            registration = (actor, attack["charge_skill"], target_cell)
+            if source := attack.get("mimic_source"):
+                registration += (source,)
         charges, charge_events = self.read_charge_receipt(charge_receipt, self.units | updated, registration=registration)
         if attack.get("secondary") == "move" and updated[targets[0]]["hp"] > 0 and updated[targets[0]]["cell"] != destination:
             raise ValueError("原版结算的落点与已提交的第二落点不一致")
@@ -1207,14 +1240,15 @@ class Match:
             self.bulwark[targets[0]] = {"cast": self.revision + 1, "turns": attack["buff_turns"]}
         self.apply_native_state(updated, status_snapshot, buff_snapshot, expired_fire, reactions)
         if self.mimic_enabled and not native_move:
-            if attack.get("mimic_key") == "BATTLE_ABILITY_BLIND_ARROW" and not attack.get("mimic_use"):
-                self.mimic_history[actor] = attack["mimic_key"]
-            elif attack.get("mimic_key") != "basic":
+            command = attack.get("mimic_key")
+            if not attack.get("mimic_source") and self.can_copy(actor, command):
+                self.mimic_history[actor] = command
+            elif command != "basic":
                 self.mimic_history.pop(actor, None)
             if mimic_offer and mimic_fields != "-":
                 self.mimic_copies[actor] = mimic_offer
                 self.mimic_history.pop(mimic_offer[0], None)
-            elif attack.get("mimic_use"):
+            elif attack.get("mimic_source"):
                 self.mimic_copies.pop(actor, None)
         self.wind = wind
         self.weather = weather

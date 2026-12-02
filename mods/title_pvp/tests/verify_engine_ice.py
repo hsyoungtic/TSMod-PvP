@@ -637,8 +637,15 @@ def verify_native_preview(folder):
     reject(1, "engine_next", handoff + "@AT:" + ";".join(["1-1"] * 6))
     reject(1, "engine_next", handoff + "@CT:00000000")
     reject(1, "engine_next", handoff + "@CT:" + ";".join(["42c800007f80000000000000"] * len(room.units)))
-    ct = ";".join(["42c800004120000000000000"] * len(room.units))
+    ct_word = "42c800004120000000000000"
+    ct = ";".join(["x", *([ct_word] * (len(room.units) - 1))])
+    reject(1, "engine_next", handoff + "@AT:1-1;2-2;1-1@CT:" + ct)
+    ct = ";".join(["x", "y", *([ct_word] * (len(room.units) - 2))])
+    reject(1, "engine_next", handoff + "@CT:" + ct)
+    room.charges["1-1"] = (1, "BATTLE_ABILITY_FIRE_001", room.units["1-1"]["cell"])
+    reject(1, "engine_next", handoff + "@CH:C1-1:1@AT:1-1;2-2;1-1@CT:" + ct)
     command(1, "engine_next", handoff + "@AT:1-1;2-2;1-1@CT:" + ct)
+    room.charges.clear()
     assert room.turn_preview() == ["2-2", "1-1", "2-2", "1-1"]
     snapshot = state_line("abcdefabcdef", room.view(2), 0, 0)
     assert "|2-2,1-1,2-2,1-1|" in snapshot

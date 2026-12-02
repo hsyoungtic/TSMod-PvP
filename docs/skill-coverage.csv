@@ -175,7 +175,7 @@ p026,格罗马,BATTLE_ABILITY_FOOT_SWEEP,BATTLE_ABILITY_FOOT_SWEEP,自动测试�
 p026,格罗马,BATTLE_ABILITY_HADOUKEN,BATTLE_ABILITY_HADOUKEN,自动测试通过,host/guest,verify_host_actions；双席位模拟伤害回报,,未确认
 p026,格罗马,BATTLE_ABILITY_SHORYUKEN,BATTLE_ABILITY_SHORYUKEN,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
 p026,格罗马,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
-p027,碧可蕾塔,BATTLE_ABILITY_COPY_ABILITY,其人之道,已实机验证,host/guest -AllSkills（本地回环）,客席复制与执行黑暗之箭通过隔离双端。房间模拟覆盖双席失败及成功后一次性消耗。当前复制目录限黑暗之箭。,,未确认
+p027,碧可蕾塔,BATTLE_ABILITY_COPY_ABILITY,其人之道,已实机验证,host/guest -AllSkills（本地回环）,客席复制与执行黑暗之箭通过隔离双端。房间模拟覆盖双席失败及成功后一次性消耗。 百发百中和重击补验见 2026-12-02-mimic-always-hit 与 2026-12-02-mimic-heavy-smash。,,未确认
 p027,碧可蕾塔,BATTLE_ABILITY_DECOY,诱饵出动,已实机验证,host/guest -FieldBridges（本地回环）,双席各完成原版创建与替换，客机读回实例、归属及 AI 移动。,,未确认
 p027,碧可蕾塔,BATTLE_ABILITY_SWAP_DECOY,BATTLE_ABILITY_SWAP_DECOY,已实机验证,host/guest -FieldBridges（本地回环）,主客均已发起原版换位。客机发起扣 2 TP，客机 rev 29 读回施术者和诱饵的两格。,,未确认
 p027,碧可蕾塔,BATTLE_ABILITY_THROWING_STONE_P027,BATTLE_ABILITY_THROWING_STONE_P027,自动测试通过,host/guest,verify_host_actions；主机对敌、客机对友的模拟伤害回报,,未确认

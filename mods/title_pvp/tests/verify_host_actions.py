@@ -714,14 +714,17 @@ def verify_double_item(folder):
 def verify_mimic(folder):
     rules = json.loads((folder / "deployment.json").read_bytes())
     fixture = Path(__file__).resolve().parents[3] / "docs/test-fixtures/demo-mimic.json"
-    for owner in (1, 2):
+    for owner, source_unit, arrow in (
+        (1, "p007", "BATTLE_ABILITY_BLIND_ARROW"),
+        (2, "p007", "BATTLE_ABILITY_BLIND_ARROW"),
+        (2, "p015", "BATTLE_ABILITY_ALWAYS_HIT"),
+    ):
         setup = json.loads(fixture.read_bytes())
-        if owner == 1:
-            setup["teams"][0][0]["unit"], setup["teams"][1][0]["unit"] = "p027", "p007"
+        setup["teams"][owner - 1][0]["unit"] = "p027"
+        setup["teams"][2 - owner][0]["unit"] = source_unit
         room = Match(rules, setup, 60, original=True, native=True, host_actions=True, status_bridge=True)
         actor, source = f"{owner}-1", f"{3-owner}-1"
         room.units[actor]["cell"], room.units[source]["cell"] = "9:10", "9:12"
-        arrow = "BATTLE_ABILITY_BLIND_ARROW"
         copy = "BATTLE_ABILITY_COPY_ABILITY"
 
         def result(cost, extra=""):
@@ -740,6 +743,9 @@ def verify_mimic(folder):
         for copied in (False, True):
             room.begin_turn(actor)
             room.begin_native(owner, f"{copy}@9:12")
+            assert room.view(1)["mimic_offer"] == (source, arrow)
+            assert room.view(2)["mimic_offer"] is None
+            assert f"|MO:{source}:{arrow}" in state_line("0123456789ab", room.view(1), 0, 0)
             result(0, f"@MC:{source}:{arrow}" if copied else "@MC:-")
             assert (actor in room.mimic_copies) == copied
         assert source not in room.mimic_history
@@ -752,6 +758,109 @@ def verify_mimic(folder):
         assert "|MC:" not in state_line("0123456789ab", room.view(2), 0, 0)
     print("Both seats preserve failed copy rolls and consume a successful copied command once.")
 
+
+
+def verify_mimic_special_commands(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    fixture = Path(__file__).resolve().parents[3] / "docs/test-fixtures/demo-mimic.json"
+    copy = "BATTLE_ABILITY_COPY_ABILITY"
+    # Original history can name a skill with no PvP execution contract.
+    # The host may still offer it and report the original registration result.
+    setup = json.loads(fixture.read_bytes())
+    room = Match(rules, setup, 60, original=True, native=True, host_actions=True, status_bridge=True)
+    room.begin_turn("2-1")
+    room.units["2-1"]["cell"], room.units["1-1"]["cell"] = "9:10", "9:12"
+    registration_only = set(rules["copy_eligible"]) - rules["copy_catalog"].keys()
+    assert registration_only
+    for skill in (*sorted(registration_only), "BATTLE_ABILITY_ROBBERY", "BATTLE_ABILITY_FIRE_001"):
+        room.native_pending = None
+        room.remote_order = None
+        room.mimic_history["1-1"] = skill
+        room.begin_native(2, f"{copy}@9:12")
+        expected = skill if skill in registration_only else None
+        assert room.view(1)["mimic_offer"] == ("1-1", expected)
+        assert room.view(2)["mimic_offer"] is None
+    skill = min(registration_only)
+    room.mimic_history["1-1"] = skill
+    room.begin_native(2, f"{copy}@9:12")
+    effects = ";".join(f"{key}:-" for key in room.units)
+    rows = ";".join(f"{key}:{unit['hp']}:{unit['hp']}:{int(unit['tp'])}:{int(unit['tp'])}:"
+                    f"{unit['cell']}:{unit['facing']}" for key, unit in room.units.items())
+    room.finish_native(1, f"north@{rows}@S:X;{effects}@MC:1-1:{skill}")
+    assert room.mimic_copies["2-1"] == ("1-1", skill)
+    assert f"|MC:2-1:1-1:{skill}" in state_line("0123456789ab", room.view(2), 0, 0)
+    assert "1-1" not in room.mimic_history
+    room.begin_turn("2-1")
+    try:
+        room.begin_native(2, f"{skill}@9:12")
+    except ValueError as error:
+        assert str(error) == "此原版招式或目标尚不支持"
+    else:
+        raise AssertionError("registration granted an unsupported execution contract")
+
+    for unit_id, fighter in rules["units"].items():
+        for skill, command in fighter["combat"]["native_moves"].items():
+            if not command.get("mimic_eligible"):
+                continue
+            setup = json.loads(fixture.read_bytes())
+            setup["teams"][0][0]["unit"] = unit_id
+            room = Match(rules, setup, 60, original=True, native=True, host_actions=True, status_bridge=True)
+            room.begin_turn("2-1")
+            room.units["2-1"]["cell"], room.units["1-1"]["cell"] = "9:10", "9:12"
+            room.mimic_history["1-1"] = skill
+            room.begin_native(2, f"{copy}@9:12")
+            assert room.view(1)["mimic_offer"] == ("1-1", skill)
+
+    for interrupted in (False, True):
+        setup = json.loads(fixture.read_bytes())
+        setup["teams"][0][0]["unit"] = "p014"
+        room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                     status_bridge=True, ice_test=True)
+        actor, source = "2-1", "1-1"
+        skill = "BATTLE_ABILITY_HEAVY_SMASH"
+        room.begin_turn(actor)
+        room.units[actor].update(cell="9:10", tp=4)
+        room.units[source]["cell"] = "9:11"
+        room.mimic_copies[actor] = (source, skill)
+        room.begin_native(2, f"{skill}@9:11")
+        effects = ";".join(f"{key}:-" for key in room.units)
+        rows = ";".join(f"{key}:{unit['hp']}:{unit['hp']}:{unit['tp']}:{unit['tp']}:"
+                        f"{unit['cell']}:{unit['facing']}" for key, unit in room.units.items())
+        room.finish_native(1, f"north@{rows}@S:X;{effects}@CH:S{actor}")
+        assert actor not in room.mimic_copies and room.units[actor]["tp"] == 4
+        revision, recorded_skill, cell, definition_source = room.charges[actor]
+        assert (recorded_skill, cell, definition_source) == (skill, "9:11", source)
+        assert f"|CH:{actor}:{revision}:{skill}:9:11:{source}/" in state_line(
+            "0123456789ab", room.view(2), 0, 0)
+        outcome = "C" if interrupted else "R"
+        room.charged_fire_footprint(f"{outcome}{actor}:{revision}")
+        handoff = ";".join(
+            f"{key}:{unit['hp'] - (50 if not interrupted and key == source else 0)}:"
+            f"{0 if not interrupted and key == actor else unit['tp']}:{unit['cell']}:{unit['facing']}"
+            for key, unit in room.units.items())
+        before_hp = room.units[source]["hp"]
+        room.command(1, dict(action="engine_next", target=f"{source}@{handoff}@S:X;{effects}"
+                             f"@CH:{outcome}{actor}:{revision}", revision=room.revision))
+        assert not room.charges and room.charge_events[-1][1:4] == (outcome, actor, revision)
+        assert room.units[source]["hp"] == before_hp - (0 if interrupted else 50)
+        assert room.units[actor]["tp"] == (4 if interrupted else 0)
+
+    setup = json.loads(fixture.read_bytes())
+    setup["teams"][0][0]["unit"] = "p015"
+    room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                 status_bridge=True, optional_targets=True)
+    room.begin_turn("2-1")
+    room.units["2-1"].update(cell="9:10", tp=0)
+    skill = "BATTLE_ABILITY_HOOK_MOVE"
+    room.mimic_copies["2-1"] = ("1-1", skill)
+    try:
+        room.begin_native(2, f"{skill}@9:11")
+    except ValueError as error:
+        assert str(error) == "TP 不足", str(error)
+    else:
+        raise AssertionError("copied command inherited the source's weapon upgrade")
+    assert room.mimic_copies["2-1"] == ("1-1", skill)
+    print("Original registration flags, charge lifecycle and source-only upgrades verified.")
 
 def verify_status_origins(folder):
     rules = json.loads((folder / "deployment.json").read_bytes())
@@ -1763,6 +1872,7 @@ if __name__ == "__main__":
     verify_inventory_receipts(folder)
     verify_double_item(folder)
     verify_mimic(folder)
+    verify_mimic_special_commands(folder)
     verify_regeneration(folder)
     verify_puddle_paralysis(folder)
     verify_counted_shield(folder)

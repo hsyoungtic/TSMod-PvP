@@ -119,6 +119,43 @@ def lua(value):
         return "true" if value else "false"
     return json.dumps(value, ensure_ascii=False)
 
+def native_skill(name, move):
+    return {"continues": move.get("continues", False), "extraSeries": move["impact"] == "EXTRA_SERIES",
+            "selfSeries": move.get("self_series", False),
+            "terrain": move.get("terrain", ""), "bulwark": move["impact"] == "BULWARK",
+            "buffSync": move.get("buff_sync", False),
+            "terrainReach": move["maximum"] if move.get("terrain") in {"ice_line", "fire_line"} else 0,
+            **({"rewind": move["rewind"]} if move.get("rewind") else {}),
+            **({"wind": True} if move.get("wind") else {}),
+            **({"mimicCopy": True} if move.get("mimic_copy") else {}),
+            **({"rain": True} if move.get("rain") else {}),
+            **({"catapult": True} if move.get("catapult") else {}),
+            **({"cyclone": True} if move.get("cyclone") else {}),
+            **({"terrainRadius": move["radius"]} if move.get("terrain") in {"ice_area", "fire_area"} else {}),
+            "remote": (move["optional_move"] == "NONE" or move["impact"] == "SWAP_POSITION"
+                       or move.get("field_object") == "decoy_swap"
+                       or move.get("self_landing", False) or move.get("impact_move", False)),
+            **({"fieldObject": move["field_object"]} if move.get("field_object") else {}),
+            **({"fieldTemplate": move["field_template"]} if move.get("field_template") else {}),
+            "nativeMoveTarget": move.get("self_landing", False) or move.get("impact_move", False),
+            "swap": move["impact"] == "SWAP_POSITION",
+            "delayed": move.get("delayed", False),
+            **({"chargeIdleAnimation": move["charge_idle_animation"]} if move.get("delayed") else {}),
+            "delaysTurn": move["delays_turn"],
+            "overheal": move.get("overheal", False),
+            "status": move.get("status", ""),
+            "item": move.get("item_cost", {}).get("item", ""),
+            "itemCount": move.get("item_cost", {}).get("count", 0),
+            **({"stockItem": True, "doubleTP": move["double_tp"]} if move.get("stock_item") else {}),
+            "fundsCost": move.get("funds_cost", 0),
+            "tpCost": move["tp"],
+            "secondary": move.get("secondary", ""),
+            "commandId": move.get("command_id", name),
+            "parameter": move["parameter"],
+            "tp": move["tp"], "minimum": move["minimum"], "maximum": move["maximum"],
+            "radius": move["radius"], "shape": move["shape"], "target": move["target"]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="new build directory")
@@ -169,43 +206,7 @@ def main():
             fighter.update(weaponAbilities=unit["weapon_abilities"], weaponSkill=unit["weapon_skill"])
         combat = unit["combat"]
         native_commands = combat["native_moves"] | combat.get("item_moves", {})
-        fighter["nativeSkills"] = {
-            name: {"continues": move.get("continues", False), "extraSeries": move["impact"] == "EXTRA_SERIES",
-                  "selfSeries": move.get("self_series", False),
-                  "terrain": move.get("terrain", ""), "bulwark": move["impact"] == "BULWARK",
-                  "buffSync": move.get("buff_sync", False),
-                  "terrainReach": move["maximum"] if move.get("terrain") in {"ice_line", "fire_line"} else 0,
-                  **({"rewind": move["rewind"]} if move.get("rewind") else {}),
-                  **({"wind": True} if move.get("wind") else {}),
-                  **({"mimicCopy": True} if move.get("mimic_copy") else {}),
-                  **({"rain": True} if move.get("rain") else {}),
-                  **({"catapult": True} if move.get("catapult") else {}),
-                  **({"cyclone": True} if move.get("cyclone") else {}),
-                  **({"terrainRadius": move["radius"]} if move.get("terrain") in {"ice_area", "fire_area"} else {}),
-                  "remote": (move["optional_move"] == "NONE" or move["impact"] == "SWAP_POSITION"
-                             or move.get("field_object") == "decoy_swap"
-                             or move.get("self_landing", False) or move.get("impact_move", False)),
-                  **({"fieldObject": move["field_object"]} if move.get("field_object") else {}),
-                  **({"fieldTemplate": move["field_template"]} if move.get("field_template") else {}),
-                  "nativeMoveTarget": move.get("self_landing", False) or move.get("impact_move", False),
-                  "swap": move["impact"] == "SWAP_POSITION",
-                  "delayed": move.get("delayed", False),
-                  **({"chargeIdleAnimation": move["charge_idle_animation"]} if move.get("delayed") else {}),
-                  "delaysTurn": move["delays_turn"],
-                  "overheal": move.get("overheal", False),
-                  "status": move.get("status", ""),
-                  "item": move.get("item_cost", {}).get("item", ""),
-                  "itemCount": move.get("item_cost", {}).get("count", 0),
-                  **({"stockItem": True, "doubleTP": move["double_tp"]} if move.get("stock_item") else {}),
-                  "fundsCost": move.get("funds_cost", 0),
-                  "tpCost": move["tp"],
-                  "secondary": move.get("secondary", ""),
-                  "commandId": move.get("command_id", name),
-                  "parameter": move["parameter"],
-                  "tp": move["tp"], "minimum": move["minimum"], "maximum": move["maximum"],
-                  "radius": move["radius"], "shape": move["shape"], "target": move["target"]}
-            for name, move in native_commands.items()
-        }
+        fighter["nativeSkills"] = {name: native_skill(name, move) for name, move in native_commands.items()}
         fighter["nativeSkills"].update({key: ",".join(reasons)
                                         for key, reasons in combat["native_blocked"].items()
                                         if key not in native_commands})
@@ -215,9 +216,12 @@ def main():
     for key, arena in maps.items():
         arena["battlefield"] = dict.fromkeys(rules["battlefield"][key], True)
     prices = {key: unit["price"] for key, unit in rules["units"].items()}
+    copy_skills = {name: native_skill(name, move) for name, move in rules["copy_catalog"].items()}
     config = (f"local validDeployment = {lua(valid)}\n"
               f"local budget, maxUnits = {rules['budget']}, {rules['max_units']}\n"
               f"local prices, fighters, maps = {lua(prices)}, {lua(fighters)}, {lua(maps)}\n"
+              f"local originalCopyFlags = {lua(dict.fromkeys(rules['copy_eligible'], True))}\n"
+              f"local originalCopySkills = {lua(copy_skills)}\n"
               f"local nativeBuffIds = {lua(list(BUFF_IDS))}\n"
               + (MOD / "src/config.lua").read_text(encoding="utf-8"))
     stage = out / "stage"

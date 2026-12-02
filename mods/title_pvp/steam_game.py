@@ -106,11 +106,14 @@ def state_line(session, state, ack, failed, *, native_turn_bar=True):
     if native_turn_bar and state.get("native_ct"):
         visual += f"|CT:{state['native_ct_revision']}:{state['native_ct']}"
     if state.get("charges") or state.get("charge_events"):
-        charges = ";".join(f"{key}:{revision}:{skill}:{cell}"
-                           for key, (revision, skill, cell) in sorted(state["charges"].items()))
+        charges = ";".join(":".join(map(str, (key, *charge)))
+                           for key, charge in sorted(state["charges"].items()))
         events = ";".join(f"{revision}:{kind}:{key}:{registered}"
                           for revision, kind, key, registered, _, _ in state["charge_events"])
         visual += f"|CH:{charges or '-'}/{events or '-'}"
+    if offer := state.get("mimic_offer"):
+        source, skill = offer
+        visual += f"|MO:{source}:{skill or '-'}"
     if copies := state.get("mimic_copies"):
         visual += "|MC:" + ";".join(f"{actor}:{source}:{skill}" for actor, (source, skill) in sorted(copies.items()))
     if (funds := state.get("battle_funds")) is not None:

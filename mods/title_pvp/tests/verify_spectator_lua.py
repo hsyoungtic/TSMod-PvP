@@ -69,6 +69,10 @@ function Wait() end
 function _retry(fn, ...) return fn(...) end
 function CheckMainMenu() return false end
 function log() end
+local turnStartInterrupts = 0
+function CheckAndGoInterruptActionByActiveUnitTurnStart()
+  turnStartInterrupts = turnStartInterrupts + 1
+end
 """
 
 CHECK = """
@@ -96,6 +100,11 @@ local function wireSnapshot(active, field, statuses, extraUnits)
   io.open = realOpen
   return result
 end
+local copy = wireSnapshot("2-1", "-", "-|MC:2-1:1-1:BATTLE_ABILITY_POWER_SHOOT")
+assert(copy.mimicCopies["2-1"].source == "1-1")
+assert(copy.mimicCopies["2-1"].skill == "BATTLE_ABILITY_POWER_SHOOT")
+assert(not wireSnapshot("2-1", "-", "-|MC:2-1:1-1:BATTLE_ABILITY_ROBBERY"))
+assert(not wireSnapshot("2-1", "-", "-|MC:2-1:1-3:BATTLE_ABILITY_POWER_SHOOT"))
 assert(wireSnapshot("0-0", "V").buffRead)
 assert(not wireSnapshot("1-1", "V"))
 local emptyBuffs = string.rep("0", #nativeBuffIds)
@@ -462,6 +471,22 @@ assert(render(state) and immovableWrites==2)
 state.statuses["2-1"] = nil
 assert(render(state) and immovableWrites==3)
 print("Guest waits for the native Immovable slot and clears it on expiry.")
+local priorHostActions = state.hostActions
+state.hostActions = true
+state.statuses["2-1"] = {L={turns=1, origin="0", source="1-1", row="L"}}
+local delayedWrites = 0
+function AddBuffDebuffToUnit(name, command)
+  assert(name=="Roland" and command=="@L0:")
+  delayedWrites = delayedWrites + 1
+  liveSlots["@Lb0:Roland"] = 0
+end
+assert(render(state, true) and delayedWrites == 0, "guest scheduler must not arm host-owned damage")
+liveSlots["@Lb0:Roland"] = 1
+assert(render(state, true) and delayedWrites == 1, "clear a leftover native slot before advancing")
+assert(render(state) and delayedWrites == 1 and state.statuses["2-1"].L.turns == 1)
+state.hostActions = priorHostActions
+state.statuses["2-1"] = nil
+print("Guest advances without a live Delayed Damage slot and keeps the authoritative status snapshot.")
 for _, slot in ipairs({{"V", "G", "STEALTH", 2, 701}, {"F", "V", "ABSORB_FIRE", 3, 702},
                          {"Y", "N", "AMBUSH_BY_BOW", 1, 703}, {"H", "K", "INVINCIBLE_COUNT", 1, 704},
                          {"N", "M", "REFLECT_ICE", 1, 705}, {"U", "p", "INVINCIBLE_COUNT_REFLECT_ICE", 1, 706},
@@ -712,9 +737,20 @@ function PadClear()
   assert(mode == INPUT_MODE_NO_INPUT and not cursor)
   cleared = true
 end
-function OnEndActiveUnitTurn()
+function OnEndActiveUnitTurn() error("guest must not run stock turn-end settlement") end
+function GetCurrentActionBehaviour() return 0 end
+local advanced = false
+function UpdateChargeTime(name, behaviour)
+  assert(name == "Serenoa" and behaviour == 0)
   assert(cleared and mode == INPUT_MODE_NO_INPUT and not cursor and locked)
   assert(attackContext==nil and not attackMode and not simulationOpen and sys_info[SysInfo.MESSAGE_COMMAND]=="" and playerUI==0)
+  advanced = true
+end
+local selectedNext = false
+function CheckNextActiveUnit(delay)
+  assert(advanced and delay == 0.2)
+  CheckAndGoInterruptActionByActiveUnitTurnStart()
+  selectedNext = true
 end
 sys_info = {"Serenoa", "NO_OPTIONAL_EFFECT"}
 attackContext = "Serenoa"
@@ -728,7 +764,12 @@ upvalue(OnActiveUnitPlayer, "render", function(_, advancingGuestScheduler)
   return true
 end)
 OnActiveUnitPlayer()
-assert(cleared)
+assert(cleared and selectedNext and turnStartInterrupts == 0)
+TSModTitlePvPActive = false
+CheckAndGoInterruptActionByActiveUnitTurnStart()
+assert(turnStartInterrupts == 1)
+TSModTitlePvPActive = true
+print("Guest catch-up advances the native clock and skips stock turn-end and turn-start settlement.")
 local facing = upvalue(upvalue(order, "standby"), "chooseFacing")
 function SYS_WaitRefreshDangerArea() assert(locked and not attackContext); return true end
 function ChangeBattleUnitRotateMode()
@@ -878,10 +919,30 @@ for seat = 1, 2 do
   assert(dialogs == 2 and submissions == 2)
 end
 print("Both seats wait for lobby alignment, retry a failed write, and suppress prompts after Ready is sent.")
+
+local realTime = os.time
+local now = 100
+os.time = function() return now end
+upvalue(OnActiveUnitPlayer, "snapshot", function()
+  return {active="2-1", ready="12", winner=0, revision=80}
+end)
+upvalue(OnActiveUnitPlayer, "render", function() return false end)
+upvalue(OnActiveUnitPlayer, "order", function() error("guest input opened before handoff") end)
+sys_info = {"Serenoa", ""}
+function Wait() now = now + 10; assert(now <= 130) end
+function TSModTitlePvPFinish(message)
+  assert(now == 130 and message == "Steam PvP: guest handoff synchronization timed out")
+  error(lobbyFinished)
+end
+local ok, result = pcall(OnActiveUnitPlayer)
+os.time = realTime
+assert(not ok and result == lobbyFinished, tostring(result))
+print("A stalled guest handoff times out as a local synchronization error.")
 """
 
 if __name__ == "__main__":
     lua = (MOD / "src" / "steam_match.lua").read_text(encoding="utf-8")
     ids = "local nativeBuffIds = {" + ", ".join(f'"{name}"' for name in BUFF_IDS) + "}\n"
     subprocess.run([ROOT / "tools" / "lua51" / "lua51.exe", "-"],
-                   input=(ids + SETUP + lua + CHECK).encode("utf-8"), check=True)
+                   input=(ids + "local originalCopyFlags = {BATTLE_ABILITY_POWER_SHOOT=true}\n"
+                          + SETUP + lua + CHECK).encode("utf-8"), check=True)

@@ -197,9 +197,9 @@ def patches(peer=False, *, status_bridge=False, terrain_bridge=False):
         test rax, rax
         jz ct_fail
         cmp qword ptr [rax + 0x448], 0
-        jne ct_fail
+        jne ct_special
         cmp byte ptr [rax + 0x43c], 0
-        jne ct_fail
+        jne ct_special
         mov edx, dword ptr [rsp + 0x20]
         test edx, edx
         jz ct_store
@@ -216,6 +216,9 @@ def patches(peer=False, *, status_bridge=False, terrain_bridge=False):
         jmp ct_return
     ct_fail:
         mov eax, -2
+        jmp ct_return
+    ct_special:
+        mov eax, -3
     ct_return:
         add rsp, 0x38
         ret
