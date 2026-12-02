@@ -11,13 +11,12 @@
 ## 仍需接通的原版路径
 
 - Teleport 已有双端二次选位测试路径。二次选朝向仍需实现联网传递，Springboard 还需同步生成的地图对象。
-- 蓄力技能先用 `BeginPlaySequenceCTForBattle` 和 `RegistDelayAbility` 进入原版待执行队列。后续从 `OnActiveAbility` 开始，通过 `BeginDelayedAttack` 取得激活的技能，再执行序列和 `DeleteActiveAbility`。这一段的结果发生在常规施法回报之外，需要接入独立的原版事件回报。
 - 持续状态和地形仍缺逐效果的同步。现有单位回报已能保留回合末的 HP 等变化，状态记录、地形的消失与扩散，以及其他地图对象仍没有完整快照。
 - 移动暂用现有同步方式。客机演出使用镜头、特效和音效。调度由主机引擎决定，完整原版流程还需补上上述路径。
 
 ## 蓄力与持续状态的事件边界
 
-Sunfall 的原版参数分别指定 `LS_ABILITY_FIRE001_START` 和 `LS_ABILITY_FIRE_001`，并配置蓄力状态 `BATTLE_STATUSEFFECT_FIRE_001`。开始蓄力、登记完成、实际释放是不同事件。客机需要各阶段对应的演出标记。主机原版 `OnActiveAbility` 完成结算后，再发送这次命中与地形结果。
+蓄力登记走 `BeginPlaySequenceCTForBattle` 和 `RegistDelayAbility`。房间记录登记修订号和原版确认的目标格。主机观察 `OnActiveAbility` 中的 `BeginDelayedAttack` 与 `DeleteActiveAbility`，匹配施术者、技能及攻击参数，再把释放、HP、TP、异常状态和地形放进同一次 `engine_next`。原版移除蓄力状态时，主机可在即时行动回报中同步中断。客机使用主机快照推进。
 
 持续状态至少需要截取施法结束、`OnPreStartActiveUnitCommandSelect` 和 `OnEndActiveUnitTurn` 三处。回合开始会调用 `ActionStatusEffectAtTurnStart` 与 `SlipDamageOnTurnStart`。回合结束可能调用 `AutoAttackImpl`，并发生状态数量下降。比较前后快照可以分辨新增、清除和触发。Lua 公开的状态枚举和 `IsStatusEffectTriggered` 提供状态存在性，尚未给出原版剩余回合或叠层。
 
@@ -30,7 +29,7 @@ Sunfall 的原版参数分别指定 `LS_ABILITY_FIRE001_START` 和 `LS_ABILITY_F
 | 施法内的反击、追击 | `BeginPlaySequenceForBattle` 依次排空 `PlayCounterSequence` 和 `PlayPursuitSequence`，每次等待原版序列结束。当前主机在施法及收尾之后采样场上单位，可以用同一笔 `native_result` 回报这些反应造成的 HP、TP 和位置变化。 |
 | 插入攻击队列 | `AutoAttackImpl` 每次取队首执行，等待序列、清除队首，再处理伤害及该次插入引发的反击。原版可在移动后、行动结束、回合末或下回合开放指令前进入它。施法收尾中的队列可随 `native_result` 回报。网络移动目前直接同步落点，尚未复用原版移动后的队列入口。 |
 | 可操作回合之间的连锁 | `OnEndActiveUnitTurn` 在 `UpdateChargeTime` 之后可能执行队列。主机在下一次玩家回调中运行 `OnPreStartActiveUnitCommandSelect`，处理原版跳过和行动前阵亡，再用 `engine_next` 回报可行动单位及 HP、TP、坐标和朝向。这条路径通过 Lua 桩与文件桥验证，连续插入和 TP 仍需实机检查。 |
-| 集气完成后插入释放 | 原版以 `UNIT_ABILITY` 进入 `OnActiveAbility`，通过 `BeginDelayedAttack` 取出登记的招式，结算后删除队列项，再调用 `CheckNextActiveUnit`。PvP 包装现在保留这种回调类型。联网仍需把释放归到当前主机交接，接受连续多次释放，直到真正的玩家单位就绪后才开放指令。 |
+| 集气完成后插入释放 | 原版以 `UNIT_ABILITY` 进入 `OnActiveAbility`，结算后调用 `CheckNextActiveUnit`。同一交接可携带多条有序结果，房间确认下一名可行动单位及战场快照后才开放指令。 |
 
 诊断日志为队列记录触发阶段和执行前后差异，并单独记录反击、追击确实启动的调用。多个反应可以属于同一笔主机动作，或同一次主机交接。接入后应在当前交接完成前处理相关事件，避免反应占用一次玩家指令或扣除额外行动次数。
 

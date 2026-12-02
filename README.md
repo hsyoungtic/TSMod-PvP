@@ -1,4 +1,8 @@
-# TSMod: new recruits, cut battles and a save editor for Triangle Strategy
+# Triangle Strategy 标题菜单 PvP
+
+**实战引擎 1.0** 在 Windows Steam 版标题菜单提供本地双端对战。全技能包覆盖 202 条计划内技能目录记录，支持每队 1 至 9 人及不等人数阵容。 [1.0 构建与启动](docs/pvp-engine-1.0.md) · [技能覆盖](docs/coverage.md) · [技术文档](docs/README.md)
+
+## TSMod: new recruits, cut battles and a save editor for Triangle Strategy
 
 A mod for **Triangle Strategy** (PC / Steam, v1.1.0) with three parts:
 

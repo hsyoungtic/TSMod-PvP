@@ -279,6 +279,33 @@ assert(render(state) and freezes==1 and fires==1)
 setup.seat, iceReady, fireReady = 1, false, false
 assert(render(state) and freezes==1 and fires==1)
 setup.seat = 2
+local poses = {}
+AnimationType = {BattleIdle = 1}
+function ChangeIdleAnimation(name, animation)
+  poses[#poses + 1] = name .. ":" .. animation
+end
+local chargeActor = steamActors["1-1"]
+chargeActor.nativeSkills = {BATTLE_ABILITY_FIRE_001 = {chargeIdleAnimation = 57}}
+state.charges = {["1-1"] = {revision = 7, skill = "BATTLE_ABILITY_FIRE_001"}}
+assert(not render(state) and #poses == 0, "pose must wait for snapshot alignment")
+iceReady, fireReady = true, true
+setup.seat = 1
+assert(render(state) and #poses == 0, "host leaves charge animation to the original engine")
+setup.seat = 2
+assert(render(state) and render(state) and table.concat(poses, ",") == "Serenoa:57")
+state.charges = {}
+assert(render(state) and render(state) and table.concat(poses, ",") == "Serenoa:57,Serenoa:1")
+state.charges["1-1"] = {revision = 9, skill = "BATTLE_ABILITY_FIRE_001"}
+assert(render(state) and poses[3] == "Serenoa:57")
+state.charges = {}
+assert(render(state) and render(state) and #poses == 4 and poses[4] == "Serenoa:1")
+state.charges["1-1"] = {revision = 11, skill = "BATTLE_ABILITY_FIRE_001"}
+assert(render(state) and poses[5] == "Serenoa:57")
+chargeActor.dead = true
+state.charges = {}
+assert(render(state) and #poses == 5, "a removed actor has no animation to restore")
+chargeActor.dead = nil
+print("Guest applies the native charge pose once per aligned registration and clears it when the charge ends.")
 iceReady, fireReady = true, true
 local snowy, puddle, melts = true, false, 0
 function IsFreezing(x, y)
@@ -570,6 +597,68 @@ for i=previousWrites+1,#writes do
 end
 assert(nativeBuffs.DEF_UP_III_S==0 and nativeBuffs.MDF_UP_III_S==0)
 assert(nativeBuffs.DB_MDF_DOWN_III_L_5T==5 and nativeBuffs.DB_DEF_DOWN_II_S==3)
+
+local nativeWind, windWrites, windWriteReady = 3, 0, false
+function GetWindType() return nativeWind end
+function SetWindType(wind, immediate)
+  assert(immediate)
+  windWrites = windWrites + 1
+  if windWriteReady then nativeWind = wind end
+end
+state.wind = 2
+assert(not render(state) and nativeWind == 3 and windWrites == 1)
+windWriteReady = true
+assert(render(state) and nativeWind == 2 and windWrites == 2)
+assert(render(state) and windWrites == 2)
+state.wind = 3
+assert(render(state) and nativeWind == 3 and windWrites == 3)
+state.wind = nil
+GetWindType, SetWindType = nil, nil
+print("Guest mirrors wind cast and expiry alongside buffs and waits for native readback.")
+
+do
+  local nativeWeather, weatherWrites, ready = 0, 0, false
+  local extraWater, expectedWater, fire, puddleReady = false, false, true, false
+  local oldFreezing, oldBurning, oldPuddle = IsFreezing, IsBurning, StartPuddle
+  local oldRevision = state.revision
+  setup.map = {battlefield={["8:9"]=true, ["10:9"]=true}}
+  function GetWeatherType() return nativeWeather end
+  function SetWeatherType(weather, immediate)
+    assert(immediate)
+    weatherWrites = weatherWrites + 1
+    if ready then nativeWeather, extraWater = weather, weather == 3 end
+  end
+  function IsBurning(x, y) assert(x==10 and y==9); return fire end
+  function IsFreezing(x, y)
+    if x == 40000 then return y == 1 or y == 2 end
+    assert(y == 9)
+    if x == 20008 then return extraWater end
+    if x == 20010 then return expectedWater end
+    if x == 70008 then extraWater = false; return true end
+    if x == 70010 then expectedWater = false; return true end
+    if x == 50010 then fire = false; return true end
+    error("unexpected rain terrain lookup " .. tostring(x))
+  end
+  function StartPuddle(x, y)
+    assert(x == 10 and y == 9 and not fire)
+    if puddleReady then expectedWater = true end
+  end
+  state.weather, state.revision = 3, oldRevision + 10
+  state.reactions, state.expiredFire = "W10:9", "10:9"
+  assert(not render(state) and weatherWrites == 1 and fire)
+  ready = true
+  assert(not render(state) and weatherWrites == 2 and not extraWater and not fire)
+  puddleReady = true
+  assert(render(state) and expectedWater and weatherWrites == 2)
+  state.weather, state.revision, state.reactions = 0, oldRevision + 11, "D10:9"
+  assert(render(state) and nativeWeather == 0 and not expectedWater and weatherWrites == 3)
+  state.weather, state.revision = nil, oldRevision
+  state.reactions, state.expiredFire, setup.map = "", "", nil
+  IsFreezing, IsBurning, StartPuddle = oldFreezing, oldBurning, oldPuddle
+  GetWeatherType, SetWeatherType = nil, nil
+  print("Guest gates input until weather, fire and random puddle layout all match the host.")
+end
+
 state.buffRead = false
 GetTeamId = nil
 print("Guest mirrors the host's specific buff variants and waits for duration readback.")

@@ -191,8 +191,13 @@ function ResetCurrentAttackCommand() end
 function ClearActiveUnitMoveableInfo() end
 function OnActionEndRemainingMoveAction() end
 function CloseMenuBattleAll() end
+local delayedInfo, deletedActor
+function BeginDelayedAttack() return delayedInfo end
+function DeleteActiveAbility(actor) deletedActor = actor end
 function OnActiveAbility(hit)
+  local info = BeginDelayedAttack()
   if hit then opponentHp = 0 end
+  if info then DeleteActiveAbility(sys_info[SysInfo.BATTLE_ACTIVE_UNIT]) end
   return 7
 end
 """
@@ -333,6 +338,16 @@ local param = "BATTLE_ATTACKPARAM_ABILITY_HEAVY_SMASH"
 local phases = {}
 local charging = false
 EStatusEffectCHARGE_TIME = 20
+state.charges = {["2-1"] = {revision=1, skill=charge}}
+steamActors["2-1"].nativeSkills = {[charge]={parameter=param}}
+sys_info.BATTLE_ACTIVE_UNIT = "caster"
+delayedInfo, opponentHp = {AbilityId=charge, AttackId=param}, 100
+get(terminal,"send",function(lease, verb, report)
+  assert(lease==state and verb=="engine_next" and report:match("@CH:R2%-1:1$"), report)
+  reports = reports + 1
+end)
+assert(OnActiveAbility(true)==7 and deletedActor=="caster" and reports==2)
+delayedInfo, state.charges, opponentHp = nil, nil, 100
 function IsStatusEffectTriggered(name, status)
   assert(name=="caster" and status==EStatusEffectCHARGE_TIME)
   return charging
@@ -354,7 +369,7 @@ function CheckAndGoInterruptActionByActionEnd() phases[#phases+1]="interrupt" en
 function CheckAfterAttackSequenceTrigger() end
 function TriggerUnitActionEndEvent() phases[#phases+1]="end" end
 get(execute,"send",function(_, verb, report)
-  assert(verb=="native_result" and report:match("2%-1:100:100:3:1:"), report)
+  assert(verb=="native_result" and report:match("2%-1:100:100:3:1:") and report:match("@CH:S2%-1$"), report)
   assert(table.concat(phases,",")=="charge,register,interrupt,end")
   phases[#phases+1]="receipt"
   return true
@@ -476,6 +491,7 @@ print("Remote Gold Rush settles verified hits or misses once and rejects missing
 local stardust = "BATTLE_ABILITY_STARDUST"
 local applied, chargeOnOpponent = false, true
 state.statusBridge = true
+state.charges = {["1-1"] = {revision=1, skill=charge}}
 function IsStatusEffectTriggered(name, status)
   assert(status==EStatusEffectCHARGE_TIME)
   return name=="opponent" and chargeOnOpponent
@@ -494,7 +510,7 @@ function BeginPlaySequenceForBattle(name, _, _, id)
   tp = tp-3
 end
 get(execute,"send",function(_, verb, report)
-  assert(verb=="native_result" and report:match("@S:X;1%-1:A2A021;2%-1:%-;2%-2:%-$"), report)
+  assert(verb=="native_result" and report:match("@S:X;1%-1:A2A021;2%-1:%-;2%-2:%-@CH:C1%-1:1$"), report)
   queued = verb
   return true
 end)
@@ -503,6 +519,7 @@ execute(state,"caster",{Category=1,AttackParam="STARDUST",InfoGopId=stardust},
   stardust,"9:7",false,{status="A"},state)
 assert(queued=="native_result" and tp==1 and not chargeOnOpponent)
 state.statusBridge = false
+state.charges = nil
 print("Host settles a new Paralysis slot and the simultaneous loss of a native charge.")
 
 local fireSkill = "BATTLE_ABILITY_FIRE_MAGIC"

@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "map": "hall",
+  "teams": [
+    [
+      {
+        "unit": "p019",
+        "cell": "9:15",
+        "facing": "north"
+      }
+    ],
+    [
+      {
+        "unit": "sword",
+        "cell": "9:7",
+        "facing": "south"
+      }
+    ]
+  ]
+}

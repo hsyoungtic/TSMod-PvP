@@ -53,6 +53,7 @@ ORIGINS = (
     ("U", 48, "INVINCIBLE_COUNT_REFLECT_ICE", ""),
     ("O", 29, "AUTO_REVIVE", ""),
     ("W", 1, "PARALYSIS_1T", ""),
+    ("a", 1, "PARALYSIS_1T", "ANGRY_SKY"),
     ("Q", 6, "ANGRY", ""),
     ("g", 31, "TEMPTATION", ""),
     ("c", 31, "TEMPTATION_1T", ""),

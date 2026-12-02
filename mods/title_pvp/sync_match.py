@@ -18,7 +18,7 @@ from match_rules import MAX_NATIVE_REPORT_LENGTH, validate_match
 
 HERE = Path(__file__).resolve().parent
 FACINGS = {"north", "east", "south", "west"}
-FIRE_TERRAIN = {"fire_area", "fire_point", "fire_front5"}
+FIRE_TERRAIN = {"fire_area", "fire_point", "fire_front5", "fire_line"}
 NATIVE_UNIT = re.compile(r"([12]-[1-9]):([0-9]{1,5}):([0-9]{1,5}):([0-9]{1,3}):([0-9]{1,3}):([0-9]{1,4}:[0-9]{1,4}):(north|east|south|west|none)")
 HANDOFF_UNIT = re.compile(r"([12]-[1-9]):([0-9]{1,5}):([0-9]{1,3}):([0-9]{1,4}:[0-9]{1,4}):(north|east|south|west|none)")
 STATUS_UNIT = re.compile(r"([12]-[1-9]):([0-9]):([0-9]):([0-9])")
@@ -28,7 +28,7 @@ STATUS_ROW_KIND = {"P": "P", "B": "B", "S": "S", "M": "P", "R": "R", "I": "I", "
 COUNTED_STATUS_KINDS = {"H", "N", "U", "O"}
 STATUS_ORIGIN_KIND = {
     "P": "P", "B": "B", "S": "S", "T": "S", "K": "S", "G": "P", "M": "P", "D": "B", "R": "R",
-    "X": "A", "Z": "A", "o": "k", "e": "c", "h": "c",
+    "X": "A", "Z": "A", "a": "A", "o": "k", "e": "c", "h": "c",
 }
 EXACT_STATUS = re.compile(
     rf"([{''.join(sorted(set(STATUS_ROW_KIND.values())))}])([1-9][0-9]?)"
@@ -56,7 +56,7 @@ class Match:
                  engine_order=False, ice_test=False, host_actions=False, optional_targets=False,
                  handoff_seconds=20, native_seconds=45, terrain_bridge=False, overheal_bridge=False,
                  status_bridge=False, buff_read=False, inventory_bridge=False, field_objects=False,
-                 field_bridges=False):
+                 field_bridges=False, wind_sync=False, rain_sync=False):
         validate_match(rules, setup)
         self.clock, self.seconds = clock, seconds
         self.handoff_seconds, self.native_seconds = handoff_seconds, native_seconds
@@ -70,6 +70,8 @@ class Match:
             raise ValueError("Optional targeting requires host-owned native actions")
         if terrain_bridge and not (host_actions and ice_test):
             raise ValueError("Snow melt requires host-owned native actions and effects testing")
+        if rain_sync and not terrain_bridge:
+            raise ValueError("Rain synchronization requires the native terrain bridge")
         if overheal_bridge and not host_actions:
             raise ValueError("Overheal requires host-owned native actions")
         if status_bridge and not host_actions:
@@ -106,6 +108,8 @@ class Match:
         self.native_preview = ()
         self.native_ct = ""
         self.native_ct_revision = 0
+        self.charges = {}
+        self.charge_events = []
         self.acted = False
         self.completed_move = False
         self.frozen = set()
@@ -144,7 +148,21 @@ class Match:
                             continue
                         cost = move["item_cost"]
                         items = self.inventory[seat]
-                        items[cost["item"]] = max(items.get(cost["item"], 0), cost["count"])
+                        count = 2 if move.get("stock_item") else cost["count"]
+                        items[cost["item"]] = max(items.get(cost["item"], 0), count)
+        self.wind_sync = wind_sync and host_actions and any(
+            move.get("wind") for stats in self.stats.values() for move in stats["native_moves"].values()
+        )
+        self.wind = None
+        self.rain_sync = rain_sync and any(
+            move.get("rain") for stats in self.stats.values() for move in stats["native_moves"].values()
+        )
+        self.weather = None
+        self.mimic_copies = {}
+        self.mimic_history = {}
+        self.mimic_enabled = host_actions and any(
+            move.get("mimic_copy") for stats in self.stats.values() for move in stats["native_moves"].values()
+        )
         self.code = secrets.token_hex(4).upper()
         self.invites = {seat: secrets.token_hex(12).upper() for seat in (1, 2)}
         self.tokens = {}
@@ -156,6 +174,7 @@ class Match:
         self.moved = False
         self.move_origin = None
         self.actions_left = 1
+        self.double_item_pending = False
         self.free_action_used = False
         self.order = sorted(self.units, key=lambda key: (key.split("-")[1], key))
         if original:
@@ -199,6 +218,7 @@ class Match:
         unit = self.units[actor]
         stats = self.stats[actor]
         self.actions_left = stats.get("actions_per_turn", 1) if self.native else 1
+        self.double_item_pending = False
         self.free_action_used = False
         if not resumed:
             self.acted = False
@@ -253,10 +273,20 @@ class Match:
             raise ValueError("主机引擎返回了无效行动单位")
         target, ct_separator, ct = target.partition("@CT:")
         target, preview = self.split_native_preview(target)
+        target, _, charge_receipt = target.partition("@CH:")
+        target, fire_report, fire_cells = target.partition("@CB:")
         target, object_rows = split_object_receipt(target, self.field_objects is not None)
         target, statuses, buffs = self.split_effect_receipts(target)
-        target, reactions = self.split_reactions(target)
+        target, weather = self.split_weather_receipt(target)
+        target, wind = self.split_wind_receipt(target)
+        footprint = self.charged_fire_footprint(charge_receipt)
+        target, reactions = self.split_reactions(target, footprint)
         target, expired_fire = self.split_fire_expiry(target)
+        fire = set() if fire_cells in {"", "-"} else set(fire_cells.split(";"))
+        if (bool(fire_report) != bool(footprint) or (fire_report and (not self.terrain_bridge or not fire_cells))
+                or not fire <= footprint or (fire and len(fire) != len(fire_cells.split(";")))
+                or fire & expired_fire):
+            raise ValueError("原版蓄力火地形回报无效")
         actor, separator, receipt = target.partition("@")
         updated = {}
         if self.host_actions and (self.schedule != -1 or separator):
@@ -306,10 +336,17 @@ class Match:
                 raise ValueError("原版集气回报无效")
         status_snapshot = self.read_status_receipt(statuses, resolved)
         buff_snapshot = self.read_buff_receipt(buffs, resolved)
+        charges, charge_events = self.read_charge_receipt(charge_receipt, resolved, handoff=True)
         remaining_water = (self.puddles | self.snow_melt.keys() | reactions["W"]) - reactions["D"]
-        if remaining_water & ((self.burning - expired_fire) | (self.frozen - reactions["I"])):
+        remaining_ice = self.frozen - reactions["I"]
+        if remaining_water & ((self.burning - expired_fire) | fire | remaining_ice) or fire & remaining_ice:
             raise ValueError("原版地形反应结果重叠")
         self.apply_native_state(updated, status_snapshot, buff_snapshot, expired_fire, reactions)
+        self.wind = wind
+        self.weather = weather
+        self.burning.update(fire)
+        self.expired_fire.difference_update(fire)
+        self.apply_charge_receipt(charges, charge_events)
         self.native_preview = preview or ()
         self.native_ct = ct
         self.native_ct_revision = self.revision + 1
@@ -414,6 +451,7 @@ class Match:
                     active=self.active, winner=self.winner, revision=self.revision,
                     ready=sorted(self.ready), moved=self.moved, undo_move=self.move_origin is not None,
                     actions_left=self.actions_left, free_action_used=self.free_action_used,
+                    double_item_pending=self.double_item_pending,
                     engine_order=self.engine_order, schedule=self.schedule, ice_test=self.ice_test,
                     completed_turns=list(self.completed_turns),
                     host_actions=self.host_actions, optional_targets=self.optional_targets, remote_order=self.remote_order,
@@ -425,9 +463,13 @@ class Match:
                     status_bridge=self.status_bridge, statuses=self.statuses,
                     buff_read=self.buff_read, buff_durations=self.buff_durations,
                     inventory=self.inventory, field_objects=self.field_objects,
+                    mimic_copies=self.mimic_copies,
+                    wind_sync=self.wind_sync, wind=self.wind,
+                    rain_sync=self.rain_sync, weather=self.weather,
                     battle_funds=list(self.battle_funds.values()) if self.battle_funds is not None else None,
                     turn_preview=self.turn_preview(), native_ct=self.native_ct,
                     native_ct_revision=self.native_ct_revision,
+                    charges=self.charges, charge_events=self.charge_events,
                     history=self.history, impact=self.impact, replays=self.replays,
                     remaining=max(0, math.ceil(self.deadline - self.clock()))
                     if self.deadline is not None and self.winner is None else None,
@@ -534,7 +576,7 @@ class Match:
 
     def terrain_footprint(self, attack, origin, target):
         x, y = self.xy(target)
-        if attack.get("terrain") == "ice_line":
+        if attack.get("terrain") in {"ice_line", "fire_line"}:
             sx, sy = self.xy(origin)
             if (x == sx) == (y == sy):
                 return set()
@@ -561,17 +603,40 @@ class Match:
         cell, separator, destination = cell.partition("@")
         actor = self.units[self.active]
         stats = self.stats[self.active]
-        if key != "basic" and "E" in self.statuses.get(self.active, {}):
+        if key != "basic" and not self.double_item_pending and "E" in self.statuses.get(self.active, {}):
             raise ValueError("沉默期间不能使用技能")
         attack = stats["native_moves"].get(key)
+        if attack is None and self.active in self.mimic_copies:
+            source, copied = self.mimic_copies[self.active]
+            if key == copied:
+                attack = dict(self.stats[source]["native_moves"][copied], mimic_use=True)
         if attack is None and self.inventory is not None:
             attack = stats.get("item_moves", {}).get(key)
         if not attack or cell not in self.board:
             raise ValueError("此原版招式或目标尚不支持")
+        if attack.get("mimic_copy") and not (self.mimic_enabled and self.status_bridge):
+            raise ValueError("其人之道需要主机原版结算和状态同步")
+        if self.double_item_pending and not attack.get("stock_item"):
+            raise ValueError("请先完成第二件道具的选择")
+        if attack.get("stock_item"):
+            first = not self.double_item_pending
+            attack = dict(attack, tp=attack["double_tp"] if first else 0, double_first=first)
         if attack.get("overheal") and not self.overheal_bridge:
             raise ValueError("超量治疗需要隔离实验补丁")
         if attack.get("status") and not self.status_bridge:
             raise ValueError("此异常状态技能需要隔离实验补丁")
+        if attack.get("cyclone") and not self.host_actions:
+            raise ValueError("旋风技能需要主机原版结算")
+        if attack.get("wind") and not self.wind_sync:
+            raise ValueError("暴风仪式需要主机原版风力回报")
+        if attack.get("rain") and not self.rain_sync:
+            raise ValueError("祈雨仪式需要主机原版天气回报")
+        if attack.get("catapult") and not (self.host_actions and self.status_bridge):
+            raise ValueError("弹射需要主机原版结算和蓄力中断同步")
+        rewind = attack.get("rewind")
+        if rewind and (not (self.host_actions and self.status_bridge and self.buff_read) or self.charges
+                       or any(unit["hp"] <= 0 for unit in self.units.values())):
+            raise ValueError("回溯需要完整效果桥、全员存活且没有蓄力")
         funds_cost = attack.get("funds_cost", 0)
         if funds_cost and (self.battle_funds is None or self.battle_funds[seat] < funds_cost):
             raise ValueError("当前席位战斗余额不足或尚未配置")
@@ -599,6 +664,10 @@ class Match:
         mixed_hp_line = attack.get("impact") == "MIXED_HP_LINE"
         if attack.get("delayed") and not (self.host_actions and self.ice_test):
             raise ValueError("蓄力技能需要主机结算和效果实验模式")
+        if attack.get("delayed"):
+            if self.active in self.charges:
+                raise ValueError("原版单位已经在蓄力")
+            attack = dict(attack, charge_skill=key)
         if swap and not self.host_actions:
             raise ValueError("交换位置需要主机执行原版技能")
         if mixed_hp_line and not self.host_actions:
@@ -640,8 +709,10 @@ class Match:
         attacks_turret = (attack["target"] in {"FOR_ENEMY", "FOR_ALL"} and attack["impact"] == "DAMAGE"
                           and any(obj.kind == "turret" and obj.cell == cell
                                   for obj in (self.field_objects or {}).values()))
-        if terrain in {"ice_tomb", "ice_line"} and not self.terrain_bridge:
-            raise ValueError("此冰系招式需要隔离地形桥")
+        if terrain in {"ice_tomb", "ice_line", "fire_line"} and not self.terrain_bridge:
+            raise ValueError("此招式需要隔离地形桥")
+        if attack.get("delayed") and terrain and not self.terrain_bridge:
+            raise ValueError("蓄力火地形需要原版地形桥")
         if attack.get("impact") == "BULWARK" and not self.ice_test:
             raise ValueError("Bulwark 仅在效果实验模式开放")
         if attack.get("buff_sync") and not self.buff_read:
@@ -677,7 +748,7 @@ class Match:
             if terrain == "ice_tomb":
                 if unit["cell"] in self.frozen:
                     targets.append(unit_id)
-            elif global_status or (unit["cell"] in footprint if terrain in {"fire_front5", "ice_line"}
+            elif global_status or rewind == "all" or (unit["cell"] in footprint if terrain in {"fire_front5", "ice_line", "fire_line"}
                                    else abs(tx - cx) + abs(ty - cy) <= radius):
                 targets.append(unit_id)
         simple_shape = attack["shape"] in {"POINT", "CIRCLE"}
@@ -696,10 +767,16 @@ class Match:
         distance = sum(abs(x - y) for x, y in zip(a, b))
         height = self.board[cell] - self.board[actor["cell"]]
         reach = stats["native_moves"].get("basic", attack) if attack["weapon_range"] else attack
-        if ((simple_shape or terrain in {"fire_front5", "ice_line", "ice_wall"}) and not (self.host_actions and attack.get("native_range"))
+        if ((simple_shape or terrain in {"fire_front5", "ice_line", "fire_line", "ice_wall"})
+                and not (self.host_actions and attack.get("native_range"))
                 and (not reach["minimum"] <= distance <= reach["maximum"]
                      or not -attack["drop"] <= height <= attack["rise"])):
             raise ValueError("原版招式目标超出射程")
+        if self.mimic_enabled:
+            attack = dict(attack, mimic_key=key)
+            if attack.get("mimic_copy"):
+                source = targets[0]
+                attack["mimic_offer"] = (source, self.mimic_history.get(source))
         remaining = max(0, self.deadline - self.clock())
         self.native_pending = (seat, self.active, targets, attack, remaining, cell, destination)
         if self.host_actions and seat == 2:
@@ -770,7 +847,8 @@ class Match:
                         or (kind == "c" and (origin not in {"e", "h"} or source not in living or source == key))
                         or (kind == "d" and (origin != "0" or int(turns) > 2))
                         or (kind in COUNTED_STATUS_KINDS and turns != "1")
-                        or (row in {"W", "c", "q", "i"} and (turns != "1" or origin != "0"))
+                        or (row in {"W", "c", "q", "i"} and (turns != "1" or origin != "0" and (row, origin) != ("W", "a")))
+                        or (origin == "a" and row != "W")
                         or (source != "-" and source not in self.units)):
                     raise ValueError("原版异常状态行或来源无效")
                 effects[kind] = (int(turns), source, origin, row)
@@ -824,7 +902,8 @@ class Match:
                     raise ValueError("原版地形反应回报无效")
                 changes[kind].add(cell)
         if (not changes["I"] <= self.frozen
-                or not changes["W"] <= set(footprint) | self.frozen | self.burning
+                or not changes["W"] <= (self.board.keys() if self.rain_sync
+                                        else set(footprint) | self.frozen | self.burning)
                 or not changes["D"] <= self.puddles | self.snow_melt.keys()
                 or not changes["N"] <= set(footprint) - self.cleared_snow
                 or changes["W"] & changes["D"]):
@@ -850,6 +929,68 @@ class Match:
         self.expired_fire.update(expired_fire)
         self.apply_reactions(reactions)
 
+    def read_charge_receipt(self, receipt, units, *, handoff=False, registration=None):
+        charges = self.charges.copy()
+        events = []
+        registered = False
+        for entry in receipt.split(";") if receipt else ():
+            start = re.fullmatch(r"S([12]-[1-9])", entry)
+            if start:
+                if not registration or registered or start[1] != registration[0] or start[1] in charges:
+                    raise ValueError("原版蓄力登记回报无效")
+                actor, skill, cell = registration
+                charges[actor] = (self.revision + 1, skill, cell)
+                events.append(("S", actor, *charges[actor]))
+                registered = True
+                continue
+            result = re.fullmatch(r"([RC])([12]-[1-9]):([1-9][0-9]*)", entry)
+            if not result or (result[1] == "R" and not handoff):
+                raise ValueError("原版蓄力结果回报无效")
+            outcome, actor, revision = result.groups()
+            charge = charges.pop(actor, None)
+            if charge is None or str(charge[0]) != revision:
+                raise ValueError("原版蓄力结果不匹配登记")
+            events.append((outcome, actor, *charge))
+        if registration and not registered:
+            raise ValueError("原版技能缺少蓄力登记回报")
+        # A defeated unit cannot retain a scheduled action, including at battle end.
+        for actor, charge in tuple(charges.items()):
+            if units[actor]["hp"] <= 0:
+                del charges[actor]
+                events.append(("C", actor, *charge))
+        return charges, events
+
+    def charged_fire_footprint(self, receipt):
+        footprint = set()
+        for entry in receipt.split(";"):
+            release = re.fullmatch(r"R([12]-[1-9]):([1-9][0-9]*)", entry)
+            if not release:
+                continue
+            actor, revision = release.groups()
+            charge = self.charges.get(actor)
+            if charge and str(charge[0]) == revision:
+                _, skill, cell = charge
+                attack = self.stats[actor]["native_moves"][skill]
+                if attack.get("terrain") in FIRE_TERRAIN:
+                    footprint.update(self.terrain_footprint(attack, self.units[actor]["cell"], cell))
+        return footprint
+
+    def apply_charge_receipt(self, charges, events):
+        self.charges = charges
+        self.charge_events = (self.charge_events + [(self.revision + 1, *event) for event in events])[-36:]
+
+    def split_wind_receipt(self, report):
+        report, separator, wind = report.partition("@WN:")
+        if bool(separator) != self.wind_sync or (separator and wind not in {"0", "1", "2", "3"}):
+            raise ValueError("原版风力回报无效")
+        return report, int(wind) if separator else None
+
+    def split_weather_receipt(self, report):
+        report, separator, weather = report.partition("@WX:")
+        if bool(separator) != self.rain_sync or (separator and (len(weather) != 1 or weather not in "0123456")):
+            raise ValueError("原版天气回报无效")
+        return report, int(weather) if separator else None
+
     def finish_native(self, seat, report):
         owner, actor, targets, attack, remaining, target_cell, destination = self.native_pending
         executor = 1 if self.host_actions else owner
@@ -870,6 +1011,14 @@ class Match:
         if bool(move_separator) != bool(native_move) or (native_move and move_outcome not in {"arrived", "trap", "interrupt"}):
             raise ValueError("原版移动结算格式无效")
         report, preview = self.split_native_preview(report)
+        report, _, charge_receipt = report.partition("@CH:")
+        report, mimic_separator, mimic_fields = report.partition("@MC:")
+        mimic_offer = attack.get("mimic_offer")
+        if bool(mimic_separator) != bool(mimic_offer):
+            raise ValueError("其人之道缺少原版复制回报")
+        if mimic_offer and mimic_fields != "-":
+            if not mimic_offer[1] or mimic_fields != ":".join(mimic_offer):
+                raise ValueError("原版复制技能或来源与待结算记录不符")
         report, funds_separator, funds_fields = report.partition("@G:")
         funds_cost = attack.get("funds_cost", 0)
         if funds_cost:
@@ -892,7 +1041,13 @@ class Match:
             raise ValueError("此招式没有道具消耗回报")
         report, object_rows = split_object_receipt(report, self.field_objects is not None)
         report, statuses, buffs = self.split_effect_receipts(report)
-        effect = attack.get("terrain")
+        report, weather = self.split_weather_receipt(report)
+        report, wind = self.split_wind_receipt(report)
+        if attack.get("wind") and wind != 2:
+            raise ValueError("暴风仪式缺少暴风回报")
+        if attack.get("rain") and weather != 3:
+            raise ValueError("祈雨仪式缺少暴雨回报")
+        effect = None if attack.get("delayed") else attack.get("terrain")
         footprint = self.terrain_footprint(attack, self.units[actor]["cell"], target_cell) if effect and effect != "ice_tomb" else set()
         report, reactions = self.split_reactions(report, footprint)
         if effect == "ice_tomb" and not reactions["I"] <= {self.units[key]["cell"] for key in targets}:
@@ -961,7 +1116,8 @@ class Match:
             max_tp = self.stats[key]["max_tp"]
             if before_tp > max_tp or after_tp > max_tp or cell not in self.board:
                 raise ValueError("原版结算的 TP 或坐标无效")
-            if (effect == "ice_wall" or funds_cost or attack.get("field_object")) and key == actor and before_tp - after_tp != attack["tp"]:
+            if (effect == "ice_wall" or funds_cost or attack.get("field_object") or attack.get("wind")
+                    or attack.get("rain") or attack.get("stock_item")) and key == actor and before_tp - after_tp != attack["tp"]:
                 raise ValueError("原版技能回报的 TP 消耗不符")
             spends_all_tp = attack.get("all_tp") and key == actor
             if spends_all_tp and (before_tp < 1 or after_tp != 0):
@@ -1019,8 +1175,13 @@ class Match:
             if (not decoy or decoy.kind != "decoy" or decoy.source != actor
                     or decoy.cell != self.units[actor]["cell"] or updated[actor]["cell"] != target_cell):
                 raise ValueError("原版结算没有交换施术者与诱饵的位置")
+        if attack.get("rewind") and (not statuses.startswith("X;")
+                                     or any(unit["hp"] <= 0 for unit in updated.values())):
+            raise ValueError("回溯缺少完整存活单位及精确状态回报")
         status_snapshot = self.read_status_receipt(statuses, updated, actor, attack.get("status"), targets)
         buff_snapshot = self.read_buff_receipt(buffs, updated)
+        registration = (actor, attack["charge_skill"], target_cell) if attack.get("delayed") else None
+        charges, charge_events = self.read_charge_receipt(charge_receipt, self.units | updated, registration=registration)
         if attack.get("secondary") == "move" and updated[targets[0]]["hp"] > 0 and updated[targets[0]]["cell"] != destination:
             raise ValueError("原版结算的落点与已提交的第二落点不一致")
         if attack.get("self_landing") and updated[actor]["hp"] > 0 and updated[actor]["cell"] != target_cell:
@@ -1045,6 +1206,19 @@ class Match:
         elif attack.get("impact") == "BULWARK" and not self.buff_read and updated[targets[0]]["hp"] > 0:
             self.bulwark[targets[0]] = {"cast": self.revision + 1, "turns": attack["buff_turns"]}
         self.apply_native_state(updated, status_snapshot, buff_snapshot, expired_fire, reactions)
+        if self.mimic_enabled and not native_move:
+            if attack.get("mimic_key") == "BATTLE_ABILITY_BLIND_ARROW" and not attack.get("mimic_use"):
+                self.mimic_history[actor] = attack["mimic_key"]
+            elif attack.get("mimic_key") != "basic":
+                self.mimic_history.pop(actor, None)
+            if mimic_offer and mimic_fields != "-":
+                self.mimic_copies[actor] = mimic_offer
+                self.mimic_history.pop(mimic_offer[0], None)
+            elif attack.get("mimic_use"):
+                self.mimic_copies.pop(actor, None)
+        self.wind = wind
+        self.weather = weather
+        self.apply_charge_receipt(charges, charge_events)
         if preview is not None:
             self.native_preview = preview
         self.native_ct = ""
@@ -1075,7 +1249,11 @@ class Match:
             self.record(f"原版移动结算 · 玩家 {owner}")
         else:
             self.acted = True
-            if attack.get("continues"):
+            if attack.get("stock_item"):
+                self.double_item_pending = attack["double_first"]
+                if not self.double_item_pending:
+                    self.actions_left -= 1
+            elif attack.get("continues"):
                 self.free_action_used = True
             else:
                 self.actions_left -= 1
@@ -1102,10 +1280,13 @@ class Match:
         self.tick()
         if not isinstance(data, dict) or type(data.get("revision")) is not int:
             raise ValueError("指令缺少版本号")
-        if data["revision"] != self.revision:
-            raise ValueError("状态已经更新，请重试")
         action = data.get("action")
         target = data.get("target")
+        # Both players can confirm the same lobby snapshot before either sees the other ready.
+        simultaneous_ready = action == "ready" and self.active is None and self.schedule is None and (
+            data["revision"] == 0 and self.revision == 1 and len(self.ready) == 1)
+        if data["revision"] != self.revision and not simultaneous_ready:
+            raise ValueError("状态已经更新，请重试")
         if self.winner is not None:
             raise ValueError("比赛已结束")
         if self.schedule is not None:
@@ -1152,6 +1333,15 @@ class Match:
                 raise ValueError("原版攻击目标无效")
             self.begin_native(seat, target)
             return
+        if action == "end_double_item" and self.double_item_pending:
+            self.double_item_pending = False
+            self.actions_left -= 1
+            self.record("结束双重道具")
+            if self.moved and self.actions_left == 0:
+                self.finish_turn()
+            return
+        if self.double_item_pending and action != "wait":
+            raise ValueError("请先完成第二件道具的选择")
         if action == "undo_move":
             if not self.moved or self.move_origin is None:
                 raise ValueError("没有可撤销的移动")
@@ -1217,6 +1407,7 @@ class Match:
                 self.record(f"玩家 {seat} 获胜")
                 return
         elif action == "wait":
+            self.double_item_pending = False
             if target is not None:
                 if not isinstance(target, str) or target not in FACINGS:
                     raise ValueError("无效朝向")

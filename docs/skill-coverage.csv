@@ -32,7 +32,7 @@ p003,本尼迪克,BATTLE_ABILITY_MULTI_ACTION,Twofold Turn,自动测试通过,ho
 p003,本尼迪克,BATTLE_ABILITY_URGENT,Now...!,自动测试通过,host/guest,verify_turn_priority、verify_host_actions,就是现在……！,未确认
 p003,本尼迪克,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
 p004,芙蕾德丽卡,BATTLE_ABILITY_ABSORB_FIRE,Fire Eater,自动测试通过,host/guest --host-actions --status-bridge,双席位友军单格扣 2 TP，精确 ABSORB_FIRE 槽含来源、空 FName、3 回合，客机读回及到期。火伤转回复由主机原版结算。,噬炎魔法,未确认
-p004,芙蕾德丽卡,BATTLE_ABILITY_FIRE_001,Sunfall,尚未实现,关闭,"charge_time,terrain,special_rule,unsupported_effect",陨落的太阳,
+p004,芙蕾德丽卡,BATTLE_ABILITY_FIRE_001,Sunfall,已实机验证,host/guest --effects-test --host-actions --terrain-bridge,大厅主机和草地客机均已施放。草地客机登记时保留 TP，原版释放扣光 TP，双方读回两名目标的 HP 与客机火格。大厅另测客机在登记与释放时分别调用原版蓄力与待机姿势。,陨落的太阳,未确认
 p004,芙蕾德丽卡,BATTLE_ABILITY_FIRE_CARNIVAL,Pillars of Fire,已实机验证,host/guest --effects-test,title_pvp_preview_remote 草地；客机选 11:5，主机扣 3 TP，客机逐格读回 11:3、11:4、11:5,大炎柱魔法,未确认
 p004,芙蕾德丽卡,BATTLE_ABILITY_FIRE_MAGIC,Scorch,已实机验证,host/guest --effects-test,大厅双端伤害；雪地客机发起、五格融雪读回；草地客机从 11:3 选 12:3、主机扣 2 TP、客机读回五格起火,炎击魔法,未确认
 p004,芙蕾德丽卡,BATTLE_ABILITY_FLAME_CHAIN,Blazing Chains,自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,verify_engine_ice 与 verify_skill_contract。双席发起、主机扣 2 TP、单格火与移动下降回报、拒绝范围外或不完整回报。远端单端原版探针另有记录，见 2026-12-01-terrain-skills-c。,火焰锁魔法,已确认
@@ -84,7 +84,7 @@ p011,尤里欧,BATTLE_ABILITY_NONATTRIBUTE_MAGIC,Best Regards,自动测试通过
 p011,尤里欧,BATTLE_ABILITY_SUCCESSOR,Inheritor,自动测试通过,host/guest,verify_tp_skills,接下来靠你了,未确认
 p011,尤里欧,BATTLE_ABILITY_SUPPRESS,Not on My Watch,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,休想得逞,未确认
 p011,尤里欧,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
-p012,蜜萝,BATTLE_ABILITY_ABILITY_EXTENSION_CHARM,Heart Stealer Success Rate Up,尚未实现,关闭,missing_attack_parameters,“俘获人心”成功率提升,
+p012,蜜萝,BATTLE_ABILITY_ABILITY_EXTENSION_CHARM,Heart Stealer Success Rate Up,原版被动已同步,host/guest 原版武器被动,双方布阵通过 AddWeaponAbility 装载该武器被动。主机原版判定俘获人心的成功率，客机同步魅惑结果。,“俘获人心”成功率提升,
 p012,蜜萝,BATTLE_ABILITY_KOT,Power of Love,自动测试通过,host/guest --host-actions --status-bridge,双席位准入回归及一回合 TEMPTATION_1T、状态清除和原队友伤害的房间交接专项。,爱的力量,未确认
 p012,蜜萝,BATTLE_ABILITY_MOON_JUMP,Moon Jump,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟落点、TP 和行动消耗,月之跃,未确认
 p012,蜜萝,BATTLE_ABILITY_POISON_DANCE,Green Mist,已实机验证,host/guest --host-actions --status-bridge,title_pvp_status_reuse 大厅；主机命中修艾特，HP 477→340，客机读回中毒 4→3→2→1,阴绿之雾,未确认
@@ -99,9 +99,9 @@ p013,科迪莉娅,BATTLE_ABILITY_OVER_HEAL,BATTLE_ABILITY_OVER_HEAL,已实机验
 p013,科迪莉娅,BATTLE_ABILITY_REGEN,BATTLE_ABILITY_REGEN,已实机验证,host/guest --host-actions --status-bridge,大厅实机验证客机发起、主机扣 1 TP、双端读回 REGENE 3→2、受术者回合开始回血及后续交接。到期清除与读回门控由 verify_spectator_lua 覆盖。,,未确认
 p013,科迪莉娅,BATTLE_ABILITY_SELF_SAC,BATTLE_ABILITY_SELF_SAC,已实机验证,host/guest,title_pvp_overheal_verified 大厅；客机对满血友军发起、主客机科迪莉娅 HP 390→195、随后移动；治疗回报另有模拟,,未确认
 p013,科迪莉娅,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
-p014,特拉维斯,BATTLE_ABILITY_HEAVY_SMASH,BATTLE_ABILITY_HEAVY_SMASH,自动测试通过,host/guest --host-actions --effects-test,verify_fixed_map_battle、verify_host_actions；Lua 桩登记及模拟交接,,未确认
+p014,特拉维斯,BATTLE_ABILITY_HEAVY_SMASH,BATTLE_ABILITY_HEAVY_SMASH,已实机验证,host/guest --effects-test --host-actions,大厅自然释放读回 4→0 TP。另一局由客机 Stardust 麻痹中断，施术者保留 4 TP，客机同步读回取消。复用客机原版蓄力姿势。,,未确认
 p014,特拉维斯,BATTLE_ABILITY_P013_4,BATTLE_ABILITY_P013_4,自动测试通过,host/guest --host-actions,verify_turn_priority；保留伤害分类，要求主机原版调度，实机行动延迟待验证,,未确认
-p014,特拉维斯,BATTLE_ABILITY_ROBBERY,BATTLE_ABILITY_ROBBERY,尚未实现,关闭,special_rule,,
+p014,特拉维斯,BATTLE_ABILITY_ROBBERY,Robbery,计划外,关闭,打劫已移出计划覆盖范围。,打劫,
 p014,特拉维斯,BATTLE_ABILITY_THROW_AWAY,Backward Toss,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟主机回报伤害与目标落点，覆盖落点被占用和客机格位同步,,未确认
 p014,特拉维斯,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
 p015,翠西,BATTLE_ABILITY_ALWAYS_HIT,BATTLE_ABILITY_ALWAYS_HIT,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
@@ -116,11 +116,11 @@ p016,奥罗拉,BATTLE_ABILITY_WIDE_SLASH,BATTLE_ABILITY_WIDE_SLASH,自动测试�
 p016,奥罗拉,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
 p017,霍荷芭拉,BATTLE_ABILITY_CLEAVE,BATTLE_ABILITY_CLEAVE,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
 p017,霍荷芭拉,BATTLE_ABILITY_GUTS,BATTLE_ABILITY_GUTS,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
-p017,霍荷芭拉,BATTLE_ABILITY_HORSE_TACKLE,BATTLE_ABILITY_HORSE_TACKLE,尚未实现,关闭,"buff,special_movement,special_target",,
+p017,霍荷芭拉,BATTLE_ABILITY_HORSE_TACKLE,BATTLE_ABILITY_HORSE_TACKLE,已实机验证,host/guest --optional-targets --effects-test --host-actions --buff-read（隔离回环） --status-bridge,主机付 3 TP，队友从 10:11 到 10:13，客机读回三回合物防与魔防增益。尚待覆盖弹射蓄力中队友的组合。,,未确认
 p017,霍荷芭拉,BATTLE_ABILITY_PUSH,BATTLE_ABILITY_PUSH,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟通畅和受阻击退,,未确认
 p017,霍荷芭拉,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
 p018,奈维,BATTLE_ABILITY_AREA_HEAL_MAGIC_P018,BATTLE_ABILITY_AREA_HEAL_MAGIC_P018,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
-p018,奈维,BATTLE_ABILITY_CYCLONE,BATTLE_ABILITY_CYCLONE,尚未实现,关闭,"terrain,special_rule",,
+p018,奈维,BATTLE_ABILITY_CYCLONE,BATTLE_ABILITY_CYCLONE,已实机验证,host/guest --host-actions,主机原版使客机目标 HP 从 462 降到 320、朝向由东改西，客机读回。,,未确认
 p018,奈维,BATTLE_ABILITY_DIV_BEAM,Mystic Beam,自动测试通过,host/guest --host-actions,verify_host_actions；双方可发起，主机回报同一轴上友军回血和敌军伤害，扣 4 TP；原版直线选格与结算待实机,,未确认
 p018,奈维,BATTLE_ABILITY_FIRE_MAGIC_P018,BATTLE_ABILITY_FIRE_MAGIC_P018,已实机验证,host/guest --effects-test,大厅双端伤害；雪地五格融雪读回；草地五格起火；title_pvp_fire_expiry 双端读回四格自然熄灭,,未确认
 p018,奈维,BATTLE_ABILITY_ICE_MAGIC_P018,BATTLE_ABILITY_ICE_MAGIC_P018,已实机验证,host/guest --effects-test,title_pvp_area_ice 双端回环；主机发起、客机五格读回、TP 3→1,,未确认
@@ -128,7 +128,7 @@ p018,奈维,BATTLE_ABILITY_SPARK,BATTLE_ABILITY_SPARK,自动测试通过,host/gu
 p018,奈维,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
 p019,梅迪娜,BATTLE_ABILITY_AUTO_POSION,下毒,自动测试通过,host/guest --host-actions --inventory-bridge --status-bridge,双席位 308 次转移。消耗 1 TP 和 1 枚解毒药丸。检查中毒与未中毒结果、五回合 POISON_P019 行及施术者、库存快照和交接。缺失状态回报时保留库存。,,未确认
 p019,梅迪娜,BATTLE_ABILITY_DOPING,速效药,自动测试通过,host/guest --host-actions --inventory-bridge,双席位 200 次转移。消耗 2 TP 和 1 枚速度强化药，检查优先行动标记、主机交接给受术者及库存快照。,,未确认
-p019,梅迪娜,BATTLE_ABILITY_DOUBLE_ITEM,BATTLE_ABILITY_DOUBLE_ITEM,尚未实现,关闭,unsupported_effect,,
+p019,梅迪娜,BATTLE_ABILITY_DOUBLE_ITEM,双重道具,已实机验证,host/guest -AllSkills（本地回环）,双端探针验证力量香料连续使用、库存和一次扣费。房间模拟覆盖双席及第二件取消。原版手动菜单待实测。,,未确认
 p019,梅迪娜,BATTLE_ABILITY_HEAL_MIST,天使之药,已实机验证,host/guest --host-actions --inventory-bridge,仅限库存桥隔离大厅。客机确认施放，主机原版扣 TP 5→1 和回复药 10→0，客机读回库存、回血与交接。,,未确认
 p019,梅迪娜,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
 p020,延斯,BATTLE_ABILITY_BREAK_SKULL,BATTLE_ABILITY_BREAK_SKULL,已实机验证,host/guest --host-actions --status-bridge,title_pvp_status_reuse 大厅；主机 rev 89 命中客机剑兵，客机读回睡眠 3→2,,未确认
@@ -145,7 +145,7 @@ p021,麦克斯韦,BATTLE_ABILITY_THREE_STAGE_THRUST,BATTLE_ABILITY_THREE_STAGE_T
 p021,麦克斯韦,BATTLE_ABILITY_THROW_LANCE,BATTLE_ABILITY_THROW_LANCE,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
 p021,麦克斯韦,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
 p022,阿奇博尔德,BATTLE_ABILITY_LONG_DISTANCE,BATTLE_ABILITY_LONG_DISTANCE,自动测试通过,host/guest,verify_host_actions；双席位模拟伤害回报,,未确认
-p022,阿奇博尔德,BATTLE_ABILITY_PENETRATE_ARROW_II,BATTLE_ABILITY_PENETRATE_ARROW_II,自动测试通过,host/guest --host-actions --effects-test,verify_host_actions；登记后交接同步模拟直线双目标伤害,,未确认
+p022,阿奇博尔德,BATTLE_ABILITY_PENETRATE_ARROW_II,BATTLE_ABILITY_PENETRATE_ARROW_II,自动测试通过,host/guest --effects-test --host-actions,双席位房间验证登记后交接同步原版直线双目标伤害回报。复用客机原版蓄力姿势。,,未确认
 p022,阿奇博尔德,BATTLE_ABILITY_SEARCH_ARROW,BATTLE_ABILITY_SEARCH_ARROW,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
 p022,阿奇博尔德,BATTLE_ABILITY_SILVER_ARROW,BATTLE_ABILITY_SILVER_ARROW,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
 p022,阿奇博尔德,BATTLE_ABILITY_STICKY_BOMB,Sticky Bomb,已实机验证,host/guest --effects-test --host-actions --buff-read（隔离回环）,大厅客机发起，主机原版确认 9:11、扣 1 TP；客机 rev 22 读回回避下降 3 回合,,未确认
@@ -156,12 +156,12 @@ p023,弗拉纳甘,BATTLE_ABILITY_GUARDIAN,BATTLE_ABILITY_GUARDIAN,已实机验�
 p023,弗拉纳甘,BATTLE_ABILITY_HAWK_SCREW,BATTLE_ABILITY_HAWK_SCREW,自动测试通过,host；guest --host-actions --optional-targets,verify_optional_online；模拟落点、伤害及行动消耗,,未确认
 p023,弗拉纳甘,BATTLE_ABILITY_NOSE_BREAK,BATTLE_ABILITY_NOSE_BREAK,自动测试通过,host/guest --host-actions --status-bridge,双席位准入、权限、退回与撤销。精确 ANGRY 槽及交接复用 Provoke 专项。,,未确认
 p023,弗拉纳甘,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
-p024,艾泽娜,BATTLE_ABILITY_ANGRY_SKY,BATTLE_ABILITY_ANGRY_SKY,自动测试通过,host/guest --host-actions --effects-test --host-actions --status-bridge,双席位房间验证登记蓄力不扣 TP，释放时结算 5 TP、两名敌军的 HP 与精确一回合麻痹行。,,未确认
-p024,艾泽娜,BATTLE_ABILITY_CYCLONE_RITUAL,BATTLE_ABILITY_CYCLONE_RITUAL,尚未实现,关闭,"terrain,special_rule",,
+p024,艾泽娜,BATTLE_ABILITY_ANGRY_SKY,BATTLE_ABILITY_ANGRY_SKY,自动测试通过,host/guest --effects-test --host-actions --status-bridge,双席位房间验证登记蓄力不扣 TP，释放时结算 5 TP、两名敌军的 HP 与精确一回合麻痹行。复用客机原版蓄力姿势。,,未确认
+p024,艾泽娜,BATTLE_ABILITY_CYCLONE_RITUAL,BATTLE_ABILITY_CYCLONE_RITUAL,已实机验证,host/guest --host-actions,客机下令，主机原版确认并使目标 HP 从 498 降到 355、朝向由北改东。,,未确认
 p024,艾泽娜,BATTLE_ABILITY_INCREASE_LUCK,BATTLE_ABILITY_INCREASE_LUCK,已实机验证,host/guest --effects-test --host-actions --buff-read（隔离回环）,大厅主机艾泽娜在自身格施放扣 1 TP，主机回报己方三人幸运提升 3 回合，客机 rev 14 逐人读回 3,,未确认
 p024,艾泽娜,BATTLE_ABILITY_LIGHTNING,BATTLE_ABILITY_LIGHTNING,自动测试通过,host/guest --host-actions --status-bridge,双席位房间验证直接敌军及积水传播所及的友军均可同步伤害、2 回合麻痹和原版技能 FName。,,未确认
-p024,艾泽娜,BATTLE_ABILITY_PRAY_GALE,BATTLE_ABILITY_PRAY_GALE,尚未实现,关闭,"special_rule,unsupported_effect",,
-p024,艾泽娜,BATTLE_ABILITY_PRAY_RAINY,BATTLE_ABILITY_PRAY_RAINY,尚未实现,关闭,"special_rule,unsupported_effect",,
+p024,艾泽娜,BATTLE_ABILITY_PRAY_GALE,BATTLE_ABILITY_PRAY_GALE,已实机验证,host/guest -AllSkills（本地回环）,大厅隔离双端客机施放扣 1 TP，风力读回 3→2→3。全技能桥组合通过房间与 Lua 桩回归。,,未确认
+p024,艾泽娜,BATTLE_ABILITY_PRAY_RAINY,BATTLE_ABILITY_PRAY_RAINY,已实机验证,host/guest,草地隔离双端客机施放扣 1 TP，天气读回 0→3→0，熄灭 6:6，91 个积水格到期后仍保留。,,未确认
 p024,艾泽娜,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
 p025,莱昂纳尔,BATTLE_ABILITY_CLOTHES_OFF,BATTLE_ABILITY_CLOTHES_OFF,自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,verify_engine_ice；模拟扣 1 TP 与主机双防下降回报，基础及强化效果实机待验证,,未确认
 p025,莱昂纳尔,BATTLE_ABILITY_FULL_SWING,BATTLE_ABILITY_FULL_SWING,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
@@ -175,7 +175,7 @@ p026,格罗马,BATTLE_ABILITY_FOOT_SWEEP,BATTLE_ABILITY_FOOT_SWEEP,自动测试�
 p026,格罗马,BATTLE_ABILITY_HADOUKEN,BATTLE_ABILITY_HADOUKEN,自动测试通过,host/guest,verify_host_actions；双席位模拟伤害回报,,未确认
 p026,格罗马,BATTLE_ABILITY_SHORYUKEN,BATTLE_ABILITY_SHORYUKEN,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
 p026,格罗马,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
-p027,碧可蕾塔,BATTLE_ABILITY_COPY_ABILITY,BATTLE_ABILITY_COPY_ABILITY,尚未实现,关闭,"special_rule,unsupported_effect",,
+p027,碧可蕾塔,BATTLE_ABILITY_COPY_ABILITY,其人之道,已实机验证,host/guest -AllSkills（本地回环）,客席复制与执行黑暗之箭通过隔离双端。房间模拟覆盖双席失败及成功后一次性消耗。当前复制目录限黑暗之箭。,,未确认
 p027,碧可蕾塔,BATTLE_ABILITY_DECOY,诱饵出动,已实机验证,host/guest -FieldBridges（本地回环）,双席各完成原版创建与替换，客机读回实例、归属及 AI 移动。,,未确认
 p027,碧可蕾塔,BATTLE_ABILITY_SWAP_DECOY,BATTLE_ABILITY_SWAP_DECOY,已实机验证,host/guest -FieldBridges（本地回环）,主客均已发起原版换位。客机发起扣 2 TP，客机 rev 29 读回施术者和诱饵的两格。,,未确认
 p027,碧可蕾塔,BATTLE_ABILITY_THROWING_STONE_P027,BATTLE_ABILITY_THROWING_STONE_P027,自动测试通过,host/guest,verify_host_actions；主机对敌、客机对友的模拟伤害回报,,未确认
@@ -187,15 +187,15 @@ p028,德西玛尔,BATTLE_ABILITY_HP5_ATK,BATTLE_ABILITY_HP5_ATK,自动测试通�
 p028,德西玛尔,BATTLE_ABILITY_HP7_ATK,BATTLE_ABILITY_HP7_ATK,自动测试通过,host/guest,verify_host_actions；双席位模拟耗尽 TP 及拒绝残余 TP,,未确认
 p028,德西玛尔,BATTLE_ABILITY_TP3_TIGHTEN,助力[TP0] / Assist [TP0],自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,原版简中说明为范围内 TP 为 0 的我方全体；verify_engine_ice 模拟扣 2 TP 和符合条件者的力量与魔力读回；原版筛选待实机,,未确认
 p028,德西玛尔,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
-p029,琥珀,BATTLE_ABILITY_DEJAVU,BATTLE_ABILITY_DEJAVU,尚未实现,关闭,"special_rule,unsupported_effect",,
+p029,琥珀,BATTLE_ABILITY_DEJAVU,BATTLE_ABILITY_DEJAVU,已实机验证,host/guest -AllSkills（本地回环）,大厅隔离双端验证主机施放扣 4 TP，其他单位的历史 TP 在客机读回。HP、格位与精确效果的组合通过房间回归。,,未确认
 p029,琥珀,BATTLE_ABILITY_DELAY_DAMAGE,BATTLE_ABILITY_DELAY_DAMAGE,自动测试通过,host/guest --host-actions --status-bridge,双席位扣 1 TP，DELAY_DAMAGE_1T 精确回报。房间用交接接收引爆与邻格伤害，并清除状态。,,未确认
 p029,琥珀,BATTLE_ABILITY_GREAT_ACCELERATION,BATTLE_ABILITY_GREAT_ACCELERATION,自动测试通过,host/guest --effects-test --host-actions --buff-read（隔离回环）,verify_engine_ice；模拟扣 1 TP 和速度效果回报，原版行动条待实机核对,,未确认
 p029,琥珀,BATTLE_ABILITY_SWAP_UNIT,BATTLE_ABILITY_SWAP_UNIT,已实机验证,host/guest --host-actions,旧版实机主机确认交换与 TP 3→1；客机先旧格后对齐；新版客机修正仅自动,,未确认
 p029,琥珀,BATTLE_ABILITY_TELEPORT,BATTLE_ABILITY_TELEPORT,已实机验证,host/guest --optional-targets,旧版双端回环 11:7→11:11，主机 TP 3→1，随后能交接,,未确认
 p029,琥珀,BATTLE_ABILITY_TIME_BREAK,BATTLE_ABILITY_TIME_BREAK,已实机验证,host/guest --host-actions --status-bridge,大厅隔离双端。琥珀主机施法 TP 5→2，客机对其余五人原版读回 STOP 2→1→0；施术者移动后继续交接。客机主动发起待实测。,,未确认
-p029,琥珀,BATTLE_ABILITY_TIME_REWIND,BATTLE_ABILITY_TIME_REWIND,尚未实现,关闭,"special_movement,special_rule,unsupported_effect",,
+p029,琥珀,BATTLE_ABILITY_TIME_REWIND,BATTLE_ABILITY_TIME_REWIND,已实机验证,host/guest -AllSkills（本地回环）,隔离双端验证了历史格位、HP 恢复、中毒清除和客机施放清除两项增益。全技能桥组合通过房间回归。,,未确认
 p029,琥珀,basic,basic,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
-p030,吉邦娜,BATTLE_ABILITY_BURN_FIELD,BATTLE_ABILITY_BURN_FIELD,尚未实现,关闭,"terrain,special_rule",,
+p030,吉邦娜,BATTLE_ABILITY_BURN_FIELD,BATTLE_ABILITY_BURN_FIELD,已实机验证,host/guest --effects-test --host-actions --terrain-bridge,在燃烧格施放，客机目标 HP 从 522 降至 328。主机回报四个火格，客机读回原有火格并镜像三个新火格。铁水施放边界待补。,,未确认
 p030,吉邦娜,BATTLE_ABILITY_EARTH_CRACK,BATTLE_ABILITY_EARTH_CRACK,自动测试通过,host/guest,verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派,,未确认
 p030,吉邦娜,BATTLE_ABILITY_ICE_IMPALE,Gelid Barrage,已实机验证,host/guest --effects-test --host-actions --terrain-bridge,title_pvp_snow_clear 街道；主机扣 3 TP，四格越选点结冰及清雪逐格读回，随后交接；敌军命中和客机发起待验证,,未确认
 p030,吉邦娜,BATTLE_ABILITY_IVY_BEAM,BATTLE_ABILITY_IVY_BEAM,自动测试通过,host/guest --host-actions --status-bridge,verify_host_actions / verify_spectator_lua。 原版草地条件与直线命令目录。房间回归检查客机提交、主机 HP 与禁移权威回报及到期,,未确认

@@ -29,6 +29,51 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
                 and enum(data["eTargetCategory"]) == "FOR_FRIEND"
                 and enum(data["eEffectableRangeType"]) == "POINT")
 
+    def catapult(data, definition):
+        return (definition is not None and definition["SelfId"] == "BATTLE_ABILITY_HORSE_TACKLE"
+                and definition["FNameParam1"] == "BATTLE_ATTACKPARAM_ABILITY_HORSE_TACKLE_MOVE"
+                and data.get("SelfId") == "BATTLE_ATTACKPARAM_ABILITY_HORSE_TACKLE"
+                and enum(definition["eOptionalEffect"]) == "CHANGE_LOCATION"
+                and enum(data["eOptionalMoveTypeForDefender"]) == "CATAPULT"
+                and enum(data["eTargetCategory"]) == "FOR_FRIEND"
+                and enum(data["eEffectableRangeType"]) == "POINT")
+
+    def cyclone(data, definition):
+        return (definition is not None and enum(definition["eAbilityClassType"]) == "CHANGE_DIRECTION"
+                and data["SelfId"] in {"BATTLE_ATTACKPARAM_ABILITY_CYCLONE", "BATTLE_ATTACKPARAM_ABILITY_CYCLONE_RITUAL"}
+                and enum(data["eEffectableRangeType"]) == "CONE" and enum(data["eElementalType"]) == "WIND"
+                and data["bChangeDirectionEffect"] and not (data["bSpread"] or data["bSpreadFire"]))
+
+    def rewind(data, definition):
+        if not definition or enum(definition["eAbilityClassType"]) != "GO_BACK_ONE_TURN":
+            return None
+        signature = (definition["SelfId"], data["SelfId"], definition["iParam1"],
+                     enum(data["eTargetCategory"]), enum(data["eEffectableRangeType"]),
+                     enum(data["eAttackableRangeType"]), enum(data["eOptionalMoveTypeForDefender"]))
+        return {
+            ("BATTLE_ABILITY_TIME_REWIND", "BATTLE_ATTACKPARAM_ABILITY_TIME_REWIND", 1,
+             "FOR_ALL", "POINT", "STANDARD", "GOBACK_ONETURN"): "unit",
+            ("BATTLE_ABILITY_DEJAVU", "BATTLE_ATTACKPARAM_ABILITY_DEJAVU", 3,
+             "FOR_ALL", "EXISTS_UNIT", "EVERY", "NONE"): "all",
+        }.get(signature)
+
+    def prayer(data, definition, kind, parameter):
+        return (definition
+                and definition["SelfId"] == "BATTLE_ABILITY_PRAY_" + kind
+                and data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_PRAY_" + kind
+                and enum(definition["eAbilityClassType"]) == "PRAY_WEATHER"
+                and definition["iParam1"] == parameter
+                and enum(data["eAttackType"]) == "GENERATE"
+                and enum(data["eTargetCategory"]) == "FOR_FRIEND"
+                and enum(data["eEffectableRangeType"]) == "POINT"
+                and data["iMaxTargetRange"] == 0 and data["bActivateNow"])
+
+    def gale(data, definition):
+        return prayer(data, definition, "GALE", 2)
+
+    def rain(data, definition):
+        return prayer(data, definition, "RAINY", 1)
+
     def swaps_positions(data, definition):
         return (definition is not None and data.get("SelfId") == "BATTLE_ATTACKPARAM_ABILITY_SWAP_UNIT"
                 and enum(definition["eAbilityClassType"]) == "SWAP_POSITION"
@@ -55,6 +100,15 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
              "SWAP_POSITION", "FOR_FRIEND", "EXCHANGE", "EXCHANGE"): "decoy_swap",
         }.get(signature)
 
+    def mimic_copy(data, definition):
+        return (definition
+                and definition["SelfId"] == "BATTLE_ABILITY_COPY_ABILITY"
+                and enum(definition["eAbilityClassType"]) == "MIMIC"
+                and data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_COPY_ABILITY"
+                and enum(data["eTargetCategory"]) == "FOR_ENEMY"
+                and enum(data["eEffectableRangeType"]) == "POINT"
+                and data["bActivateNow"] and data["fUseTP"] == 0)
+
     def restrictions(data, definition):
         blocked = []
         if not data:
@@ -64,7 +118,8 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
         if data.get("bOverHeal") and (definition is None or definition["SelfId"] != "BATTLE_ABILITY_OVER_HEAL"):
             blocked.append("overheal")
         if not wall_of_ice(data) and not puddle_propagation(data, definition) and (
-            (enum(data["eElementalType"]) != "NONE" and not (terrain_effect(data) or charged_thunder(data))) or any(data[field] for field in (
+            (enum(data["eElementalType"]) != "NONE"
+             and not (terrain_effect(data) or charged_thunder(data) or cyclone(data, definition))) or any(data[field] for field in (
                 "bSpread", "bSpreadFire", "bIsLandEffectForceTransitionToEndStatus",
             ))
         ):
@@ -79,7 +134,8 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
         swap = swaps_positions(data, definition) or field_object == "decoy_swap"
         if not swap and (enum(data["eOptionalMoveType"]) not in {"NONE", "JUMP", "TRY_THROUGH", "TACKLE"}
                          or (enum(data["eOptionalMoveTypeForDefender"]) != "NONE"
-                             and not (teleport(data, definition) or backward_toss(data)))):
+                             and not (teleport(data, definition) or catapult(data, definition)
+                                      or rewind(data, definition) or backward_toss(data)))):
             blocked.append("special_movement")
         if definition and (definition["LuaEvent"] or
                            (enum(definition["eAbilityClassType"]) != "NONE"
@@ -89,6 +145,12 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
                             and not grants_extra_series(data, definition)
                             and not decimal_hp_attack(data, definition)
                             and not drains_tp(data, definition)
+                            and not charged_fire(data, definition)
+                            and not cyclone(data, definition)
+                            and not rewind(data, definition)
+                            and not mimic_copy(data, definition)
+                            and not gale(data, definition)
+                            and not rain(data, definition)
                             and not mixed_hp_line(data, definition)
                             and terrain_effect(data) not in {"ice_tomb", "ice_line"}
                             and not native_condition(data, definition) and not swap and not field_object)):
@@ -223,6 +285,7 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             "BATTLE_ATTACKPARAM_ABILITY_QUAKE": ("DEPENDS_ON_GROUND", "FOR_ENEMY", "POINT"),
             "BATTLE_ATTACKPARAM_ABILITY_REFRESH_WATER": ("DEPENDS_ON_GROUND", "FOR_FRIEND", "POINT"),
             "BATTLE_ATTACKPARAM_ABILITY_IVY_BEAM": ("DEPENDS_ON_GROUND", "FOR_ENEMY", "STRAIGHT"),
+            "BATTLE_ATTACKPARAM_ABILITY_BURN_FIELD": ("DEPENDS_ON_GROUND", "FOR_ENEMY", "STRAIGHT"),
         }
         return allowed.get(data["SelfId"]) == (
             enum(definition["eAbilityClassType"]), enum(data["eTargetCategory"]), enum(data["eEffectableRangeType"]),
@@ -260,6 +323,11 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
                 and enum(data["eEffectableRangeType"]) == "FRONT3_ONLY_NO_UNIT")
 
     def terrain_effect(data):
+        if (data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_FIRE_001" and delayed_attack(data)
+                and enum(data["eElementalType"]) == "FIRE"
+                and enum(data["eEffectableRangeType"]) == "CIRCLE"
+                and data["fEffectiveRangeLevel"] == 2):
+            return "fire_area"
         element = enum(data["eElementalType"])
         key, shape = data["SelfId"], enum(data["eEffectableRangeType"])
         if wall_of_ice(data):
@@ -278,6 +346,8 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             return "fire_point"
         if element == "FIRE" and key == "BATTLE_ATTACKPARAM_ABILITY_FIRE_CARNIVAL" and shape == "FRONT5":
             return "fire_front5"
+        if element == "FIRE" and key == "BATTLE_ATTACKPARAM_ABILITY_BURN_FIELD" and shape == "STRAIGHT":
+            return "fire_line"
         if (element, key, shape, data["fEffectiveRangeLevel"]) == (
             "ICE", "BATTLE_ATTACKPARAM_ABILITY_ICE_SPECIAL", "CIRCLE", 2,
         ):
@@ -298,10 +368,17 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             "BATTLE_ATTACKPARAM_ABILITY_HEAVY_SMASH": "LS_ABILITY_HEAVY_SMASH",
             "BATTLE_ATTACKPARAM_ABILITY_PENETRATE_ARROW_II": "LS_ABILITY_SILVER_ARROW_CAST",
             "BATTLE_ATTACKPARAM_ABILITY_ANGRY_SKY": "LS_ABILITY_ANGRY_SKY",
+            "BATTLE_ATTACKPARAM_ABILITY_FIRE_001": "LS_ABILITY_FIRE001_START",
         }
         sequence = charge_sequences.get(data["SelfId"])
         return (sequence is not None and not data["bActivateNow"] and data["fActivateSpeed"] > 0
                 and enum(data["eBattleSequenceCTStart"]) == sequence)
+
+    def charged_fire(data, definition):
+        return (definition["SelfId"] == "BATTLE_ABILITY_FIRE_001" and delayed_attack(data)
+                and data["ChargeTimeStatusEffectId"] == "BATTLE_STATUSEFFECT_FIRE_001"
+                and data["fUseTP"] == -1 and enum(definition["eAbilityClassType"]) == "EXPEND_ALL_TP"
+                and terrain_effect(data) == "fire_area")
 
     def charged_thunder(data):
         return (data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_ANGRY_SKY" and delayed_attack(data)
@@ -329,6 +406,12 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             ("BATTLE_ATTACKPARAM_ABILITY_WIDE_SLASH", "FRONT3", "DAMAGE"),
             ("BATTLE_ATTACKPARAM_ABILITY_HP4_ATK", "EXISTS_UNIT_HP4", "DAMAGE"),
         }
+        if ((data["SelfId"], target, shape, impact, data["BuffEffectId"]) == (
+            "BATTLE_ATTACKPARAM_ABILITY_HORSE_TACKLE", "FOR_FRIEND", "POINT", "POSITIONING",
+            "BATTLE_BUFFEFFECTATK_B_DEFFENCE_MEASURE",
+        ) and data["bMustHit"]):
+            durations = buff_durations(data["BuffEffectId"])
+            return ("POSITIONING", min(durations)) if durations else ("", 0)
         if (target not in {"FOR_FRIEND", "FOR_ENEMY"}
                 or (shape not in {"POINT", "EXISTS_UNIT_TP", "EXISTS_UNIT"}
                     and (data["SelfId"], shape, impact) not in additional_shapes)
@@ -387,6 +470,14 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             impact = "STATUS_EFFECT"
         elif buff_impact:
             impact = buff_impact
+        elif rewind(data, definition):
+            impact = "REWIND"
+        elif mimic_copy(data, definition):
+            impact = "MIMIC"
+        elif gale(data, definition):
+            impact = "WIND"
+        elif rain(data, definition):
+            impact = "WEATHER"
         elif swaps_positions(data, definition):
             impact = "SWAP_POSITION"
         elif mixed_hp_line(data, definition):
@@ -397,14 +488,16 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             impact = "DELAY_TURN"
         global_status = (ailment(data) == "z" and (target, shape, impact) == ("FOR_ALL", "EXISTS_UNIT", "STATUS_EFFECT")
                          and enum(data["eAttackableRangeType"]) == "EVERY" and not data["bFriendlyFire"])
+        delayed = delayed_attack(data)
         if ((target not in {"FOR_ENEMY", "FOR_FRIEND", "NONE"}
-             and impact not in {"SWAP_POSITION", "MIXED_HP_LINE"} and not ball_throw
+             and impact not in {"SWAP_POSITION", "MIXED_HP_LINE", "REWIND"} and not ball_throw
              and not global_status)
                 or (target == "NONE" and impact not in {"POSITIONING", "FIELD_WALL", "FIELD_OBJECT"})
                 or (impact not in {"DAMAGE", "HEAL", "POSITIONING", "TURN_ORDER", "EXTRA_SERIES", "BULWARK",
-                                   "SWAP_POSITION", "DELAY_TURN", "MIXED_HP_LINE", "STAT_BUFF", "FIELD_WALL", "FIELD_OBJECT"}
+                                   "SWAP_POSITION", "DELAY_TURN", "MIXED_HP_LINE", "STAT_BUFF", "FIELD_WALL",
+                                   "FIELD_OBJECT", "REWIND", "WIND", "WEATHER", "MIMIC"}
                     and not (impact == "STATUS_EFFECT" and ailment(data) in {"G", "I", "M", "V", "F", "A", "Y", "L", "H", "N", "O", "Q", "g", "c", "k", "z"}))
-                or not (data["bActivateNow"] or delayed_attack(data))
+                or not (data["bActivateNow"] or delayed)
                 or (impact == "HEAL" and not (data["bHealHP"] or data.get("bHealTP") or ailment(data) in {"C", "R"}))):
             return None
         return {
@@ -459,8 +552,15 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             "terrain": terrain_effect(data),
             "status": ailment(data),
             "buff_turns": buff_turns,
-            "buff_sync": bool(buff_impact and buff_impact != "BULWARK"),
-            "delayed": delayed_attack(data),
+            "buff_sync": bool(rewind(data, definition) or buff_impact and buff_impact != "BULWARK"),
+            **({"rewind": kind} if (kind := rewind(data, definition)) else {}),
+            **({"mimic_copy": True} if mimic_copy(data, definition) else {}),
+            **({"wind": True} if gale(data, definition) else {}),
+            **({"rain": True} if rain(data, definition) else {}),
+            **({"catapult": True} if catapult(data, definition) else {}),
+            **({"cyclone": True} if cyclone(data, definition) else {}),
+            "delayed": delayed,
+            **({"charge_idle_animation": data["iChargeTimeIdleAnim"]} if delayed else {}),
         }
 
     for unit in rules["units"].values():
@@ -550,7 +650,7 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
                 if (not all(variant_durations) or
                         any(not 1 <= turns + extension <= 9 for group in variant_durations for turns in group)):
                     reasons.append("unsupported_buff_upgrade")
-            if teleport(data, definition):
+            if teleport(data, definition) or catapult(data, definition):
                 if command:
                     command["secondary"] = "move"
             elif (enum(definition["eOptionalEffect"]) != "NONE"
@@ -560,14 +660,14 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             elif (command and "item_cost" not in reasons
                   and (command["target"] != "FOR_ALL"
                        or command["global_status"])
-                  and not native_condition(data, definition)):
+                  and not (native_condition(data, definition) or command.get("cyclone"))):
                 moves[key] = command
             if reasons:
                 blocked[key] = reasons
             if command and reasons in ([], ["item_cost"]):
                 all_tp = (transfers_all_tp(data, definition)
                           or decimal_hp_attack(data, definition) and data["fUseTP"] == -1)
-                cost = 1 if all_tp else max(0, command["tp"] - discounts.get(key, 0))
+                cost = 1 if all_tp or charged_fire(data, definition) else max(0, command["tp"] - discounts.get(key, 0))
                 maximum = command["maximum"]
                 if key in {"BATTLE_ABILITY_FIRE_MAGIC_P018", "BATTLE_ABILITY_ICE_MAGIC_P018"} and not data["bDisableRangeExtend"]:
                     maximum += magic_extension
@@ -598,6 +698,17 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
                 "rise": passive["fMaxReachHeight"],
                 "drop": passive["fMinReachHeight"],
             }
+        if "BATTLE_ABILITY_DOUBLE_ITEM" in learned:
+            double_definition = values(abilities["BATTLE_ABILITY_DOUBLE_ITEM"])
+            double_tp = values(attacks[double_definition["AttackParam"]])["fUseTP"]
+            for item in ("ITEM_BATTLE_HEAL_HP_REGULAR", "ITEM_BATTLE_BUFF_STR", "ITEM_BATTLE_BUFF_SPEED"):
+                row = values(item_rows[item])
+                data = values(attacks[row["AttackParam"]])
+                move = action(data)
+                if not move or restrictions(data, None) or move["shape"] != "POINT":
+                    continue
+                item_moves[item] = dict(move, stock_item=True, double_tp=int(double_tp),
+                                        item_cost={"item": item, "count": 1})
         if item_costs:
             unit["combat"]["item_costs"] = item_costs
         if item_moves:

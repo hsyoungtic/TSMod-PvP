@@ -144,7 +144,7 @@ class Scenario:
         friendly = move["target"] == "FOR_FRIEND"
         distance = max(1, move["minimum"])
         self.target = ally if friendly else self.opponent
-        if move["maximum"] == 0 and friendly:
+        if (move["maximum"] == 0 and friendly) or move.get("rewind") == "all":
             self.target, distance = self.actor, 0
         self.cell = f"9:{11 + distance}"
         if self.ice_wall:
@@ -166,18 +166,26 @@ class Scenario:
         if funds_cost := move.get("funds_cost"):
             setup["battle_funds"] = [funds_cost, funds_cost]
         buffs = move.get("buff_sync", False)
-        statuses = bool(move.get("status"))
+        statuses = bool(move.get("status") or move.get("catapult") or move.get("rewind") or move.get("mimic_copy"))
+        rain = bool(move.get("rain"))
         room = Match(rules, setup, 60, clock=lambda: 0, original=True, native=True, host_actions=True,
-                     optional_targets=admission_only, terrain_bridge=terrain in {"ice_tomb", "ice_line", "ice_wall"},
-                     ice_test=bool(terrain or buffs or move.get("delayed") or move["impact"] == "BULWARK"),
+                     optional_targets=admission_only,
+                     terrain_bridge=rain or terrain in {"ice_tomb", "ice_line", "fire_line", "ice_wall"}
+                     or bool(terrain and move.get("delayed")),
+                     ice_test=bool(rain or terrain or buffs or move.get("delayed") or move["impact"] == "BULWARK"),
                      buff_read=buffs, status_bridge=statuses, overheal_bridge=move.get("overheal", False),
-                     inventory_bridge=self.item_cost is not None, field_objects=self.ice_wall)
+                     inventory_bridge=self.item_cost is not None, field_objects=self.ice_wall,
+                     wind_sync=bool(move.get("wind")), rain_sync=rain)
         for player in (1, 2):
             self.command(room, player, "ready")
         ready_receipt = self.actor
         if statuses or buffs:
             ready_receipt += "@" + ";".join(
                 f"{key}:{u['hp']}:{u['tp']}:{u['cell']}:{u['facing']}" for key, u in room.units.items())
+        if room.wind_sync:
+            ready_receipt += "@WN:0"
+        if room.rain_sync:
+            ready_receipt += "@WX:0"
         if statuses:
             ready_receipt += "@S:X;" + ";".join(f"{key}:-" for key in room.units)
         if buffs:
@@ -257,6 +265,10 @@ class Scenario:
                 rows.append(f"{key}:{unit['hp']}:{after['hp']}:{unit['tp']}:{after['tp']}:"
                             f"{after['cell']}:{after['facing']}")
             target = "east@" + ";".join(rows[:-1] if payload == "partial" else rows)
+            if room.wind_sync:
+                target += "@WN:2" if self.selection.startswith("BATTLE_ABILITY_PRAY_GALE@") else "@WN:0"
+            if room.rain_sync:
+                target += "@WX:3" if self.selection.startswith("BATTLE_ABILITY_PRAY_RAINY@") else "@WX:0"
             if self.ice_wall:
                 target += "@" + ("dry" if payload == "miss" else ";".join(self.wall_cells))
                 if payload != "missing_objects":
@@ -282,6 +294,10 @@ class Scenario:
             rows = [f"{key}:{u['hp']}:{native_tp if key == next_actor else u['tp']}:{u['cell']}:{u['facing']}"
                     for key, u in room.units.items()]
             target = next_actor + "@" + ";".join(rows)
+            if room.wind_sync:
+                target += "@WN:0"
+            if room.rain_sync:
+                target += "@WX:0"
             if self.medina_poison:
                 target += self.poison_receipt(room, "hit" if "P" in room.statuses.get(self.target, {}) else "miss")
             if self.ice_wall and payload != "missing_objects":

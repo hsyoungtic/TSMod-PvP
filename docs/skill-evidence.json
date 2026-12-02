@@ -1,5 +1,75 @@
 {
   "runs": {
+    "2026-12-02-mimic-blind-arrow": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "pak": "build/title_pvp_mimic_team_probe/TitlePvP_P.pak",
+      "pak_sha256": "4ebf94fafb120b6f009ff14e5fe96bf8b3481a89d28c915b78dea1cc343d82e2",
+      "fixture": "docs/test-fixtures/demo-mimic.json",
+      "host_log": "build/title_pvp_mimic_team_probe/run-20261202-213224-host.log",
+      "guest_log": "build/title_pvp_mimic_team_probe/run-20261202-213224-guest.log",
+      "note": "主机按原版玩家阵营判定客席复制，恢复阵营后结算。客机 rev 20 装载黑暗之箭，rev 34 读回修艾特 HP 487→397、三回合黑暗，主机碧可蕾塔 TP 4→3，随后交接。"
+    },
+    "2026-12-02-double-item": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "pak": "build/title_pvp_final_skills_v2/TitlePvP_P.pak",
+      "pak_sha256": "41b0118fc5f608355669dfc04010d7617bf1555636cde13e2c3f8904b23364f9",
+      "fixture": "docs/test-fixtures/demo-double-item.json",
+      "host_log": "build/title_pvp_final_skills_v2/run-20261202-212009-host.log",
+      "guest_log": "build/title_pvp_final_skills_v2/run-20261202-212009-guest.log",
+      "host_casts": ["1-1 ITEM_BATTLE_BUFF_STR 1-1", "1-1 ITEM_BATTLE_BUFF_STR 1-1"],
+      "guest_casts": [],
+      "note": "隔离双端探针两次执行原版力量香料，主机 TP 3→0→0，客机读回库存 2→1→0，随后交接。探针进入原版选格与结算，跳过手动命令菜单。"
+    },
+    "2026-12-02-rewind-defeated-unit": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "pak": "build/title_pvp_rewind_edges/TitlePvP_P.pak",
+      "pak_sha256": "82d9f8ba957d9e512e44e3a1e7bfd37ed5af8acb169b5ee9a41f0ed54554e8a4",
+      "fixture": "build/title_pvp_rewind_edges/demo-rewind-edges.json",
+      "host_log": "build/title_pvp_rewind_edges/run-20261202-205602-host.log",
+      "guest_log": "build/title_pvp_rewind_edges/run-20261202-205602-guest.log",
+      "host_casts": [
+        "1-1 BATTLE_ABILITY_DEJAVU fallen-2-2",
+        "1-2 basic kill-2-2"
+      ],
+      "guest_casts": [],
+      "note": "隔离双端真实引擎，临时放开房间回溯准入。剑兵在琥珀上次行动后被击败。原版序列 150 前后剑兵均为 0 HP 且无战场格位，客机完成 rev 74 回放并继续交接。"
+    },
+    "2026-12-02-rewind-pending-charge": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "pak": "build/title_pvp_rewind_edges/TitlePvP_P.pak",
+      "pak_sha256": "82d9f8ba957d9e512e44e3a1e7bfd37ed5af8acb169b5ee9a41f0ed54554e8a4",
+      "fixture": "build/title_pvp_rewind_edges/demo-rewind-edges.json",
+      "host_log": "build/title_pvp_rewind_edges/run-20261202-210021-host.log",
+      "guest_log": "build/title_pvp_rewind_edges/run-20261202-210021-guest.log",
+      "host_casts": [
+        "1-1 BATTLE_ABILITY_DEJAVU pending-2-1"
+      ],
+      "guest_casts": [
+        "2-1 move 10:10",
+        "2-1 BATTLE_ABILITY_FIRE_001 1-2"
+      ],
+      "note": "隔离双端真实引擎。芙蕾德丽卡登记陨落的太阳后，原版世界回溯令她的 TP 从 3 恢复至 2，原版蓄力标志及房间登记仍在，客机完成 rev 34 回放。采样截至回溯回放，后续释放未纳入本轮。"
+    },
+    "2026-12-02-rewind-released-charge": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "pak": "build/title_pvp_rewind_history/TitlePvP_P.pak",
+      "pak_sha256": "7b4383b0471980a7eb1d4edf9a02cf3b9ca1a896284903f0e7cb988346e457e2",
+      "fixture": "build/title_pvp_rewind_history/demo-rewind-edges.json",
+      "host_log": "build/title_pvp_rewind_history/run-20261202-210219-host.log",
+      "guest_log": "build/title_pvp_rewind_history/run-20261202-210219-guest.log",
+      "host_casts": [
+        "1-1 BATTLE_ABILITY_DEJAVU released-2-1"
+      ],
+      "guest_casts": [
+        "2-1 BATTLE_ABILITY_FIRE_001 1-2"
+      ],
+      "note": "隔离双端真实引擎。琥珀上次行动时芙蕾德丽卡仍在蓄力。释放后回溯恢复芙蕾德丽卡 0→2 TP 和两名受伤单位的 HP，蓄力标志及房间登记仍为空。客机完成 rev 31 回放。"
+    },
     "2026-12-02-all-skills-hall": {
       "date": "2026-12-02",
       "map": "hall",
@@ -589,11 +659,26 @@
       "deployment": "build/title_pvp_inventory_menu_fix/deployment.json",
       "deployment_sha256": "458da65ce85548afc6cfb71cc3a3972d61d1fecbc04bd8839057c177c86023be",
       "launch_args": {
-        "host": ["--optional-host", "--inventory-probe"],
-        "guest": ["--peer", "--inventory-probe"],
-        "bridge": ["--native-attack", "--host-actions", "--optional-targets", "--inventory-bridge", "--lab-timers"]
+        "host": [
+          "--optional-host",
+          "--inventory-probe"
+        ],
+        "guest": [
+          "--peer",
+          "--inventory-probe"
+        ],
+        "bridge": [
+          "--native-attack",
+          "--host-actions",
+          "--optional-targets",
+          "--inventory-bridge",
+          "--lab-timers"
+        ]
       },
-      "profiles": {"host": "title-pvp", "guest": "title-pvp-peer"},
+      "profiles": {
+        "host": "title-pvp",
+        "guest": "title-pvp-peer"
+      },
       "logs": {
         "host": "build/title_pvp_inventory_menu_fix/run-hall-20261201-091501/host-heal-mist.log",
         "guest": "build/title_pvp_inventory_menu_fix/run-hall-20261201-091501/guest-heal-mist.log",
@@ -674,11 +759,27 @@
       "pak": "build/title_pvp_status_regeneration/TitlePvP_P.pak",
       "pak_sha256": "9e140ad6862baefc32f645b1dc2126fc8c606bd13bdbcd852ccf86e74ad2f672",
       "launch_args": {
-        "host": ["--optional-host", "--status-duration"],
-        "guest": ["--peer", "--status-duration", "--status-write"],
-        "bridge": ["--native-attack", "--host-actions", "--optional-targets", "--status-bridge", "--lab-timers"]
+        "host": [
+          "--optional-host",
+          "--status-duration"
+        ],
+        "guest": [
+          "--peer",
+          "--status-duration",
+          "--status-write"
+        ],
+        "bridge": [
+          "--native-attack",
+          "--host-actions",
+          "--optional-targets",
+          "--status-bridge",
+          "--lab-timers"
+        ]
       },
-      "profiles": {"host": "title-pvp", "guest": "title-pvp-peer"},
+      "profiles": {
+        "host": "title-pvp",
+        "guest": "title-pvp-peer"
+      },
       "logs": {
         "host": "build/title_pvp_status_regeneration/run-hall-20261201-082331/host-TSMod_TitlePvP.log",
         "guest": "build/title_pvp_status_regeneration/run-hall-20261201-082331/guest-TSMod_TitlePvP.log",
@@ -763,11 +864,27 @@
       "pak": "build/title_pvp_status_handoff/TitlePvP_P.pak",
       "pak_sha256": "5e172000b7b3850d3e022247eba83b92185e094b7e5c5ea4b3bf096ce5f12f91",
       "launch_args": {
-        "host": ["--optional-host", "--status-duration"],
-        "guest": ["--peer", "--status-duration", "--status-write"],
-        "bridge": ["--native-attack", "--host-actions", "--optional-targets", "--status-bridge", "--lab-timers"]
+        "host": [
+          "--optional-host",
+          "--status-duration"
+        ],
+        "guest": [
+          "--peer",
+          "--status-duration",
+          "--status-write"
+        ],
+        "bridge": [
+          "--native-attack",
+          "--host-actions",
+          "--optional-targets",
+          "--status-bridge",
+          "--lab-timers"
+        ]
       },
-      "profiles": {"host": "title-pvp", "guest": "title-pvp-peer"},
+      "profiles": {
+        "host": "title-pvp",
+        "guest": "title-pvp-peer"
+      },
       "logs": {
         "host": "build/title_pvp_status_handoff/run-hall-20261201-074300/title-pvp-final.log",
         "guest": "build/title_pvp_status_handoff/run-hall-20261201-074300/title-pvp-peer-final.log",
@@ -782,11 +899,27 @@
       "pak": "build/title_pvp_status_row_readback/TitlePvP_P.pak",
       "pak_sha256": "3913e00a00df78f67da3ac18bb370e58120a0426ee7dab3861cb209308ae6c77",
       "launch_args": {
-        "host": ["--optional-host", "--status-duration"],
-        "guest": ["--peer", "--status-duration", "--status-write"],
-        "bridge": ["--native-attack", "--host-actions", "--optional-targets", "--status-bridge", "--lab-timers"]
+        "host": [
+          "--optional-host",
+          "--status-duration"
+        ],
+        "guest": [
+          "--peer",
+          "--status-duration",
+          "--status-write"
+        ],
+        "bridge": [
+          "--native-attack",
+          "--host-actions",
+          "--optional-targets",
+          "--status-bridge",
+          "--lab-timers"
+        ]
       },
-      "profiles": {"host": "title-pvp", "guest": "title-pvp-peer"},
+      "profiles": {
+        "host": "title-pvp",
+        "guest": "title-pvp-peer"
+      },
       "logs": {
         "host": "build/title_pvp_status_row_readback/run-hall-20261201-073533/title-pvp-final.log",
         "guest": "build/title_pvp_status_row_readback/run-hall-20261201-073533/title-pvp-peer-final.log",
@@ -1033,13 +1166,173 @@
       "pak_sha256": "5bbb317c488e07bd5c02f326ad0837667f8e91de836fde6c46ccd1c9c7432d13",
       "log": "build/title_pvp_buffs/run-skill-probe.log",
       "note": "第三批属性增益 5 招。verify_skill_contract 73 条结算、105 条准入；verify_engine_ice 覆盖增益回报与移动可达格；真实引擎隔离主机探针 5 招均 native/ok。"
+    },
+    "2026-12-02-charge-animation": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "fixture": "build/title_pvp_charge_lifecycle/demo-charge.json",
+      "pak": "build/title_pvp_charge_visual_probe/TitlePvP_P.pak",
+      "pak_sha256": "5def0e3ecfc4353ae96b83e7d17e2cd5bdc71961702ab94a4b1f455df4f0f06a",
+      "deployment": "build/title_pvp_charge_visual_probe/deployment.json",
+      "deployment_sha256": "b58dab96e19c10e738a618f4299be7323ab1695a44f3983d71f9be1462ecd7a2",
+      "host_log": "build/title_pvp_charge_visual_probe/run-20261202-195411-host.log",
+      "guest_log": "build/title_pvp_charge_visual_probe/run-20261202-195411-guest.log",
+      "note": "主机在大厅施放陨落的太阳。客机在 rev 6 调用一次原版 57 号蓄力姿势，在原版释放的 rev 26 恢复待机。日志验证调用成功返回与后续交接，尚无画面观察记录。"
+    },
+    "2026-12-02-charge-automated": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "pak": "build/title_pvp_charge_final/TitlePvP_P.pak",
+      "pak_sha256": "9e6470c0a1ffa2985455831c64bed30caac64122c274e2292455047aba18c03b",
+      "deployment": "build/title_pvp_charge_final/deployment.json",
+      "deployment_sha256": "e8078bf224b05f9a72903b56a73d47fea3ea3a477c40de127fd5150a5f920c38",
+      "log": "build/title_pvp_charge_final/verify_host_actions.log",
+      "note": "房间模拟、Lua 桩、双文件桥和技能契约回归覆盖登记、释放与取消、重复和过期回报、最终交接以及火格。"
+    },
+    "2026-12-02-charge-grass": {
+      "date": "2026-12-02",
+      "map": "grass",
+      "fixture": "docs/test-fixtures/demo-area-fire-grass.json",
+      "pak": "build/title_pvp_charge_grass/TitlePvP_P.pak",
+      "pak_sha256": "09a4644c4058c4843bf5434ef736b16a3af08ede11ad26ad7f028113ae4d6b31",
+      "deployment": "build/title_pvp_charge_grass/deployment.json",
+      "deployment_sha256": "d1351c9784dfc62ba856b1afafa317efd652a723110bc50b210a93b9a2a419e0",
+      "host_log": "build/title_pvp_charge_grass/run-20261202-194329-host.log",
+      "guest_log": "build/title_pvp_charge_grass/run-20261202-194329-guest.log",
+      "note": "客机自动探针发起陨落的太阳，登记 rev 28，释放 rev 39，双方读回两名目标的 HP，客机读回 12:10 着火。"
+    },
+    "2026-12-02-charge-hall": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "fixture": "build/title_pvp_charge_lifecycle/demo-charge.json",
+      "pak": "build/title_pvp_charge_lifecycle/TitlePvP_P.pak",
+      "pak_sha256": "fd6207a7bb2359e81abc19966c84ef1633d4b45d70c43d1dfca3ca154e384b0a",
+      "deployment": "build/title_pvp_charge_lifecycle/deployment.json",
+      "deployment_sha256": "e8078bf224b05f9a72903b56a73d47fea3ea3a477c40de127fd5150a5f920c38",
+      "host_log": "build/title_pvp_charge_lifecycle/title-pvp-hall.log",
+      "guest_log": "build/title_pvp_charge_lifecycle/title-pvp-peer-hall.log",
+      "note": "主机陨落的太阳与 Heavy Smash 均到达原版释放回调，客机同步读取两类释放事件。"
+    },
+    "2026-12-02-charge-interrupt": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-status-disable.json",
+      "pak": "build/title_pvp_charge_interrupt_retry/TitlePvP_P.pak",
+      "pak_sha256": "45b67a049d6ecaf30192e655d75cbf341ee3c8b8248b243c2be1b211dfe16b72",
+      "deployment": "build/title_pvp_charge_interrupt_retry/deployment.json",
+      "deployment_sha256": "e8078bf224b05f9a72903b56a73d47fea3ea3a477c40de127fd5150a5f920c38",
+      "host_log": "build/title_pvp_charge_interrupt_retry/run-20261202-194833-host.log",
+      "guest_log": "build/title_pvp_charge_interrupt_retry/run-20261202-194833-guest.log",
+      "note": "客机等 Heavy Smash rev 37 登记后施放 Stardust。主机在同一即时行动回报提交两回合麻痹和取消，特拉维斯保持 4 TP，客机在 rev 44 读回。"
+    },
+    "2026-12-02-special-fire": {
+      "date": "2026-12-02",
+      "map": "grass",
+      "fixture": "docs/test-fixtures/demo-special-fire.json",
+      "pak": "build/title_pvp_special_1/TitlePvP_P.pak",
+      "pak_sha256": "e0b610c072c75b1d4c08da8b69fbf058e030aa50340ba420b79eb73b8af9b78f",
+      "deployment": "build/title_pvp_special_1/deployment.json",
+      "deployment_sha256": "b815cd41316e7802faa0edb26eac60a9005f085d00dc76815d8a0a63d18a5d04",
+      "host_log": "build/title_pvp_special_1/run-20261202-200956-host.log",
+      "guest_log": "build/title_pvp_special_1/run-20261202-200956-guest.log",
+      "note": "草地图上，主机先用火炎魔法点燃施术者的脚下，再用烈火燎原沿直线烧过客机单位。"
+    },
+    "2026-12-02-special-hall": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-special-hall.json",
+      "pak": "build/title_pvp_special_1/TitlePvP_P.pak",
+      "pak_sha256": "e0b610c072c75b1d4c08da8b69fbf058e030aa50340ba420b79eb73b8af9b78f",
+      "deployment": "build/title_pvp_special_1/deployment.json",
+      "deployment_sha256": "b815cd41316e7802faa0edb26eac60a9005f085d00dc76815d8a0a63d18a5d04",
+      "host_log": "build/title_pvp_special_1/run-20261202-200809-host.log",
+      "guest_log": "build/title_pvp_special_1/run-20261202-200809-guest.log",
+      "note": "两席分别施放旋风魔法和旋风仪式，同步两次伤害与转向；主机弹射队友并同步两类三回合防御增益。"
+    },
+    "2026-12-02-gale-rewind-probe": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-rewind-buff.json",
+      "pak": "build/title_pvp_gale_v3/TitlePvP_P.pak",
+      "pak_sha256": "32ebbcab8127712e1dfb6c31e0c32a8c04eb841c391a2becc186db44aa6c6c8d",
+      "deployment": "build/title_pvp_gale_v3/deployment.json",
+      "deployment_sha256": "3e00269a09c8dcdbe5ff7f31358333efcbc45f1974febfdddf76ecfbd07ec7ae",
+      "host_log": "build/title_pvp_gale_v3/run-20261202-204317-host.log",
+      "guest_log": "build/title_pvp_gale_v3/run-20261202-204317-guest.log",
+      "note": "客机艾泽娜发起暴风仪式，主机扣 1 TP。客机在 rev 17 原版读回风力 2，主机状态到期后客机在 rev 87 原版读回室内风力 3。客机琥珀随后发起空间回溯，主机扣 2 TP，客机在 rev 36 将目标原版力量和魔攻增益从 2 回合读回为 0。"
+    },
+    "2026-12-02-rewind-effects-probe": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-rewind-effects.json",
+      "pak": "build/title_pvp_rewind_effects/TitlePvP_P.pak",
+      "pak_sha256": "19def522e10231e7867b09ce07ce97d59537d7ba5099343e7976d04bf1c5fe54",
+      "deployment": "build/title_pvp_rewind_effects/deployment.json",
+      "deployment_sha256": "ccee063e38b28d9b7efe2d1520973a5cb3e36daa7dba8cbae3f66fdb324c7f9f",
+      "host_log": "build/title_pvp_rewind_effects/run-20261202-202653-host.log",
+      "guest_log": "build/title_pvp_rewind_effects/run-20261202-202653-guest.log",
+      "note": "客机安娜投毒并造成 56 点伤害。主机剑兵受到 30 点毒伤，回溯前 HP 为 436，客机读回剩余中毒两回合。主机空间回溯结算将 HP 恢复至 522 并清除中毒，客机原版状态回读为 0，对应 HP 恢复至 522，随后继续正常交接。探针外层等待结束条件超时，以上结果经归档双端日志确认。"
+    },
+    "2026-12-02-rain-probe": {
+      "date": "2026-12-02",
+      "map": "grass",
+      "fixture": "docs/test-fixtures/demo-rain.json",
+      "pak": "build/title_pvp_rain_probe_v2/TitlePvP_P.pak",
+      "pak_sha256": "b11d6d0b1da891362cafc04da066969ba398ad8c932485cc7f6bc136b6574882",
+      "deployment": "build/title_pvp_rain_probe_v2/deployment.json",
+      "deployment_sha256": "fdd764d58a212da97b2788ce832faf7940993e2c2a1cc483dab2da5a7443c54f",
+      "host_log": "build/title_pvp_rain_probe_v2/run-20261202-211457-host.log",
+      "guest_log": "build/title_pvp_rain_probe_v2/run-20261202-211457-guest.log",
+      "note": "草地隔离双端，客机艾泽娜在 rev 25 请求祈雨，主机原版结算扣 1 TP，熄灭 6:6，生成 91 个积水格。客机 rev 26 读回暴雨和完整积水。主机 rev 76 原版恢复晴天，客机 rev 77 读回晴天和保留的 91 个积水格。"
+    },
+    "2026-12-02-rewind-probe": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-rewind.json",
+      "pak": "build/title_pvp_rewind_probe/TitlePvP_P.pak",
+      "pak_sha256": "8969c3ac463602675c3b458b605625ff28995c79bbfe5c34356107f269e699b3",
+      "deployment": "build/title_pvp_rewind_probe/deployment.json",
+      "deployment_sha256": "ccee063e38b28d9b7efe2d1520973a5cb3e36daa7dba8cbae3f66fdb324c7f9f",
+      "host_log": "build/title_pvp_rewind_probe/run-20261202-202049-host.log",
+      "guest_log": "build/title_pvp_rewind_probe/run-20261202-202049-guest.log",
+      "note": "隔离双端，带原版行动条。空间回溯在 rev 19 把客机艾泽娜从 10:10 恢复到 9:7，客机原版格位读回一致。世界回溯扣 4 TP，一名主机队友和一名客机队友的 TP 由 5 回到 4，客机 rev 56 重放两条 TP 变化。琥珀先被旋风打伤，但被原版回合间的回复恢复满血，世界回溯时 HP 没有变化。本批没有改变异常状态或增减益。"
     }
   },
   "skills": {
+    "p027/BATTLE_ABILITY_COPY_ABILITY": {
+      "level": "live",
+      "run": "2026-12-02-mimic-blind-arrow",
+      "note": "客席复制与执行黑暗之箭通过隔离双端。房间模拟覆盖双席失败及成功后一次性消耗。当前复制目录限黑暗之箭。"
+    },
+    "p019/BATTLE_ABILITY_DOUBLE_ITEM": {
+      "level": "live",
+      "run": "2026-12-02-double-item",
+      "note": "双端探针验证力量香料连续使用、库存和一次扣费。房间模拟覆盖双席及第二件取消。原版手动菜单待实测。"
+    },
+    "p024/BATTLE_ABILITY_PRAY_RAINY": {
+      "level": "live",
+      "run": "2026-12-02-rain-probe",
+      "note": "草地隔离双端客机施放扣 1 TP，天气读回 0→3→0，熄灭 6:6，91 个积水格到期后仍保留。"
+    },
+    "p024/BATTLE_ABILITY_PRAY_GALE": {
+      "level": "live",
+      "run": "2026-12-02-gale-rewind-probe",
+      "note": "大厅隔离双端客机施放扣 1 TP，风力读回 3→2→3。全技能桥组合通过房间与 Lua 桩回归。"
+    },
+    "p029/BATTLE_ABILITY_TIME_REWIND": {
+      "level": "live",
+      "run": "2026-12-02-gale-rewind-probe",
+      "note": "隔离双端验证了历史格位、HP 恢复、中毒清除和客机施放清除两项增益。全技能桥组合通过房间回归。"
+    },
+    "p029/BATTLE_ABILITY_DEJAVU": {
+      "level": "live",
+      "run": "2026-12-02-rewind-probe",
+      "note": "大厅隔离双端验证主机施放扣 4 TP，其他单位的历史 TP 在客机读回。HP、格位与精确效果的组合通过房间回归。"
+    },
     "p025/BATTLE_ABILITY_WHISPER": {
       "level": "automated",
-      "run": "2026-12-01-extra-series-whisper-main",
-      "note": "双席共用原版 1 TP 单体诱惑，主机结算命中与未命中，客机读回两回合魅惑及递减。房间和 Lua 桩通过，技能实机待验证。"
+      "run": "2026-12-01-skills-batch-a",
+      "note": "verify_host_actions：双席位 TEMPTATION 强制行动回报与到期交接"
     },
     "p025/BATTLE_ABILITY_GOLD_RUSH": {
       "level": "live",
@@ -1194,8 +1487,8 @@
     },
     "p024/BATTLE_ABILITY_ANGRY_SKY": {
       "level": "automated",
-      "run": "2026-12-01-shields-charge-automated",
-      "note": "双席位房间验证登记蓄力不扣 TP，释放时结算 5 TP、两名敌军的 HP 与精确一回合麻痹行。"
+      "run": "2026-12-02-charge-automated",
+      "note": "双席位房间验证登记蓄力不扣 TP，释放时结算 5 TP、两名敌军的 HP 与精确一回合麻痹行。复用客机原版蓄力姿势。"
     },
     "p018/BATTLE_ABILITY_SPARK": {
       "level": "automated",
@@ -1261,11 +1554,6 @@
       "level": "automated",
       "run": "2026-12-01-skill-contract",
       "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
-    },
-    "p001/BATTLE_ABILITY_COVER_P001": {
-      "level": "live",
-      "run": "2026-12-01-cover-pair-v3",
-      "note": "客机读回技能来源 e。剑兵命中弗拉纳甘后，瑟雷诺亚与弗拉纳甘各损失 74 HP。双端确认计时 2→1。"
     },
     "p001/basic": {
       "level": "automated",
@@ -1414,18 +1702,13 @@
     },
     "p015/BATTLE_ABILITY_DOUBLE_TURN": {
       "level": "automated",
-      "run": "2026-12-01-extra-series-whisper-main",
-      "note": "开放原版零射程自施。双席房间验证 3 TP 与额外系列，生成目录 Lua 桩验证客机重建原版命令。原版状态实际触发及额外系列重置待实机。"
+      "run": "2026-12-01-skills-batch-a",
+      "note": "verify_host_actions：双席位原版 ACT_TWICE 自身目标，结算后进入额外行动集合并由主机交接追加行动"
     },
     "p015/BATTLE_ABILITY_ALWAYS_HIT": {
       "level": "automated",
       "run": "2026-12-01-skill-contract",
       "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
-    },
-    "p015/BATTLE_ABILITY_DOUBLE_TURN": {
-      "level": "automated",
-      "run": "2026-12-01-skills-batch-a",
-      "note": "verify_host_actions：双席位原版 ACT_TWICE 自身目标，结算后进入额外行动集合并由主机交接追加行动"
     },
     "p015/basic": {
       "level": "automated",
@@ -1516,16 +1799,6 @@
       "level": "automated",
       "run": "2026-12-01-skill-contract",
       "note": "verify_skill_contract：主客席位有限状态模型，检查权限、结算快照与交接；Lua 桩核对原版命令分派"
-    },
-    "p025/BATTLE_ABILITY_GOLD_RUSH": {
-      "level": "live",
-      "run": "2026-12-01-battle-funds-v3",
-      "note": "隔离双端客机实测扣 7500，主机余额维持 5000。双方同步 362 点伤害、一回合魅惑和到期，余额 2500 时无法再次施放。"
-    },
-    "p025/BATTLE_ABILITY_WHISPER": {
-      "level": "automated",
-      "run": "2026-12-01-skills-batch-a",
-      "note": "verify_host_actions：双席位 TEMPTATION 强制行动回报与到期交接"
     },
     "p025/basic": {
       "level": "automated",
@@ -1761,8 +2034,9 @@
       "note": "title_pvp_overheal_verified 大厅；客机对满血友军发起、主客机科迪莉娅 HP 390→195、随后移动；治疗回报另有模拟"
     },
     "p014/BATTLE_ABILITY_HEAVY_SMASH": {
-      "level": "automated",
-      "note": "verify_fixed_map_battle、verify_host_actions；Lua 桩登记及模拟交接"
+      "level": "live",
+      "run": "2026-12-02-charge-interrupt",
+      "note": "大厅自然释放读回 4→0 TP。另一局由客机 Stardust 麻痹中断，施术者保留 4 TP，客机同步读回取消。复用客机原版蓄力姿势。"
     },
     "p014/BATTLE_ABILITY_P013_4": {
       "level": "automated",
@@ -1830,21 +2104,12 @@
     },
     "p022/BATTLE_ABILITY_PENETRATE_ARROW_II": {
       "level": "automated",
-      "note": "verify_host_actions；登记后交接同步模拟直线双目标伤害"
+      "run": "2026-12-02-charge-automated",
+      "note": "双席位房间验证登记后交接同步原版直线双目标伤害回报。复用客机原版蓄力姿势。"
     },
     "p023/BATTLE_ABILITY_HAWK_SCREW": {
       "level": "automated",
       "note": "verify_optional_online；模拟落点、伤害及行动消耗"
-    },
-    "p023/BATTLE_ABILITY_COVER": {
-      "level": "live",
-      "run": "2026-12-01-cover-pair-v3",
-      "note": "客机读回技能来源 h。剑兵命中琥珀后，弗拉纳甘与琥珀各损失 185 HP。与瑟雷诺亚的护卫并存，双端交接到修订 70。"
-    },
-    "p023/BATTLE_ABILITY_GUARDIAN": {
-      "level": "live",
-      "run": "2026-12-01-local-guardian-hall",
-      "note": "大厅隔离双端。弗拉纳甘主机施法 TP 5→1，客机原版读回 3 回合、状态来源与技能名；施术者移动后继续交接。客机主动发起、自然到期与减伤数值待实测。"
     },
     "p026/BATTLE_ABILITY_HADOUKEN": {
       "level": "automated",
@@ -1869,11 +2134,6 @@
     "p029/BATTLE_ABILITY_TELEPORT": {
       "level": "live",
       "note": "旧版双端回环 11:7→11:11，主机 TP 3→1，随后能交接"
-    },
-    "p029/BATTLE_ABILITY_TIME_BREAK": {
-      "level": "live",
-      "run": "2026-12-01-status-wire-hall",
-      "note": "大厅隔离双端。琥珀主机施法 TP 5→2，客机对其余五人原版读回 STOP 2→1→0；施术者移动后继续交接。客机主动发起待实测。"
     },
     "p030/BATTLE_ABILITY_ICE_IMPALE": {
       "level": "live",
@@ -1968,23 +2228,87 @@
       "level": "live",
       "run": "2026-12-01-hall-stat-conditions",
       "note": "大厅主机艾泽娜在自身格施放扣 1 TP，主机回报己方三人幸运提升 3 回合，客机 rev 14 逐人读回 3"
+    },
+    "p004/BATTLE_ABILITY_FIRE_001": {
+      "level": "live",
+      "run": "2026-12-02-charge-grass",
+      "note": "大厅主机和草地客机均已施放。草地客机登记时保留 TP，原版释放扣光 TP，双方读回两名目标的 HP 与客机火格。大厅另测客机在登记与释放时分别调用原版蓄力与待机姿势。"
+    },
+    "p017/BATTLE_ABILITY_HORSE_TACKLE": {
+      "level": "live",
+      "run": "2026-12-02-special-hall",
+      "note": "主机付 3 TP，队友从 10:11 到 10:13，客机读回三回合物防与魔防增益。尚待覆盖弹射蓄力中队友的组合。"
+    },
+    "p018/BATTLE_ABILITY_CYCLONE": {
+      "level": "live",
+      "run": "2026-12-02-special-hall",
+      "note": "主机原版使客机目标 HP 从 462 降到 320、朝向由东改西，客机读回。"
+    },
+    "p024/BATTLE_ABILITY_CYCLONE_RITUAL": {
+      "level": "live",
+      "run": "2026-12-02-special-hall",
+      "note": "客机下令，主机原版确认并使目标 HP 从 498 降到 355、朝向由北改东。"
+    },
+    "p030/BATTLE_ABILITY_BURN_FIELD": {
+      "level": "live",
+      "run": "2026-12-02-special-fire",
+      "note": "在燃烧格施放，客机目标 HP 从 522 降至 328。主机回报四个火格，客机读回原有火格并镜像三个新火格。铁水施放边界待补。"
     }
   },
   "catalog": {
+    "p027/BATTLE_ABILITY_COPY_ABILITY": {
+      "name": "其人之道"
+    },
+    "p019/BATTLE_ABILITY_DOUBLE_ITEM": {
+      "name": "双重道具"
+    },
+    "p012/BATTLE_ABILITY_ABILITY_EXTENSION_CHARM": {
+      "coverage": "native_passive",
+      "note": "双方布阵通过 AddWeaponAbility 装载该武器被动。主机原版判定俘获人心的成功率，客机同步魅惑结果。"
+    },
+    "p014/BATTLE_ABILITY_ROBBERY": {
+      "coverage": "excluded",
+      "name": "Robbery",
+      "zh_name": "打劫",
+      "note": "打劫已移出计划覆盖范围。"
+    },
     "p025/BATTLE_ABILITY_GOLD_RUSH": {
       "name": "Golden Opportunity",
       "route": "host/guest --host-actions --status-bridge + battle_funds"
     },
-    "p009/BATTLE_ABILITY_BOOBY_TRAP": {"route": "host/guest -FieldBridges（本地回环）"},
-    "p020/BATTLE_ABILITY_LADDER": {"name": "搭设云梯", "route": "host/guest -FieldBridges（本地回环）"},
-    "p020/BATTLE_ABILITY_LADDER_2": {"name": "搭设2号云梯", "route": "host/guest -FieldBridges（本地回环）"},
-    "p020/BATTLE_ABILITY_SPRINGBOARD": {"route": "host/guest -FieldBridges（本地回环）"},
-    "p020/BATTLE_ABILITY_TURRET": {"route": "host/guest -FieldBridges（本地回环）"},
-    "p027/BATTLE_ABILITY_DECOY": {"name": "诱饵出动", "route": "host/guest -FieldBridges（本地回环）"},
-    "p027/BATTLE_ABILITY_SWAP_DECOY": {"route": "host/guest -FieldBridges（本地回环）"},
-    "p019/BATTLE_ABILITY_AUTO_POSION": {"name": "下毒"},
-    "p019/BATTLE_ABILITY_DOPING": {"name": "速效药"},
-    "p019/BATTLE_ABILITY_HEAL_MIST": {"name": "天使之药"},
+    "p009/BATTLE_ABILITY_BOOBY_TRAP": {
+      "route": "host/guest -FieldBridges（本地回环）"
+    },
+    "p020/BATTLE_ABILITY_LADDER": {
+      "name": "搭设云梯",
+      "route": "host/guest -FieldBridges（本地回环）"
+    },
+    "p020/BATTLE_ABILITY_LADDER_2": {
+      "name": "搭设2号云梯",
+      "route": "host/guest -FieldBridges（本地回环）"
+    },
+    "p020/BATTLE_ABILITY_SPRINGBOARD": {
+      "route": "host/guest -FieldBridges（本地回环）"
+    },
+    "p020/BATTLE_ABILITY_TURRET": {
+      "route": "host/guest -FieldBridges（本地回环）"
+    },
+    "p027/BATTLE_ABILITY_DECOY": {
+      "name": "诱饵出动",
+      "route": "host/guest -FieldBridges（本地回环）"
+    },
+    "p027/BATTLE_ABILITY_SWAP_DECOY": {
+      "route": "host/guest -FieldBridges（本地回环）"
+    },
+    "p019/BATTLE_ABILITY_AUTO_POSION": {
+      "name": "下毒"
+    },
+    "p019/BATTLE_ABILITY_DOPING": {
+      "name": "速效药"
+    },
+    "p019/BATTLE_ABILITY_HEAL_MIST": {
+      "name": "天使之药"
+    },
     "p001/BATTLE_ABILITY_INTIMIDATION_SWORD": {
       "route": "host/guest --host-actions"
     },

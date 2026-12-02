@@ -21,6 +21,7 @@
 !/docs/
 /docs/*
 !/docs/README.md
+!/docs/pvp-engine-1.0.md
 !/docs/CHANGELOG.md
 !/docs/TODO.md
 !/docs/architecture.md

@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "map": "grass",
+  "teams": [
+    [
+      {
+        "unit": "p030",
+        "cell": "12:12",
+        "facing": "north"
+      },
+      {
+        "unit": "p004",
+        "cell": "13:12",
+        "facing": "north"
+      }
+    ],
+    [
+      {
+        "unit": "sword",
+        "cell": "8:6",
+        "facing": "south"
+      },
+      {
+        "unit": "sword",
+        "cell": "7:6",
+        "facing": "south"
+      }
+    ]
+  ]
+}

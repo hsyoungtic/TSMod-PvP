@@ -5,10 +5,13 @@ if setup and setup.steam and TSModTitlePvPActive then
   -- normal matches never install it, so order() keeps handling real input.
   local steamProbeOrder
   local steamProbeApi
+  local mimic = {copy = "BATTLE_ABILITY_COPY_ABILITY", allowed = "BATTLE_ABILITY_BLIND_ARROW", history = {},
+    installed = {}}
   local steamProbeAuto = false
   function TSModInstallSteamProbe(callback) steamProbeOrder = callback; steamProbeAuto = true end
   local objectAdapters, objectReader
   local observedObjects
+  local chargeObservation = {events = {}, recorded = {}, mirroredRevision = 0, displayed = {}}
   local wallCells, releasedWallCells = {}, {}
   local refreshWallMoveRange = false
   local function fieldObjectAdapters()
@@ -75,6 +78,8 @@ if setup and setup.steam and TSModTitlePvPActive then
   local legacyStatusKinds = {"P", "B", "S"}
   local legacyStatusSlots = {P = true, B = true, S = true}
   local statusKinds = {"P", "B", "S", "R", "I", "V", "F", "A", "E", "Y", "J", "L", "H", "N", "U", "O", "Q", "g", "i", "k", "z", "c", "d"}
+  local windStatus = 43 -- EStatusEffect::CHANGE_WIND has no vanilla Lua constant.
+  local rain = {status = 42} -- EStatusEffect::CHANGE_WEATHER
   local countedStatusKinds = {H = true, N = true, U = true, O = true}
   local statusSlotSelectors = {P = "B", B = "D", S = "C", R = "^", I = "H", V = "G", F = "V", A = "A", E = "E", Y = "N", J = "I", L = "b", H = "K", N = "M", U = "p", O = "]", Q = "F", g = "_", i = "L", k = "c", z = "i", c = "d", d = "l"}
   local statusRows = {P = {"POISON", "POISON_P019"}, B = {"BLIND"}, S = {"SLEEP"},
@@ -100,7 +105,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     B = {B = "BLIND_ARROW", D = "DARKNESS_ARROW"},
     S = {S = "SLEEPY_DAGGER", T = "TRANQUILIZER", K = "BREAK_SKULL"},
     R = {R = "REGEN"},
-    I = {}, V = {}, F = {}, A = {X = "SPARK", Z = "LIGHTNING"}, E = {}, Y = {}, J = {}, L = {}, H = {}, N = {}, U = {}, O = {}, Q = {}, g = {},
+    I = {}, V = {}, F = {}, A = {X = "SPARK", Z = "LIGHTNING", a = "ANGRY_SKY"}, E = {}, Y = {}, J = {}, L = {}, H = {}, N = {}, U = {}, O = {}, Q = {}, g = {},
     k = {o = "GUARDIAN"}, z = {}, i = {}, c = {e = "COVER_P001", h = "COVER"}, d = {},
   }
   local function validStatusAttack(kind, attack)
@@ -303,6 +308,20 @@ if setup and setup.steam and TSModTitlePvPActive then
     local header, ready, reachable, units, turns, completed, frozen, bulwark, remote, visual =
       raw:match("^([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^\r\n]+)")
     if not header then return nil end
+    local doubleItemPending = visual:sub(-5) == "|DI:1"
+    if doubleItemPending then visual = visual:sub(1, -6) end
+    local visualWithoutWeather, weather = visual:match("^(.-)|WX:([0-6-])$")
+    if visualWithoutWeather then
+      visual = visualWithoutWeather
+    elseif visual:find("|WX:", 1, true) then
+      return nil
+    end
+    local visualWithoutWind, wind = visual:match("^(.-)|WN:([0-3-])$")
+    if visualWithoutWind then
+      visual = visualWithoutWind
+    elseif visual:find("|WN:", 1, true) then
+      return nil
+    end
     local visualWithoutFunds, hostFunds, guestFunds = visual:match("^(.-)|G:(%d+):(%d+)$")
     if visualWithoutFunds then
       visual = visualWithoutFunds
@@ -311,6 +330,10 @@ if setup and setup.steam and TSModTitlePvPActive then
     elseif visual:find("|G:", 1, true) then
       return nil
     end
+    local visualWithoutMimic, mimicText = visual:match("^(.-)|MC:([A-Z0-9_:;%-]+)$")
+    visual = visualWithoutMimic or visual
+    local visualWithoutCharge, pendingCharges, chargeEvents = visual:match("^(.-)|CH:([^/]+)/([^|]+)$")
+    visual = visualWithoutCharge or visual
     local visualWithoutCT, ctRevision, chargeWords = visual:match("^(.-)|CT:(%d+):([0-9a-f;]+)$")
     visual = visualWithoutCT or visual
     local statusText, inventoryText, objectsText
@@ -332,7 +355,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     local result = {revision = tonumber(revision), ack = tonumber(ack), failed = failed == "1",
       winner = tonumber(winner), active = active, seconds = tonumber(seconds),
       moved = moved == "1", undoMove = undoMove == "1", actionsLeft = tonumber(actionsLeft),
-      freeActionUsed = freeUsed == "1", schedule = tonumber(schedule), iceTest = iceTest == "1",
+      doubleItemPending = doubleItemPending, freeActionUsed = freeUsed == "1", schedule = tonumber(schedule), iceTest = iceTest == "1",
       frozen = frozen, burning = burning, snowMelt = snowMelt, expiredFire = expiredFire, reactions = reactions,
       terrainBridge = terrainBridge == " 1",
       overhealBridge = overhealBridge == " 1",
@@ -340,8 +363,18 @@ if setup and setup.steam and TSModTitlePvPActive then
       hostActions = hostActions == "1", engineOrder = engineOrder == "1", optionalTargets = optionalTargets == " 1",
       remote = remote ~= "-" and remote or nil,
       ctRevision = tonumber(ctRevision), chargeWords = chargeWords,
+      charges = {}, chargeEvents = chargeEvents,
       battleFunds = hostFunds and {hostFunds, guestFunds} or nil,
+      windSync = wind ~= nil, wind = tonumber(wind),
+      rainSync = weather ~= nil, weather = tonumber(weather),
       ready = ready, reach = {}, units = {}, turns = {}, completed = {}, bulwark = {}, visual = visual}
+    result.mimicCopies = {}
+    for row in (mimicText or ""):gmatch("[^;]+") do
+      local actor, source, skill = row:match("^([12]%-[1-9]):([12]%-[1-9]):([A-Z0-9_]+)$")
+      if not actor or not steamActors[actor] or not steamActors[source] or skill ~= mimic.allowed
+          or result.mimicCopies[actor] then return nil end
+      result.mimicCopies[actor] = {source = source, skill = skill}
+    end
     if objectsText ~= "" then
       result.fieldObjects = fieldObjects.decode(objectsText, setup.map.battlefield)
       if not result.fieldObjects then return nil end
@@ -372,6 +405,14 @@ if setup and setup.steam and TSModTitlePvPActive then
         tp = tonumber(tp), skill = skill == "1", facing = facing}
     end
     for key in pairs(steamActors) do if not result.units[key] then return nil end end
+    if pendingCharges and pendingCharges ~= "-" then
+      for entry in pendingCharges:gmatch("[^;]+") do
+        local key, revision, skill, cell = entry:match("^([12]%-[1-9]):(%d+):([A-Z0-9_]+):(%d+:%d+)$")
+        if not key or not result.units[key] or result.units[key].hp <= 0 or result.charges[key]
+            or tonumber(revision) > result.revision then return nil end
+        result.charges[key] = {revision = tonumber(revision), skill = skill, cell = cell}
+      end
+    end
     if result.buffRead and active ~= "0-0" then
       for key, unit in pairs(result.units) do
         if (unit.hp > 0) ~= (result.buffDurations[key] ~= nil) then return nil end
@@ -386,7 +427,8 @@ if setup and setup.steam and TSModTitlePvPActive then
             or (kind ~= "c" and #turns ~= 1) or (kind == "d" and tonumber(turns) > 2)
             or (kind == "c" and (source == "-" or source == key or result.units[source].hp <= 0))
             or countedStatusKinds[kind] and turns ~= "1"
-            or oneTurnStatusRows[row] and (turns ~= "1" or origin ~= "0")
+            or oneTurnStatusRows[row] and (turns ~= "1" or origin ~= "0" and not (row == "W" and origin == "a"))
+            or origin == "a" and row ~= "W"
             or row == "" and (not legacyStatusSlots[kind] or source == "-" or origin == "0" or origin == "D" or origin == "M") then return nil end
         result.statuses[key] = result.statuses[key] or {}
         if result.statuses[key][kind] then return nil end
@@ -725,6 +767,43 @@ if setup and setup.steam and TSModTitlePvPActive then
     return true
   end
 
+  function rain.align(state, prepare)
+    if setup.seat ~= 2 or state.weather == nil or rain.alignedRevision == state.revision then return true end
+    if not state.terrainBridge or type(IsFreezing) ~= "function" or IsFreezing(40000, 2) ~= true
+        or type(GetWeatherType) ~= "function" or type(SetWeatherType) ~= "function" then return false end
+    if prepare and GetWeatherType() ~= state.weather then SetWeatherType(state.weather, true) end
+    if GetWeatherType() ~= state.weather then return false end
+    local water = {}
+    for x, y in (state.snowMelt or ""):gmatch("(%d+):(%d+):%d+") do water[x .. ":" .. y] = true end
+    for x, y in (state.reactions or ""):gmatch("W(%d+):(%d+)") do water[x .. ":" .. y] = true end
+    local count = 0
+    for cell in pairs(setup.map.battlefield) do
+      local x, y = cell:match("^(%d+):(%d+)$")
+      x, y = tonumber(x), tonumber(y)
+      local wet = IsFreezing(20000 + x, y)
+      if prepare then
+        if wet == true and not water[cell] then
+          IsFreezing(70000 + x, y)
+          wet = IsFreezing(20000 + x, y)
+        end
+        if wet == nil or wet == true and not water[cell] then return false end
+      elseif wet ~= (water[cell] == true) then
+        return false
+      elseif wet then
+        count = count + 1
+      end
+    end
+    if not prepare then
+      rain.alignedRevision = state.revision
+      if rain.loggedWeather ~= state.weather then
+        rain.loggedWeather = state.weather
+        log("Steam PvP weather mirror expected=" .. state.weather .. " applied=" .. GetWeatherType()
+          .. " water=" .. count .. " rev=" .. state.revision)
+      end
+    end
+    return true
+  end
+
   local function render(state, advancingGuestScheduler)
     hideVanillaTurnBar()
     if setup.seat == 1 and nativeTurnBar and state.active ~= "0-0" and state.schedule == nil
@@ -734,6 +813,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     end
     replayVisuals(state)
     local aligned = syncInventory(state)
+    if not rain.align(state, true) then return false end
     if state.iceTest and not (state.hostActions and setup.seat == 1) then
       for x, y in (state.expiredFire or ""):gmatch("(%d+):(%d+)") do
         x, y = tonumber(x), tonumber(y)
@@ -799,6 +879,7 @@ if setup and setup.steam and TSModTitlePvPActive then
         end
       end
     end
+    if not rain.align(state, false) then aligned = false end
     local guestObjects, guestObjectReader
     if setup.seat == 2 and state.fieldObjects then guestObjects, guestObjectReader = fieldObjectAdapters() end
     if guestObjects and not fieldObjects.alignByKind(guestObjects, state.fieldObjects, true) then
@@ -887,9 +968,29 @@ if setup and setup.steam and TSModTitlePvPActive then
     end
     syncBulwark(state)
     if not syncBuffDurations(state) then aligned = false end
+    if setup.seat == 2 and state.wind ~= nil then
+      if type(GetWindType) ~= "function" or type(SetWindType) ~= "function" then
+        aligned = false
+      elseif GetWindType() ~= state.wind then
+        SetWindType(state.wind, true)
+        local applied = GetWindType()
+        if applied ~= state.wind then aligned = false end
+        log("Steam PvP wind mirror expected=" .. state.wind .. " applied=" .. tostring(applied)
+          .. " rev=" .. state.revision)
+      end
+    end
     observeBuffDurations(state)
     if not observed or observed.seconds ~= state.seconds then SetBattleTurnCount(state.seconds) end
     announceHP(state)
+    if setup.seat == 2 and aligned then chargeObservation.mirrorAnimation(state) end
+    if setup.seat == 2 and aligned and state.chargeEvents and state.revision > chargeObservation.mirroredRevision then
+      for revision, outcome, key, registered in state.chargeEvents:gmatch("(%d+):([SRC]):([12]%-[1-9]):(%d+)") do
+        if tonumber(revision) > chargeObservation.mirroredRevision then
+          log("Steam PvP charge mirrored " .. outcome .. " " .. key .. " registration=" .. registered .. " rev=" .. revision)
+        end
+      end
+      chargeObservation.mirroredRevision = state.revision
+    end
     if setup.seat == 2 and #state.turns > 1 then
       local preview = table.concat(state.turns, ";")
       if not observed or preview ~= table.concat(observed.turns, ";") then
@@ -1216,14 +1317,17 @@ if setup and setup.steam and TSModTitlePvPActive then
   end
 
   local function reactionReceipt(state, footprint, snowMelt, clearedSnow)
-    if not state.terrainBridge or IsFreezing(40000, 2) ~= true then return "" end
+    if not state.terrainBridge or IsFreezing(40000, 2) ~= true then
+      if state.rainSync then return nil end
+      return ""
+    end
     local knownWater, candidates, updates = {}, {}, {}
     for _, cell in ipairs(clearedSnow or {}) do updates[#updates + 1] = "N" .. cell end
     for _, cell in ipairs(snowMelt or {}) do knownWater[cell] = true end
     for x, y in (state.snowMelt or ""):gmatch("(%d+):(%d+):%d+") do
       local cell = x .. ":" .. y
       knownWater[cell] = true
-      if IsFreezing(20000 + tonumber(x), tonumber(y)) == false then updates[#updates + 1] = "D" .. cell end
+      if not state.rainSync and IsFreezing(20000 + tonumber(x), tonumber(y)) == false then updates[#updates + 1] = "D" .. cell end
     end
     for x, y in (state.frozen or ""):gmatch("(%d+):(%d+)") do
       local cell = x .. ":" .. y
@@ -1239,23 +1343,154 @@ if setup and setup.steam and TSModTitlePvPActive then
       if kind == "W" then
         local cell = x .. ":" .. y
         knownWater[cell] = true
-        if IsFreezing(20000 + tonumber(x), tonumber(y)) == false then updates[#updates + 1] = "D" .. cell end
+        if not state.rainSync and IsFreezing(20000 + tonumber(x), tonumber(y)) == false then updates[#updates + 1] = "D" .. cell end
       end
     end
     for _, cell in ipairs(footprint or {}) do candidates[cell[1] .. ":" .. cell[2]] = true end
+    if state.rainSync then candidates = setup.map.battlefield end
     for cell in pairs(candidates) do
       local x, y = cell:match("^(%d+):(%d+)$")
-      if not knownWater[cell] and IsFreezing(20000 + tonumber(x), tonumber(y)) == true then
+      local wet = IsFreezing(20000 + tonumber(x), tonumber(y))
+      if not knownWater[cell] and wet == true then
         updates[#updates + 1] = "W" .. cell
+      elseif state.rainSync and knownWater[cell] and wet == false then
+        updates[#updates + 1] = "D" .. cell
+      elseif state.rainSync and wet ~= false and wet ~= true then
+        return nil
       end
     end
     table.sort(updates)
     return #updates > 0 and "@R:" .. table.concat(updates, ";") or ""
   end
 
+  function chargeObservation.mirrorAnimation(state)
+    local displayed = chargeObservation.displayed
+    local pending = state.charges or {}
+    for key, revision in pairs(displayed) do
+      local unit = state.units[key]
+      local actor = steamActors[key]
+      if not unit or unit.hp == 0 or actor.dead then
+        displayed[key] = nil
+      elseif not pending[key] then
+        ChangeIdleAnimation(actor.name, AnimationType.BattleIdle)
+        displayed[key] = nil
+        log("Steam PvP charge animation cleared " .. key .. " registration=" .. revision)
+      end
+    end
+    for key, charge in pairs(pending) do
+      local unit = state.units[key]
+      local actor = steamActors[key]
+      if unit and unit.hp > 0 and not actor.dead and displayed[key] ~= charge.revision then
+        local skill = (actor.nativeSkills or {})[charge.skill]
+        if skill and skill.chargeIdleAnimation then
+          ChangeIdleAnimation(actor.name, skill.chargeIdleAnimation)
+          displayed[key] = charge.revision
+          log("Steam PvP charge animation started " .. key .. " " .. charge.skill
+            .. " registration=" .. charge.revision .. " animation=" .. skill.chargeIdleAnimation)
+        end
+      end
+    end
+  end
+
+  function chargeObservation.record(outcome, key, charge)
+    local ledger = chargeObservation
+    if ledger.recorded[key] == charge.revision then return end
+    ledger.recorded[key] = charge.revision
+    ledger.events[#ledger.events + 1] = {outcome = outcome, key = key, revision = charge.revision}
+    log("Steam PvP charge " .. outcome .. " " .. key .. " " .. charge.skill .. " registration=" .. charge.revision)
+  end
+
+  function chargeObservation.collect(state, units, exclude)
+    local ledger = chargeObservation
+    local entries, pending = {}, {}
+    for _, event in ipairs(ledger.events) do
+      local charge = state.charges and state.charges[event.key]
+      if charge and charge.revision == event.revision then
+        pending[#pending + 1] = event
+      else
+        ledger.recorded[event.key] = nil
+      end
+    end
+    ledger.events = pending
+    local keys = {}
+    for key in pairs(state.charges or {}) do keys[#keys + 1] = key end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+      local charge = state.charges[key]
+      if key ~= exclude and ledger.recorded[key] ~= charge.revision then
+        local actor = steamActors[key]
+        if actor.dead or units[key] and units[key].hp == 0
+            or IsStatusEffectTriggered(actor.name, EStatusEffectCHARGE_TIME) == false then
+          ledger.record("C", key, charge)
+        end
+      end
+    end
+    for _, event in ipairs(ledger.events) do
+      entries[#entries + 1] = event.outcome .. event.key .. ":" .. event.revision
+    end
+    return entries
+  end
+
+  function chargeObservation.suffix(state, units, registration, interrupted)
+    local entries = chargeObservation.collect(state, units)
+    if registration then table.insert(entries, 1, "S" .. registration) end
+    if interrupted then entries[#entries + 1] = "C" .. registration .. ":" .. (state.revision + 1) end
+    return #entries > 0 and "@CH:" .. table.concat(entries, ";") or ""
+  end
+
+  function chargeObservation.fireReceipt(state)
+    local footprint, fires, seen = {}, {}, {}
+    for _, event in ipairs(chargeObservation.events) do
+      local charge = state.charges and state.charges[event.key]
+      if event.outcome == "R" and charge and charge.revision == event.revision then
+        local support = (steamActors[event.key].nativeSkills or {})[charge.skill]
+        if support and support.terrain == "fire_area" then
+          local x, y = charge.cell:match("^(%d+):(%d+)$")
+          x, y = tonumber(x), tonumber(y)
+          local radius = support.terrainRadius
+          for dx = -radius, radius do
+            for dy = -(radius - math.abs(dx)), radius - math.abs(dx) do
+              local cx, cy = x + dx, y + dy
+              local cell = cx .. ":" .. cy
+              if setup.map.battlefield[cell] and not seen[cell] then
+                seen[cell] = true
+                footprint[#footprint + 1] = {cx, cy}
+                if IsBurning(cx, cy) == true then fires[#fires + 1] = cell end
+              end
+            end
+          end
+        end
+      end
+    end
+    table.sort(fires)
+    return footprint, #footprint > 0 and "@CB:" .. (#fires > 0 and table.concat(fires, ";") or "-") or ""
+  end
+
   -- Both native_result and engine_next use the same optional receipt suffixes.
   local function nativeReceiptSuffix(state, units, statuses, footprint, snowMelt, clearedSnow, wallSource, decoySource, fieldCast)
-    local suffix = fireExpiryReceipt(state) .. reactionReceipt(state, footprint, snowMelt, clearedSnow)
+    local reactions = reactionReceipt(state, footprint, snowMelt, clearedSnow)
+    if not reactions then return nil end
+    local suffix = fireExpiryReceipt(state) .. reactions
+    if state.windSync then
+      local wind = type(GetWindType) == "function" and GetWindType()
+      if wind ~= 0 and wind ~= 1 and wind ~= 2 and wind ~= 3 then
+        if not observed or observed.revision ~= state.revision then
+          log("Steam PvP wind read failed value=" .. tostring(wind) .. " type=" .. type(wind))
+        end
+        return nil
+      end
+      suffix = suffix .. "@WN:" .. wind
+      if wind ~= state.wind then log("Steam PvP wind authority " .. wind .. " rev=" .. state.revision) end
+    end
+    if state.rainSync then
+      local weather = type(GetWeatherType) == "function" and GetWeatherType()
+      if type(weather) ~= "number" or weather < 0 or weather > 6 or weather % 1 ~= 0 then
+        log("Steam PvP weather read failed value=" .. tostring(weather) .. " type=" .. type(weather))
+        return nil
+      end
+      suffix = suffix .. string.format("@WX:%d", weather)
+      if weather ~= state.weather then log("Steam PvP weather authority " .. weather .. " rev=" .. state.revision) end
+    end
     if state.statusBridge then suffix = suffix .. statusReceipt(statuses, GetStatusEffectCount("@Q:") == -1) end
     if state.buffRead then
       local buffs = buffReceipt(units)
@@ -1316,6 +1551,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     table.sort(entries)
     local receipt = nativeReceiptSuffix(state, units, statuses)
     if not receipt then return send(state, "native_abort") end
+    receipt = receipt .. chargeObservation.suffix(state, units)
     local report = "none@" .. table.concat(entries, ";") .. receipt .. "@MV:" .. outcome
     log("Steam PvP native move result " .. report)
     if not send(state, "native_result", report) then return send(state, "native_abort") end
@@ -1480,12 +1716,16 @@ if setup and setup.steam and TSModTitlePvPActive then
       end
     end
     table.sort(entries)
-    local suffix = nativeReceiptSuffix(state, liveUnits, statuses)
+    local terminal = not (livingSides["1"] and livingSides["2"])
+    if actor == "0-0" and not terminal then return end
+    local charges = chargeObservation.suffix(state, liveUnits)
+    local footprint, fire = chargeObservation.fireReceipt(state)
+    local suffix = nativeReceiptSuffix(state, liveUnits, statuses, footprint)
     if not suffix then
       log("Steam PvP could not read native receipts during handoff")
       return
     end
-    local terminal = not (livingSides["1"] and livingSides["2"])
+    suffix = suffix .. fire .. charges
     if not terminal then
       local preview = nativeTurnPreviewReceipt(liveUnits, actor)
       if preview then suffix = suffix .. "@AT:" .. preview end
@@ -1637,10 +1877,43 @@ if setup and setup.steam and TSModTitlePvPActive then
   end
 
   local originalActiveAbility = OnActiveAbility
+  if setup.seat == 1 and type(BeginDelayedAttack) == "function" and type(DeleteActiveAbility) == "function" then
+    local originalBeginDelayedAttack, originalDeleteActiveAbility = BeginDelayedAttack, DeleteActiveAbility
+    function BeginDelayedAttack(...)
+      local context = chargeObservation.context
+      local result = originalBeginDelayedAttack(...)
+      if context and result then
+        for key, charge in pairs(context.state.charges) do
+          local actor = steamActors[key]
+          local support = (actor.nativeSkills or {})[charge.skill]
+          if actor.name == sys_info[SysInfo.BATTLE_ACTIVE_UNIT] and result.AbilityId == charge.skill
+              and support and result.AttackId == support.parameter then
+            chargeObservation.collect(context.state, context.state.units, key)
+            context.key, context.charge, context.actor = key, charge, actor.name
+            break
+          end
+        end
+      end
+      return result
+    end
+    function DeleteActiveAbility(actor, ...)
+      local result = originalDeleteActiveAbility(actor, ...)
+      local context = chargeObservation.context
+      if context and actor == context.actor then
+        chargeObservation.record("R", context.key, context.charge)
+        context.actor = nil
+      end
+      return result
+    end
+  end
   if type(originalActiveAbility) == "function" then
     function OnActiveAbility(...)
       local state = setup.seat == 1 and snapshot()
+      local previous = chargeObservation.context
+      chargeObservation.context = state and state.hostActions and state.schedule ~= nil
+        and state.charges and next(state.charges) and {state = state} or nil
       local result = originalActiveAbility(...)
+      chargeObservation.context = previous
       if state and state.hostActions and state.schedule ~= nil then
         reportTerminalHandoff(state)
       end
@@ -1701,6 +1974,47 @@ if setup and setup.steam and TSModTitlePvPActive then
     if restored and after == before - cost then return after end
   end
 
+  function mimic.command(state, key)
+    local support = (steamActors[state.active].nativeSkills or {})[key]
+    local copy = (state.mimicCopies or {})[state.active]
+    if support or not copy or key ~= copy.skill then return support end
+    return (steamActors[copy.source].nativeSkills or {})[key]
+  end
+
+  function mimic.register(name, source, skill)
+    local remote = GetTeamId(name) == ETeamIdTEAM_B and GetTeamId(source) == ETeamIdTEAM_A
+    local ok, result = pcall(function()
+      -- Native copy permission is evaluated from the original player side.
+      if remote then
+        ChangeUnitFriendlyType(name, true)
+        ChangeUnitFriendlyType(source, false)
+        if GetTeamId(name) ~= ETeamIdTEAM_A or GetTeamId(source) ~= ETeamIdTEAM_B then
+          error("could not orient the native copy check")
+        end
+      end
+      SetLastUseAbilityIdAtAIUnit(source, skill)
+      return CallMimicAbility(name)
+    end)
+    if remote then
+      ChangeUnitFriendlyType(source, true)
+      ChangeUnitFriendlyType(name, false)
+      if GetTeamId(name) ~= ETeamIdTEAM_B or GetTeamId(source) ~= ETeamIdTEAM_A then return nil end
+    end
+    if not ok then
+      log("Steam PvP native mimic failed " .. tostring(result))
+      return nil
+    end
+    log("Steam PvP native mimic request " .. name .. " source=" .. source .. " skill=" .. skill
+      .. " result=" .. tostring(result and result.IsSuccess)
+      .. " owner=" .. tostring(result and result.AbilityOwnerUnitName)
+      .. " ability=" .. tostring(result and result.LastUseAbilityName))
+    if type(result) ~= "table" then return nil end
+    if result.IsSuccess ~= "true" then return false end
+    if result.AbilityOwnerUnitName ~= source or result.LastUseAbilityName ~= skill then return nil end
+    ClearLastUseAbility(source)
+    return true
+  end
+
   local function executeNativeAttack(state, name, command, key, target, continues, support, remoteLease, destination,
                                      actionStarted, fundsScope)
     local function reject(reason)
@@ -1734,18 +2048,24 @@ if setup and setup.steam and TSModTitlePvPActive then
       end
     end
     local extraSeries = type(support) == "table" and support.extraSeries
+    local delayed = type(support) == "table" and support.delayed
     local terrain = type(support) == "table" and support.terrain
+    if delayed and terrain and terrain ~= "" then
+      if not state.terrainBridge or IsFreezing(40000, 2) ~= true then
+        return reject("charged fire needs the native terrain bridge")
+      end
+      terrain = nil
+    end
     local ice = terrain == "ice" or terrain == "ice_area" or terrain == "ice_line" or terrain == "ice_wall"
-    local fire = terrain == "fire_area" or terrain == "fire_point" or terrain == "fire_front5"
-    if (terrain == "ice_tomb" or terrain == "ice_line")
+    local fire = terrain == "fire_area" or terrain == "fire_point" or terrain == "fire_front5" or terrain == "fire_line"
+    if (terrain == "ice_tomb" or terrain == "ice_line" or terrain == "fire_line")
         and (not state.terrainBridge or IsFreezing(40000, 2) ~= true) then
-      return reject("this ice skill needs the isolated terrain bridge")
+      return reject("this skill needs the isolated terrain bridge")
     end
     local readTerrain, applyTerrain = IsFreezing, StartFreeze
     if fire then readTerrain, applyTerrain = IsBurning, StartFire end
     local bulwark = type(support) == "table" and support.bulwark
     local swap = type(support) == "table" and support.swap
-    local delayed = type(support) == "table" and support.delayed
     if delayed and not (state.hostActions and state.iceTest) then
       return reject("charged skills need host settlement and the effects test mode")
     end
@@ -1787,6 +2107,12 @@ if setup and setup.steam and TSModTitlePvPActive then
           return reject("unit data is out of sync")
         end
         before[id] = {hp = hp, tp = tp, statusCount = statusCount}
+        if state.windSync then
+          before[id].wind = IsStatusEffectTriggered(actor, windStatus) == true
+        end
+        if state.rainSync then
+          before[id].rain = IsStatusEffectTriggered(actor, rain.status) == true
+        end
         if state.statusBridge then
           local _, mirroredCount = statusTurns(actor, GetStatusEffectCount("@Q:") == -1)
           if not mirroredCount then
@@ -1827,12 +2153,12 @@ if setup and setup.steam and TSModTitlePvPActive then
       local function add(x, y)
         if setup.map.battlefield[x .. ":" .. y] then terrainCells[#terrainCells + 1] = {x, y} end
       end
-      if terrain == "fire_front5" or terrain == "ice_line" or terrain == "ice_wall" then
+      if terrain == "fire_front5" or terrain == "ice_line" or terrain == "fire_line" or terrain == "ice_wall" then
         local fromX, fromY = state.units[state.active].cell:match("^(%d+):(%d+)$")
         fromX, fromY = tonumber(fromX), tonumber(fromY)
         local sameX, sameY = fromX == centerX, fromY == centerY
         if sameX == sameY then return reject("the line requires a cardinal target") end
-        if terrain ~= "ice_line" then
+        if terrain == "fire_front5" or terrain == "ice_wall" then
           local radius = terrain == "ice_wall" and 1 or 2
           for offset = -radius, radius do
             add(centerX + (sameX and offset or 0), centerY + (sameY and offset or 0))
@@ -1887,7 +2213,32 @@ if setup and setup.steam and TSModTitlePvPActive then
       .. " sequence=" .. index .. " revision=" .. lease.revision)
     local started = os.time()
     InitMimicInfo()
+    local copiedSource, copiedSkill
+    if support.mimicCopy then
+      if not IsAssignUnitSelect("FOR_ALL") then
+        cancelSelection()
+        send(lease, "native_reject")
+        return
+      end
+      for actor, unit in pairs(state.units) do
+        if unit.cell == target and unit.hp > 0 then
+          copiedSource = actor
+          break
+        end
+      end
+      local skill = copiedSource and mimic.history[copiedSource]
+      log("Steam PvP mimic source=" .. tostring(copiedSource) .. " history=" .. tostring(skill))
+      if skill then
+        local registered = mimic.register(name, steamActors[copiedSource].name, skill)
+        if registered == nil then
+          send(lease, "native_abort")
+          return
+        end
+        if registered then copiedSkill = skill end
+      end
+    end
     if not actionStarted then OnStartUnitAction() end
+    if remoteLease and support.mimicCopy then OnStartLastAction() end
     restoreSelectionCamera = true
     ReflectAttackerUnitReservedDirection(name)
     local attackFacing = directionName(name) or "none"
@@ -1901,15 +2252,24 @@ if setup and setup.steam and TSModTitlePvPActive then
         BeginPlaySequenceCTForBattle(command.InfoGopId)
       end
       RegistDelayAbility(name)
+      if IsStatusEffectTriggered(name, EStatusEffectCHARGE_TIME) ~= true then
+        log("Steam PvP charge status missing after registration " .. name)
+        send(lease, "native_abort")
+        return
+      end
       AttachBattleCursorToActiveUnit()
       sys_info[SysInfo.MOVE_COMMAND_USED] = 1
       sys_info[SysInfo.SOMETHING_MOVED] = 1
       sys_info[SysInfo.BATTLE_UNIT_TURN_MOVED] = 1
       log("Steam PvP registered delayed skill " .. key .. " rev=" .. lease.revision)
     else
+      if support.stockItem then ConsumeItem(name, command.InfoGopId) end
       log("Steam PvP native sequence start")
       BeginPlaySequenceForBattle(name, index, command.Category, command.InfoGopId)
       log("Steam PvP native sequence returned")
+      if support.stockItem and not state.doubleItemPending then
+        AddTP(name, -support.doubleTP)
+      end
     end
     if key == "BATTLE_ABILITY_DECOY" then
       local casterTeam = GetTeamId(name)
@@ -1974,12 +2334,6 @@ if setup and setup.steam and TSModTitlePvPActive then
       send(lease, "native_abort")
       return
     end
-    if delayed and IsStatusEffectTriggered(name, EStatusEffectCHARGE_TIME) ~= true then
-      log("Steam PvP charge status missing after registration " .. name)
-      send(lease, "native_abort")
-      return
-    end
-
     local after, livingSides, statuses = {}, {}, {}
     for id, previous in pairs(before) do
       local actor = steamActors[id].name
@@ -1989,6 +2343,18 @@ if setup and setup.steam and TSModTitlePvPActive then
       local count = hp and hp > 0 and previous.statusCount and GetStatusEffectCount(actor)
       local knownChange = (id == seriesTarget or delayed and id == state.active)
         and count and count == previous.statusCount + 1
+      local weatherDelta = 0
+      if count and state.windSync then
+        local windy = IsStatusEffectTriggered(actor, windStatus) == true
+        weatherDelta = (windy and 1 or 0) - (previous.wind and 1 or 0)
+      end
+      if count and state.rainSync then
+        local rainy = IsStatusEffectTriggered(actor, rain.status) == true
+        weatherDelta = weatherDelta + (rainy and 1 or 0) - (previous.rain and 1 or 0)
+      end
+      if count and (state.windSync or state.rainSync) then
+        knownChange = knownChange or count == previous.statusCount + weatherDelta
+      end
       if state.statusBridge and hp and hp > 0 then
         local turns, mirroredCount = statusTurns(actor, GetStatusEffectCount("@Q:") == -1)
         if not turns then
@@ -1997,7 +2363,7 @@ if setup and setup.steam and TSModTitlePvPActive then
           return
         end
         statuses[#statuses + 1] = id .. ":" .. turns
-        local delta = mirroredCount - previous.mirroredCount
+        local delta = mirroredCount - previous.mirroredCount + weatherDelta
         if trackCharge then
           local charging = IsStatusEffectTriggered(actor, EStatusEffectCHARGE_TIME) == true
           delta = delta + (charging and 1 or 0) - (previous.charging and 1 or 0)
@@ -2093,6 +2459,11 @@ if setup and setup.steam and TSModTitlePvPActive then
     if fundsAfter then
       report = report .. "@G:" .. fundsOwner .. ":" .. fundsBefore .. ":" .. fundsAfter
     end
+    if support.mimicCopy then
+      report = report .. "@MC:" .. (copiedSkill and copiedSource .. ":" .. copiedSkill or "-")
+    end
+    local interrupted = delayed and (attacker.hp == 0 or IsStatusEffectTriggered(name, EStatusEffectCHARGE_TIME) == false)
+    report = report .. chargeObservation.suffix(state, after, delayed and state.active, interrupted)
     local preview = nativeTurnPreviewReceipt(after, state.active)
     if preview then
       local previous = table.concat(lease.turns, ";", 2)
@@ -2102,7 +2473,14 @@ if setup and setup.steam and TSModTitlePvPActive then
     if bulwarkTarget and after[bulwarkTarget].hp > 0 then
       nativeBulwarkReceipts[bulwarkTarget] = lease.revision + 1
     end
-    if not send(lease, "native_result", report) then
+    local accepted = send(lease, "native_result", report)
+    if accepted and state.hostActions then
+      if copiedSkill then mimic.history[copiedSource] = nil end
+      if key ~= "basic" then
+        mimic.history[state.active] = key == mimic.allowed and not (state.mimicCopies or {})[state.active] and key or nil
+      end
+    end
+    if not accepted then
       send(lease, "native_abort")
       message("PvP: native result was not accepted")
     elseif continues and not delayed then
@@ -2131,12 +2509,23 @@ if setup and setup.steam and TSModTitlePvPActive then
     return result == tonumber(direction) and event == "UNIT_WORK_END" and actual == result
   end
 
+  local function confirmSecondaryDestination(destination)
+    local x, y = destination:match("^(%d+):(%d+)$")
+    if not x then return false end
+    ChangeAttackTargetMoveMode()
+    MoveBattleCursor(tonumber(x), tonumber(y))
+    Wait(0.1)
+    if cellKey() ~= destination then return false end
+    DecideAITarget()
+    return remoteConfirmation() == "UNIT_WORK_END"
+  end
+
   local function runRemoteAttack(state, name, fundsScope)
     local key, x, y, dx, dy = state.remote:match("^([A-Za-z0-9_]+)@(%d+):(%d+)@(%d+):(%d+)$")
     local trapDirection
     if not key then key, x, y, trapDirection = state.remote:match("^([A-Za-z0-9_]+)@(%d+):(%d+)@d([0-7])$") end
     if not key then key, x, y = state.remote:match("^([A-Za-z0-9_]+)@(%d+):(%d+)$") end
-    local support = (steamActors[state.active].nativeSkills or {})[key]
+    local support = mimic.command(state, key)
     local function abort(reason)
       log("Steam PvP host remote target rejected " .. reason .. " order=" .. state.remote)
       cancelSelection()
@@ -2154,7 +2543,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     if (trapDirection ~= nil) ~= (support.fieldTemplate == "BATTLE_TRAP_SPRING") then
       return abort("trap direction does not match catalog")
     end
-    local category = key == "basic" and ATK_CAT_WEAPON or ATK_CAT_ABILITY
+    local category = support.stockItem and ATK_CAT_ITEM or (key == "basic" and ATK_CAT_WEAPON or ATK_CAT_ABILITY)
     local commandId = support.commandId
     if type(category) ~= "number" or type(commandId) ~= "string" or commandId == "" then
       return abort("weapon or ability command ID")
@@ -2201,24 +2590,65 @@ if setup and setup.steam and TSModTitlePvPActive then
     if trapDirection then
       if not confirmTrapDirection(trapDirection) then return abort("trap direction confirmation") end
     elseif dx then
-      ChangeAttackTargetMoveMode()
-      MoveBattleCursor(tonumber(dx), tonumber(dy))
-      Wait(0.1)
       local destination = dx .. ":" .. dy
-      if cellKey() ~= destination then return abort("secondary cursor did not reach " .. destination) end
-      DecideAITarget()
-      local secondary = remoteConfirmation()
-      if secondary ~= "UNIT_WORK_END" then return abort("secondary confirmation " .. tostring(secondary)) end
+      if not confirmSecondaryDestination(destination) then return abort("secondary confirmation " .. destination) end
       log("Steam PvP host original secondary confirmed " .. target .. " -> " .. destination)
     end
     local selected = GetCurrentAttackCommand()
     if not selected or selected.Category ~= category or selected.AttackParam ~= support.parameter then
       return abort("engine attack parameter mismatch " .. tostring(selected and selected.AttackParam))
     end
-    OnStartLastAction()
+    if not support.mimicCopy then OnStartLastAction() end
     log("Steam PvP host remote confirmed " .. state.remote .. " rev=" .. state.revision)
     local continues = not state.moved or state.actionsLeft > 1 or support.continues
+      or support.stockItem and not state.doubleItemPending
     executeNativeAttack(state, name, selected, key, target, continues, support, state, nil, true, fundsScope)
+  end
+
+  function mimic.syncGuest(state, name)
+    if setup.seat ~= 2 then return true end
+    local copy = (state.mimicCopies or {})[state.active]
+    local installed = mimic.installed[state.active]
+    if not copy then
+      if installed then
+        RemoveMimicAbility(name, mimic.copy)
+        mimic.installed[state.active] = nil
+      end
+      return true
+    end
+    local marker = copy.source .. ":" .. copy.skill
+    if installed == marker then return true end
+    local source = state.units[copy.source]
+    if not source or source.hp <= 0 then return false end
+    local x, y = source.cell:match("^(%d+):(%d+)$")
+    SetActionInputMode(INPUT_MODE_ON_STAGE)
+    SetBattleCursorMoveLock(false)
+    OnStartUnitAction()
+    AttachBattleCursorToActiveUnit()
+    SetCurrentAttackCommand(name, "UNIT_ATTACK", ATK_CAT_ABILITY, mimic.copy, "")
+    ChangeBattleUnitAttackMode(ATK_CAT_ABILITY, mimic.copy)
+    MoveBattleCursor(tonumber(x), tonumber(y))
+    Wait(0.4)
+    DecideAITarget()
+    local outcome = remoteConfirmation()
+    local reserved = coordinate(GetAttackTargetCoordinate())
+    local command = GetCurrentAttackCommand()
+    local matched = (outcome == "UNIT_WORK_END" or outcome == "NO_OPTIONAL_EFFECT")
+      and reserved == source.cell and command and command.InfoGopId == mimic.copy and IsAssignUnitSelect("FOR_ALL")
+    local success
+    if matched then
+      -- The room has already accepted the copy. Only the local menu may retry.
+      for _ = 1, 8 do
+        success = mimic.register(name, steamActors[copy.source].name, copy.skill)
+        if success ~= false then break end
+      end
+    end
+    cancelSelection()
+    ResetCurrentAttackCommand(name)
+    OnActionEndRemainingMoveAction()
+    log("Steam PvP copied command mirror " .. marker .. " applied=" .. tostring(success) .. " rev=" .. state.revision)
+    if success then mimic.installed[state.active] = marker end
+    return success
   end
 
   local function selectNativeCommand(state, name, fundsScope)
@@ -2240,7 +2670,43 @@ if setup and setup.steam and TSModTitlePvPActive then
           .. " skill=" .. skill .. " query=" .. tostring(ok) .. " acquired=" .. tostring(acquired))
       end
     end
-    local result = OpenBattleCommandMenu(false)
+    local result
+    if not state.doubleItemPending then result = OpenBattleCommandMenu(false) end
+    local chosen = result == "UNIT_ATTACK" and TSModPvpSelectedAttack()
+    local doubleItem = state.doubleItemPending or (chosen and chosen.InfoGopId == "BATTLE_ABILITY_DOUBLE_ITEM")
+    if doubleItem then
+      if not state.doubleItemPending and ((state.statuses or {})[state.active] or {}).E then
+        message("PvP: abilities are unavailable while silenced")
+        return nil
+      end
+      local skills = steamActors[state.active].nativeSkills
+      local _, tp = nativeStats(name)
+      local canSelect = false
+      for item, count in pairs(state.inventory and state.inventory[setup.seat] or {}) do
+        local itemSupport = skills[item]
+        if count > 0 and itemSupport and itemSupport.stockItem and (state.doubleItemPending or tp >= itemSupport.doubleTP) then
+          canSelect = true
+          break
+        end
+      end
+      if not canSelect then
+        if state.doubleItemPending then return "end_double_item" end
+        return nil
+      end
+      OnStartControlBattleCursor()
+      SetBattleCursorVisibility(true)
+      SetDoubleItemCommandMenu(state.doubleItemPending and 1 or 0)
+      SetCommonButtonGuideId(state.doubleItemPending and "COMMON_BTNGUIDE_BATTLE_ITEM_2"
+        or "COMMON_BTNGUIDE_BATTLE_ITEM_1")
+      openBattleMenus()
+      result = TSModPvpOpenDoubleItemMenu()
+      EndDoubleItemCommandMenu()
+      if result == "MENU_CANCEL" then
+        cancelSelection()
+        if state.doubleItemPending and OutputCommandEnd() == 0 then return "end_double_item" end
+        return nil
+      end
+    end
     local endsTurn = result == "UNIT_STANDBY" or result == "UNIT_END"
     if result ~= "UNIT_ATTACK" then
       EndBattleSimulation()
@@ -2260,15 +2726,19 @@ if setup and setup.steam and TSModTitlePvPActive then
     if endsTurn then return standby(state, name) end
     if result ~= "UNIT_ATTACK" then return nil end
     local command = TSModPvpSelectedAttack()
-    if not command or command.Category == ATK_CAT_ITEM then return nil end
+    if not command or (command.Category == ATK_CAT_ITEM) ~= (doubleItem == true) then return nil end
+    if doubleItem then
+      local item = steamActors[state.active].nativeSkills[command.InfoGopId]
+      if type(item) ~= "table" or not item.stockItem then return nil end
+    end
     local isSkill = command.Category == ATK_CAT_ABILITY
-    local key = isSkill and command.InfoGopId or "basic"
+    local key = (isSkill or doubleItem) and command.InfoGopId or "basic"
     local statuses = state.statuses and state.statuses[state.active]
     if isSkill and statuses and statuses.E then
       message("PvP: abilities are unavailable while silenced")
       return
     end
-    local support = (steamActors[state.active].nativeSkills or {})[key]
+    local support = mimic.command(state, key)
     if state.iceTest then
       log("Steam PvP command selected " .. tostring(key) .. " attack=" .. tostring(command.AttackParam))
     end
@@ -2315,6 +2785,23 @@ if setup and setup.steam and TSModTitlePvPActive then
     end
     if type(support) == "table" and support.swap and not state.hostActions then
       message("PvP: this command needs host-owned execution")
+      return
+    end
+    if type(support) == "table" and ((support.cyclone and not state.hostActions)
+        or (support.catapult and not (state.hostActions and state.statusBridge and state.buffRead))) then
+      message("PvP: this command needs host-owned execution and its effect bridges")
+      return
+    end
+    if type(support) == "table" and support.rewind and not (state.hostActions and state.statusBridge and state.buffRead) then
+      message("PvP: rewind needs the exact status and buff bridges")
+      return
+    end
+    if type(support) == "table" and support.wind and not state.windSync then
+      message("PvP: this command needs native wind synchronization")
+      return
+    end
+    if type(support) == "table" and support.rain and not state.rainSync then
+      message("PvP: this command needs native rain and terrain synchronization")
       return
     end
     if type(support) == "table" and support.delaysTurn and not state.hostActions then
@@ -2438,6 +2925,7 @@ if setup and setup.steam and TSModTitlePvPActive then
         return
       end
       local continues = not state.moved or state.actionsLeft > 1 or freeAction
+        or support.stockItem and not state.doubleItemPending
       executeNativeAttack(state, name, command, key, reserved, continues, support, nil, destination, nil, fundsScope)
       return
     end
@@ -2480,6 +2968,9 @@ if setup and setup.steam and TSModTitlePvPActive then
   end
 
   local function order(state, name)
+    if state.doubleItemPending then
+      return selectNativeCommand(state, name)
+    end
     local balance
     if state.battleFunds then
       local skills = steamActors[state.active].nativeSkills or {}
@@ -2630,6 +3121,7 @@ if setup and setup.steam and TSModTitlePvPActive then
   local checkedInventory = false
   steamProbeApi = {order = order, submitOrder = submitOrder, execute = executeNativeAttack,
     confirmTrapDirection = confirmTrapDirection,
+    confirmSecondaryDestination = confirmSecondaryDestination,
     actors = steamActors, cellKey = cellKey, coordinate = coordinate, directionName = directionName}
   function OnActiveUnitPlayer()
     local nativeActor = sys_info[SysInfo.BATTLE_ACTIVE_UNIT]
@@ -2707,6 +3199,12 @@ if setup and setup.steam and TSModTitlePvPActive then
           -- Cancelling the spectator's native selection can restore its reserved position.
           setSpectator(false)
           aligned = render(state, advancingGuestScheduler)
+        end
+        if setup.seat == 2 and ownSeat and aligned and not pending and not state.remote
+            and nativeActor == steamActors[state.active].name and (state.mimicCopies or {})[state.active]
+            and not mimic.syncGuest(state, nativeActor) then
+          TSModTitlePvPFinish("Steam PvP: the copied command could not be mirrored")
+          break
         end
         local syncing = setup.seat == 2 and ownSeat and not aligned and state.winner == 0
         setSpectator(waiting or syncing, canBrowse)
@@ -2812,6 +3310,10 @@ if setup and setup.steam and TSModTitlePvPActive then
             clearPlayerTurn(nativeActor)
             OnEndActiveUnitTurn()
             return
+          end
+          if not mimic.syncGuest(state, name) then
+            TSModTitlePvPFinish("Steam PvP: the copied command could not be mirrored")
+            break
           end
           local action, target
           if steamProbeOrder then

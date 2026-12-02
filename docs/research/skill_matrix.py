@@ -9,6 +9,10 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 
 EVIDENCE_LEVELS = {"live": "已实机验证", "automated": "自动测试通过"}
+COVERAGE_OVERRIDES = {
+    "native_passive": ("原版被动已同步", "host/guest 原版武器被动"),
+    "excluded": ("计划外", "关闭"),
+}
 SUMMARY_START = "<!-- skill-coverage:begin -->"
 SUMMARY_END = "<!-- skill-coverage:end -->"
 
@@ -29,15 +33,26 @@ def inventory(deployment, historic_names, zh_names, ledger):
     for roster_id, unit in deployment["units"].items():
         combat = unit["combat"]
         item_moves = combat.get("item_moves", {})
-        keys = sorted(combat["native_moves"].keys() | combat["native_blocked"].keys() | item_moves.keys())
+        double_item = "BATTLE_ABILITY_DOUBLE_ITEM"
+        stock_items = {key for key, move in item_moves.items() if move.get("stock_item")}
+        keys = sorted((combat["native_moves"].keys() | combat["native_blocked"].keys() | item_moves.keys())
+                      - stock_items)
         for skill in keys:
             identity = roster_id, skill
             key = f"{roster_id}/{skill}"
             annotation = ledger["catalog"].get(key, {})
             name = annotation.get("name", historic_names.get(identity, skill))
             move = combat["native_moves"].get(skill) or item_moves.get(skill)
+            if skill == double_item and stock_items:
+                move = item_moves[min(stock_items)]
             manual = ""
-            if move is None:
+            coverage = annotation.get("coverage")
+            if coverage:
+                if move is not None or (coverage == "native_passive" and skill not in unit.get("weapon_abilities", [])):
+                    raise ValueError(f"Coverage override {coverage} no longer matches the deployment: {key}")
+                status, route = COVERAGE_OVERRIDES[coverage]
+                evidence = annotation["note"]
+            elif move is None:
                 status = "尚未实现"
                 route = "关闭"
                 evidence = annotation.get("blocker") or ",".join(combat["native_blocked"][skill])
@@ -51,20 +66,26 @@ def inventory(deployment, historic_names, zh_names, ledger):
                     route += " --optional-targets"
                 if move.get("self_landing") or move.get("impact_move"):
                     route = "host；guest --host-actions --optional-targets"
-                if move.get("terrain") or move["impact"] == "BULWARK" or move.get("buff_sync"):
+                if move.get("terrain") or move["impact"] == "BULWARK" or move.get("buff_sync") or move.get("delayed"):
                     route += " --effects-test"
                 if move["impact"] == "BULWARK":
                     route += " --host-actions --buff-read（隔离回环）"
                 if move.get("buff_sync"):
                     route += " --host-actions --buff-read（隔离回环）"
-                if move.get("terrain") in {"ice_tomb", "ice_line"}:
+                if move.get("cyclone"):
+                    route += " --host-actions"
+                if move.get("catapult"):
+                    route += " --status-bridge"
+                if move.get("terrain") in {"ice_tomb", "ice_line", "fire_line"}:
                     route += " --host-actions --terrain-bridge"
                 if move.get("terrain") == "ice_wall":
                     route = "host/guest（本地回环默认启用）"
                 if move["impact"] == "DELAY_TURN":
                     route += " --host-actions"
-                if move.get("delayed"):
-                    route += " --host-actions --effects-test"
+                if move.get("delayed") and not move.get("status"):
+                    route += " --host-actions"
+                if move.get("delayed") and move.get("terrain"):
+                    route += " --terrain-bridge"
                 if move.get("overheal"):
                     route += " --host-actions --overheal-bridge"
                 if move.get("item_cost") or move.get("status"):
@@ -73,20 +94,27 @@ def inventory(deployment, historic_names, zh_names, ledger):
                     route += " --inventory-bridge"
                 if move.get("status"):
                     route += " --status-bridge"
+                if move.get("wind") or move.get("rewind"):
+                    route = "host/guest -AllSkills（本地回环）"
+                if skill == double_item or move.get("mimic_copy"):
+                    route = "host/guest -AllSkills（本地回环）"
                 route = annotation.get("route", route)
                 entry = ledger["skills"].get(key)
                 if entry:
                     status, evidence = EVIDENCE_LEVELS[entry["level"]], entry["note"]
                     manual = "已确认" if entry.get("manual") else "未确认"
-            yield roster_id, unit["name"], skill, name, status, route, evidence, zh_names.get(identity, ""), manual
+            yield (roster_id, unit["name"], skill, name, status, route, evidence,
+                   annotation.get("zh_name", zh_names.get(identity, "")), manual)
 
 
 def coverage_summary(rows):
     counts = Counter(row[4] for row in rows)
-    closed = counts["尚未实现"]
-    return (f"技能目录共 {len(rows)} 条，已开放 {len(rows) - closed} 条，其中 "
-            f"{counts['已实机验证']} 条有实机证据、{counts['自动测试通过']} 条通过自动回归、"
-            f"{counts['仅完成代码']} 条已有代码，另有 {closed} 条关闭。")
+    live, automated = counts[EVIDENCE_LEVELS["live"]], counts[EVIDENCE_LEVELS["automated"]]
+    code = counts["仅完成代码"]
+    passive = counts["原版被动已同步"]
+    return (f"技能目录共 {len(rows)} 条，计划覆盖 {len(rows) - counts['计划外']} 条。"
+            f"已覆盖 {live + automated + code + passive} 条，其中 {live} 条有实机证据、{automated} 条通过自动回归、"
+            f"{code} 条仅完成代码、{passive} 条原版被动已同步。计划内剩余 {counts['尚未实现']} 条。")
 
 
 def replace_summary(path, summary):

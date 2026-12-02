@@ -180,6 +180,12 @@ if ($AllSkills) {
     $hostOptions += '--inventory-probe'
     $guestOptions += '--inventory-probe', '--overheal-bridge'
     $bridgeOptions += '--inventory-bridge', '--overheal-bridge'
+    if (Select-String -LiteralPath $bridgePath -SimpleMatch '"--wind-sync"' -Quiet) {
+        $bridgeOptions += '--wind-sync'
+    }
+    if (Select-String -LiteralPath $bridgePath -SimpleMatch '"--rain-sync"' -Quiet) {
+        $bridgeOptions += '--rain-sync'
+    }
 }
 if ($TurnPreview) {
     $hostOptions += '--turn-preview'

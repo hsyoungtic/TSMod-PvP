@@ -220,10 +220,17 @@ def main():
     parser.add_argument("--host-cast", action="append", default=[])
     parser.add_argument("--guest-cast", action="append", default=[])
     parser.add_argument("--finish-match", action="store_true", help="continue combat to a natural result")
+    parser.add_argument("--until-guest", metavar="REGEX",
+                        help="continue until the guest log matches this pattern")
     parser.add_argument("--enter-seconds", type=float, default=150.0)
     parser.add_argument("--manual-enter", action="store_true", help="wait for the operator to enter both battles")
     parser.add_argument("--timeout", type=float, default=240.0)
     args = parser.parse_args()
+    if args.until_guest:
+        try:
+            re.compile(args.until_guest)
+        except re.error as error:
+            parser.error(f"--until-guest: {error}")
 
     pak = args.pak.resolve()
     lab_out = pak.parent / f"steam-probe-{time.time_ns()}" / "pvp_lab"
@@ -276,7 +283,7 @@ def main():
                 press_enter(guest_pid)
                 time.sleep(1.5)
         deadline = time.time() + args.timeout
-        ready = done = ended = rejected = False
+        ready = completed = rejected = False
         while time.time() < deadline:
             if keeper.poll() is not None or bridge.poll() is not None:
                 print(f"probe service exited: focus keeper={keeper.poll()} bridge={bridge.poll()}")
@@ -296,10 +303,11 @@ def main():
                     and count(guest_log, patterns) >= len(args.guest_cast))
             rejected = any(count(log, [r"PvP steam probe (reject|skipped) "]) for log in (host_log, guest_log))
             ended = all(count(log, [r"Steam PvP: (Victory|Defeat|Draw)"]) for log in (host_log, guest_log))
+            completed = count(guest_log, [args.until_guest]) > 0 if args.until_guest else (ended if args.finish_match else done)
             if rejected:
                 print("a scripted cast was rejected or skipped")
                 break
-            if ready and (ended if args.finish_match else done):
+            if ready and completed:
                 time.sleep(5)
                 print("probe complete")
                 break
@@ -320,7 +328,7 @@ def main():
             except OSError:
                 pass
         print(f"archived run-{stamp}-*.log in {pak.parent}")
-        if rejected or not (ready and (ended if args.finish_match else done)):
+        if rejected or not (ready and completed):
             raise SystemExit("both clients did not complete the probe")
     finally:
         for process in (keeper, bridge):

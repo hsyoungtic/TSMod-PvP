@@ -43,7 +43,7 @@ def verify(stock):
     context = list(disassembler.disasm(context_code, context_start))
     assert sum(i.size for i in context) == len(context_code)
     assert context_start + len(context_code) <= status.CONTEXT_LIMIT
-    selectors = "PSBTKGMDRIVFAEYJLXZHNUOWQgcqiosehm"
+    selectors = "PSBTKGMDRIVFAEYJLXZHNUOWaQgcqiosehm"
     assert len(set(selectors)) == len(selectors)
     expected_rows = (
         (2, b"POISON", b"POISON_THROW"),
@@ -70,6 +70,7 @@ def verify(stock):
         (48, b"INVINCIBLE_COUNT_REFLECT_ICE", b""),
         (29, b"AUTO_REVIVE", b""),
         (1, b"PARALYSIS_1T", b""),
+        (1, b"PARALYSIS_1T", b"ANGRY_SKY"),
         (6, b"ANGRY", b""),
         (31, b"TEMPTATION", b""),
         (31, b"TEMPTATION_1T", b""),

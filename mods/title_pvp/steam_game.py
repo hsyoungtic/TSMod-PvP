@@ -105,8 +105,24 @@ def state_line(session, state, ack, failed, *, native_turn_bar=True):
         visual += "|" + encode_objects(objects)
     if native_turn_bar and state.get("native_ct"):
         visual += f"|CT:{state['native_ct_revision']}:{state['native_ct']}"
+    if state.get("charges") or state.get("charge_events"):
+        charges = ";".join(f"{key}:{revision}:{skill}:{cell}"
+                           for key, (revision, skill, cell) in sorted(state["charges"].items()))
+        events = ";".join(f"{revision}:{kind}:{key}:{registered}"
+                          for revision, kind, key, registered, _, _ in state["charge_events"])
+        visual += f"|CH:{charges or '-'}/{events or '-'}"
+    if copies := state.get("mimic_copies"):
+        visual += "|MC:" + ";".join(f"{actor}:{source}:{skill}" for actor, (source, skill) in sorted(copies.items()))
     if (funds := state.get("battle_funds")) is not None:
         visual += f"|G:{funds[0]}:{funds[1]}"
+    if state.get("wind_sync"):
+        wind = state["wind"]
+        visual += f"|WN:{'-' if wind is None else wind}"
+    if state.get("rain_sync"):
+        weather = state["weather"]
+        visual += f"|WX:{'-' if weather is None else weather}"
+    if state.get("double_item_pending"):
+        visual += "|DI:1"
     return f"{header}|{ready}|{reach}|{units}|{turn_preview}|{completed}|{frozen}|{bulwark}|{remote}|{visual}\n"
 
 
@@ -170,6 +186,8 @@ def main():
     parser.add_argument("--engine-order", action="store_true")
     parser.add_argument("--host-actions", action="store_true")
     parser.add_argument("--optional-targets", action="store_true")
+    parser.add_argument("--wind-sync", action="store_true", help="synchronize native battle wind")
+    parser.add_argument("--rain-sync", action="store_true", help="synchronize native weather and puddles")
     parser.add_argument("--terrain-bridge", action="store_true", help="verify both isolated snow melt bridges")
     parser.add_argument("--overheal-bridge", action="store_true", help="verify the isolated guest overheal bridge")
     parser.add_argument("--status-bridge", action="store_true", help="verify isolated status read and write functions")
@@ -192,6 +210,10 @@ def main():
         parser.error("experimental options require --native-attack")
     if args.optional_targets and not args.host_actions:
         parser.error("--optional-targets requires --host-actions")
+    if args.wind_sync and not args.host_actions:
+        parser.error("--wind-sync requires --host-actions")
+    if args.rain_sync and not args.terrain_bridge:
+        parser.error("--rain-sync requires --terrain-bridge")
     if args.terrain_bridge and not (args.host_actions and args.ice_test):
         parser.error("--terrain-bridge requires --host-actions and --effects-test")
     if args.overheal_bridge and not args.host_actions:
@@ -318,7 +340,7 @@ def main():
                   native_seconds=120 if args.lab_timers else 45, terrain_bridge=args.terrain_bridge,
                   overheal_bridge=args.overheal_bridge, status_bridge=args.status_bridge, buff_read=args.buff_read,
                   inventory_bridge=args.inventory_bridge, field_objects=args.field_objects,
-                  field_bridges=args.field_bridges)
+                  field_bridges=args.field_bridges, wind_sync=args.wind_sync, rain_sync=args.rain_sync)
     lobby = secrets.randbits(48)
     bridges = [GameBridge(path, rules, setup, lobby, seat, match, native=args.native_attack,
                           native_turn_bar=seat == 2 and args.native_turn_bar)

@@ -153,6 +153,10 @@ function TSModPvpSelectedAttack()
   return l_SelectedAttackInfo
 end
 
+function TSModPvpOpenDoubleItemMenu()
+  if TSModTitlePvPActive == true then return openCommand() end
+end
+
 function TSModPvpInitializePlayerCommand(unit)
   BattleActionPanelReset(unit)
   l_SelectedAttackInfo = GetCurrentAttackCommand() or {}

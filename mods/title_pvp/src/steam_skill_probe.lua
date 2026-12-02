@@ -29,7 +29,19 @@ if setup and TSModTitlePvPActive and setup.steam
       for line in tostring(data):gmatch("[^\r\n]+") do
         if line == "finish" then finishMatch = true end
         local key, skill, target = line:match("^cast%s+(%d+%-%d+)%s+([%w_]+)%s+([%d:%-]+)%s*$")
-        local direction
+        local direction, charged, poisoned, buffed, destination
+        if not key then
+          key, skill, target = line:match("^cast%s+(%d+%-%d+)%s+([%w_]+)%s+charged%-([12]%-[1-9])%s*$")
+          charged = key ~= nil
+        end
+        if not key then
+          key, skill, target = line:match("^cast%s+(%d+%-%d+)%s+([%w_]+)%s+poisoned%-([12]%-[1-9])%s*$")
+          poisoned = key ~= nil
+        end
+        if not key then
+          key, skill, target = line:match("^cast%s+(%d+%-%d+)%s+([%w_]+)%s+buffed%-([12]%-[1-9])%s*$")
+          buffed = key ~= nil
+        end
         if not key then
           key, skill, target = line:match("^cast%s+(%d+%-%d+)%s+(BATTLE_ABILITY_SWAP_DECOY)%s+(decoy)%s*$")
         end
@@ -39,8 +51,12 @@ if setup and TSModTitlePvPActive and setup.steam
         if not key then
           key, skill, target, direction = line:match("^cast%s+(%d+%-%d+)%s+([%w_]+)%s+([%d:%-]+)%s+d([0-7])%s*$")
         end
+        if not key then
+          key, skill, target, destination = line:match("^cast%s+(%d+%-%d+)%s+([%w_]+)%s+([%d:%-]+)%s+(%d+:%d+)%s*$")
+        end
         if key then
-          plan[#plan + 1] = {key = key, skill = skill, target = target, direction = direction, line = line}
+          plan[#plan + 1] = {key = key, skill = skill, target = target, direction = direction, charged = charged,
+            destination = destination, poisoned = poisoned, buffed = buffed, line = line}
         end
       end
     end
@@ -78,6 +94,10 @@ if setup and TSModTitlePvPActive and setup.steam
   local function supportFor(api, state, entry)
     local actor = api.actors[state.active]
     local support = actor and (actor.nativeSkills or {})[entry.skill]
+    local copy = (state.mimicCopies or {})[state.active]
+    if not support and copy and copy.skill == entry.skill then
+      support = (api.actors[copy.source].nativeSkills or {})[entry.skill]
+    end
     if type(support) ~= "table" then return nil end
     if type(support.commandId) ~= "string" or type(support.parameter) ~= "string" then return nil end
     return support
@@ -126,12 +146,12 @@ if setup and TSModTitlePvPActive and setup.steam
 
   local function cast(api, state, name, entry, support, target)
     local direction = support.fieldTemplate == "BATTLE_TRAP_SPRING" and (entry.direction or "0")
-    local destination = direction and "d" .. direction or nil
+    local destination = direction and "d" .. direction or entry.destination
     if setup.seat == 2 and state.hostActions then
       log("PvP steam probe order " .. entry.line .. " active=" .. tostring(state.active))
       return api.submitOrder(state, "native_begin", entry.skill .. "@" .. target .. (destination and "@" .. destination or ""))
     end
-    local category = entry.skill == "basic" and ATK_CAT_WEAPON or ATK_CAT_ABILITY
+    local category = support.stockItem and ATK_CAT_ITEM or (entry.skill == "basic" and ATK_CAT_WEAPON or ATK_CAT_ABILITY)
     local tx, ty = target:match("^(%d+):(%d+)$")
     SetActionInputMode(INPUT_MODE_ON_STAGE)
     SetBattleCursorMoveLock(false)
@@ -157,7 +177,8 @@ if setup and TSModTitlePvPActive and setup.steam
     local outcome = confirm()
     local reserved = api.coordinate(GetAttackTargetCoordinate())
     local confirmed = direction and outcome == "OPTIONAL_EFFECT_ATTACKTARGET_ROTATE" and api.confirmTrapDirection(direction)
-      or not direction and (outcome == "UNIT_WORK_END" or outcome == "NO_OPTIONAL_EFFECT")
+      or entry.destination and outcome == "OPTIONAL_EFFECT_ATTACKTARGET_MOVE" and api.confirmSecondaryDestination(destination)
+      or not destination and (outcome == "UNIT_WORK_END" or outcome == "NO_OPTIONAL_EFFECT")
     if not confirmed or reserved ~= target then
       cancel()
       log("PvP steam probe rejected " .. entry.line .. " confirm=" .. tostring(outcome)
@@ -175,6 +196,7 @@ if setup and TSModTitlePvPActive and setup.steam
     log("PvP steam probe native " .. entry.line .. " sequence="
       .. tostring(GetBattleSequenceIndex(support.parameter)))
     local continues = not state.moved or state.actionsLeft > 1 or support.continues
+      or support.stockItem and not state.doubleItemPending
     -- No existing lease: executeNativeAttack sends native_begin itself. The
     -- probe flag in steam_match.lua suppresses the interactive facing prompt.
     api.execute(state, name, selected, entry.skill, target, continues, support, nil, destination, true)
@@ -229,6 +251,21 @@ if setup and TSModTitlePvPActive and setup.steam
       if finishMatch then return fight(state, name, api) end
       return "wait", facing(api, name)
     end
+    if entry.skill == "BATTLE_ABILITY_COPY_ABILITY" and entry.copyRevision then
+      if (state.mimicCopies or {})[state.active] then
+        used[index] = true
+        log("PvP steam probe ok " .. entry.line .. " copy registered")
+        return nil
+      end
+      if state.revision <= entry.copyRevision or state.actionsLeft <= 0 then
+        return "wait", facing(api, name)
+      end
+      if entry.copyAttempts >= 5 then
+        used[index] = true
+        log("PvP steam probe reject " .. entry.line .. " no copied command after five casts")
+        return "wait", facing(api, name)
+      end
+    end
     if entry.skill == "move" or entry.skill == "step_trap" then
       local unit = state.units[state.active]
       local trapPresent = false
@@ -276,7 +313,8 @@ if setup and TSModTitlePvPActive and setup.steam
       log("PvP steam probe skipped " .. entry.line .. " target unavailable")
       return "wait", facing(api, name)
     end
-    if support.tpCost and state.units[state.active].tp < support.tpCost then
+    local cost = support.stockItem and (state.doubleItemPending and 0 or support.doubleTP) or support.tpCost
+    if cost and state.units[state.active].tp < cost then
       return "wait", facing(api, name)
     end
     if not inRange(state, target, support) then
@@ -287,9 +325,24 @@ if setup and TSModTitlePvPActive and setup.steam
         .. state.units[state.active].cell .. " -> " .. cell)
       return "move", cell
     end
-    used[index] = true
+    if entry.charged and not state.charges[entry.target] then return "wait", facing(api, name) end
+    if entry.poisoned and not (state.statuses[entry.target] or {}).P then return "wait", facing(api, name) end
+    if entry.buffed and not (state.buffDurations[entry.target] or ""):find("[1-9]") then
+      return "wait", facing(api, name)
+    end
+    if support.rain and not (state.burning or ""):find("%d+:%d+") then
+      return "wait", facing(api, name)
+    end
+    local copy = entry.skill == "BATTLE_ABILITY_COPY_ABILITY"
+    if not copy then used[index] = true end
     log("PvP steam probe begin " .. entry.line .. " active=" .. tostring(state.active))
     local ok = cast(api, state, name, entry, support, target)
+    if copy and ok then
+      entry.copyRevision = state.revision
+      entry.copyAttempts = (entry.copyAttempts or 0) + 1
+      return nil
+    end
+    used[index] = true
     log("PvP steam probe " .. (ok and "ok" or "reject") .. " " .. entry.line)
     if not ok then return "wait", facing(api, name) end
     return nil

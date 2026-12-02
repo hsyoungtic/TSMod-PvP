@@ -1,5 +1,7 @@
 # 构建与验证
 
+1.0 的固定构建目录、全技能启动命令和验收范围见[实战引擎 1.0](pvp-engine-1.0.md)。
+
 在仓库根运行。需要 Windows x64、Python 3.11+、PowerShell 7、Lua 5.1 工具和 repak。原版 PAK 路径可通过 `TS_PAKS_DIR` 或 `tools/local_paths.json` 设置。安装依赖与原版 Lua 提取步骤见[环境和原版资源](experiments/harness-baselines.md#环境和原版资源)。
 
 ## 构建
@@ -26,6 +28,24 @@ pwsh -File .\start_pvp.ps1 -Pak "$build/TitlePvP_P.pak" -Match "$build/demo-tele
 常规兼容包默认启用原版行动条和冰墙。按需使用 `-NoNativeTurnBar` 或 `-NoIceWalls`。使用新构建运行 `start_pvp.ps1 -AllSkills` 可在同一场本地双端启用状态、增减益、地形、全部场地对象、梅迪娜库存和溢出治疗。可用 `-FieldBridges -StatusBridge -BuffRead` 单独启用场地与两套效果桥，或用 `-SkillBridge -StatusBridge` 启用地形与两套效果桥。专项阵容见[实验索引](experiments/README.md)。跨机器 Steam 的独立启动及通信探针见[早期双端启动与 Steam 对照](experiments/harness-baselines.md#早期双端启动与-steam-对照)。
 
 使用 `run_steam_probe.py --manual-enter` 时，探针启动同一份 `focus_keepalive.ps1`，随后由操作者从两端标题进入「自定义对战」，脚本自动 Ready。计划参数示例为 `--guest-cast '2-1 basic turret'`，探针会自动为计划文件中的每行加上 `cast`。
+
+两段选格可在目标后追加第二落点，例如 `--host-cast '1-1 BATTLE_ABILITY_HORSE_TACKLE 1-2 10:13'`。大厅的弹射与旋风阵容为 `demo-special-hall.json`，草地图的烈火燎原阵容为 `demo-special-fire.json`，均在 `docs/test-fixtures/`。
+
+祈雨仪式由常规构建的 `-AllSkills` 开启。复跑隔离探针时使用 `--grass-arena --skill-probe` 构建和 `demo-rain.json` 阵容。双端传入 `--terrain-bridge`，桥接传入 `--effects-test --terrain-bridge --rain-sync`。主机计划为 `1-1 BATTLE_ABILITY_FIRE_MAGIC 2-2`，客机计划为 `2-1 BATTLE_ABILITY_PRAY_RAINY 2-1`。探针等火格出现后请求祈雨。双端实机验证了客机扣 1 TP、熄灭 6:6、天气变为暴雨且 91 个积水格一致。天气到期恢复晴天，双端仍保留 91 个积水格。房间模拟覆盖原子提交和异常回报拒绝，Lua 桩覆盖天气和积水读回后才开放输入。
+
+空间回溯、世界回溯与暴风仪式使用常规构建和 `start_pvp.ps1 -AllSkills`。回溯需全员存活且当前无待释放的蓄力。复跑自动操作时，构建只需附加 `--skill-probe`。使用 `demo-rewind.json`，双端启用异常状态、增减益和原版行动条。主机计划依次为 `1-1 move 9:11`、`1-1 BATTLE_ABILITY_TIME_REWIND 2-1`、`1-1 BATTLE_ABILITY_DEJAVU 1-1`，客机计划依次为 `2-1 move 10:10`、`2-1 BATTLE_ABILITY_CYCLONE_RITUAL 1-1`。双端日志已验证目标回到历史格以及全场技能恢复其他单位的 TP。
+
+用 `demo-rewind-effects.json` 补测伤害和中毒回溯。客机安娜投毒后主机使用 `1-1 BATTLE_ABILITY_TIME_REWIND poisoned-1-2`，探针等待剑兵中毒才施放。双端日志已确认 HP 恢复至 522、客机中毒回读为 0。用 `demo-rewind-buff.json` 反向核对客机发起的技能，`buffed-1-2` 会等到主机剑兵有增益才送出请求。
+
+世界回溯的边界测试使用大厅隔离包，临时放开房间的阵亡和蓄力准入。安娜击败剑兵后，原版世界回溯结算完成，剑兵仍为 0 HP。陨落的太阳待释放时回溯，原版蓄力标志和房间登记均保留。已释放后回到蓄力中的历史时点，伤害和 TP 得以回溯，蓄力标志与登记仍为空。三场均有客机回放读回。待释放一场采样到回溯回放，后续释放仍待补验。测试参数、构建哈希及日志见[技能证据](skill-evidence.json)。
+
+暴风自动操作用 `--bridge-flag=--wind-sync`。大厅隔离双端中，客机施放后主机扣 1 TP，客机原版读回风力 2。主机原版状态到期后，客机读回室内风力 3。同局客机发起空间回溯，剑兵的力量与魔攻增益均从 2 回合读回为 0。常规构建的组合回归覆盖风力、单位状态、增减益和场地快照同批提交，以及客机风力读回失败时的输入门控。
+
+蓄力中断测试可用 `--guest-cast '2-1 BATTLE_ABILITY_STARDUST charged-1-1'`。探针进入射程后等待目标登记蓄力，再由客机下令。用 `--until-guest 'charge mirrored C 1-1'` 以客机读回中断作为结束条件。
+
+双重道具使用 `-AllSkills` 和 `demo-double-item.json`。大厅隔离探针在主机梅迪娜达到 3 TP 后连续选择两次力量香料。客机读回库存 2→1→0，主机 TP 3→0→0。房间回归覆盖双方发起、TP 不足、限制跳过第二件和取消后保留首件。当前战斗库存支持回复药、力量香料、速度香料。自动探针绕过手动命令菜单。
+
+其人之道使用 `demo-mimic.json`。主机修艾特先施放黑暗之箭，客机碧可蕾塔复制后对修艾特使用。主机在原版复制调用期间以玩家侧身份发起检查，随后立即恢复阵营。未调整阵营的客席主机结算连续五次返回失败，调整后两次成功。客席读回复制命令、90 点伤害与三回合黑暗，并继续交接。房间回归覆盖原版返回失败时保留来源记录，以及成功后只可施放一次。当前复制目录限黑暗之箭。
 
 ## 日志与验收
 
