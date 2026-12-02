@@ -283,8 +283,6 @@ def patches(peer=False, *, status_bridge=False, terrain_bridge=False):
 
 
 def verify_base(data, *, optional_targeting, peer, status_bridge, terrain_bridge, field_objects, buff_read):
-    if terrain_bridge and status_bridge:
-        raise ValueError("Action bar supports separate terrain and status runtimes")
     if field_objects and peer:
         from wall_hp_lab import patches as wall_patches
         terrain_lab.apply_patches(data, wall_patches(), reverse=True)

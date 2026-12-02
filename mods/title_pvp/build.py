@@ -15,6 +15,7 @@ import dtparse
 import tspak
 import wbmap
 from buff_schema import BUFF_IDS
+from match_rules import MAX_TEAM_UNITS
 from original_combat import combat_catalog
 
 PREFIX = "Newera_Handling/"
@@ -97,7 +98,7 @@ def prepare_rules(rules):
                 x0, y0, x1, y1 = bounds
                 valid = [f"{x}:{y}" for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)
                          if cells.get((x, y), (None,))[0] in arena["terrain"]]
-                if not 1 <= len(starts) <= rules["max_units"] or len(set(map(tuple, starts))) != len(starts):
+                if not starts or len(set(map(tuple, starts))) != len(starts):
                     raise ValueError(f"Invalid number of starting cells for {name}")
                 if not all(f"{x}:{y}" in valid for x, y in starts):
                     raise ValueError(f"Invalid default deployment for {name}")
@@ -127,8 +128,8 @@ def main():
     parser.add_argument("--inventory-probe", action="store_true",
                         help="check isolated native inventory readback at battle entry")
     parser.add_argument("--grass-arena", action="store_true")
-    parser.add_argument("--max-units", type=int, default=None,
-                        help="override the per-team roster size (default 3) for larger test lineups")
+    parser.add_argument("--max-units", type=int, choices=range(1, MAX_TEAM_UNITS + 1),
+                        help=f"set a per-team cap (default for saved deployments: {MAX_TEAM_UNITS})")
     parser.add_argument("--keep-stage", action="store_true", help="keep the verified packing inputs")
     options = parser.parse_args()
     effects_probe = options.effects_probe
@@ -136,8 +137,8 @@ def main():
     out = options.output.resolve()
     out.mkdir(parents=True)
     rules = json.loads((MOD / "rules.json").read_text(encoding="utf-8"))
-    if options.max_units:
-        rules["max_units"] = options.max_units
+    rules["draft_max_units"] = options.max_units or rules["max_units"]
+    rules["max_units"] = options.max_units or MAX_TEAM_UNITS
     if options.grass_arena:
         rules["arenas"]["grass"] = {
             "name": "Grass Field (PvP Lab)", "level": "ms19b_x43_battle_01",
@@ -154,11 +155,10 @@ def main():
                  "steam_native.py", "steam_pvp.py", "steam_game.py", "optional_host.py", "terrain_lab.py",
                  "overheal_lab.py", "status_duration_lab.py", "status_write_lab.py", "buff_read_lab.py",
                  "buff_schema.py", "move_read_lab.py", "inventory_lab.py", "field_objects.py", "wall_hp_lab.py",
-                 "turn_preview_lab.py"):
+                 "turn_preview_lab.py", "field_bridge_section.py", "ladder_read_lab.py", "ladder_write_lab.py",
+                 "turret_replica_lab.py",
+                 "trap_read_lab.py", "trap_write_lab.py", "trap_direction_lab.py", "turret_read_lab.py"):
         (out / name).write_bytes((MOD / name).read_bytes())
-    if effects_probe:
-        for name in ("trap_read_lab.py", "turret_read_lab.py", "ladder_read_lab.py"):
-            (out / name).write_bytes((MOD / name).read_bytes())
     (out / "demo-teleport.json").write_bytes((MOD / "tests/teleport-match.json").read_bytes())
     valid = {name: [dict.fromkeys(cells, True) for cells in zones] for name, zones in rules["maps"].items()}
     fighters = {}
@@ -177,7 +177,10 @@ def main():
                   "terrainReach": move["maximum"] if move.get("terrain") == "ice_line" else 0,
                   **({"terrainRadius": move["radius"]} if move.get("terrain") in {"ice_area", "fire_area"} else {}),
                   "remote": (move["optional_move"] == "NONE" or move["impact"] == "SWAP_POSITION"
+                             or move.get("field_object") == "decoy_swap"
                              or move.get("self_landing", False) or move.get("impact_move", False)),
+                  **({"fieldObject": move["field_object"]} if move.get("field_object") else {}),
+                  **({"fieldTemplate": move["field_template"]} if move.get("field_template") else {}),
                   "nativeMoveTarget": move.get("self_landing", False) or move.get("impact_move", False),
                   "swap": move["impact"] == "SWAP_POSITION",
                   "delayed": move.get("delayed", False),
@@ -225,12 +228,15 @@ def main():
             code += "\n" + (MOD / "src/match.lua").read_text(encoding="utf-8")
             code += f"\nlocal inventoryProbe = {str(options.inventory_probe).lower()}\n"
             code += "\n" + (MOD / "src/field_objects.lua").read_text(encoding="utf-8")
+            for source_name in ("field_ladder_read_probe.lua", "field_ladder_replica.lua", "field_trap_replica.lua",
+                                "field_turret_read_probe.lua", "field_turret_replica.lua"):
+                code += "\n" + (MOD / "src" / source_name).read_text(encoding="utf-8")
+            code += "\n" + (MOD / "src/field_move_replay.lua").read_text(encoding="utf-8")
             code += "\n" + (MOD / "src/steam_match.lua").read_text(encoding="utf-8")
             if effects_probe:
                 boards = {name: sorted(board) for name, board in rules["battlefield"].items()}
                 code += "\nlocal effectProbeBoards = " + lua(boards) + "\n"
-                for source_name in ("field_decoy_probe.lua", "field_turret_read_probe.lua",
-                                    "field_ladder_read_probe.lua", "field_move_replay.lua", "effects_probe.lua",
+                for source_name in ("field_decoy_probe.lua", "effects_probe.lua",
                                     "field_ladder_turret_probe.lua", "field_trap_probe.lua"):
                     code += (MOD / "src" / source_name).read_text(encoding="utf-8") + "\n"
             if skill_probe:

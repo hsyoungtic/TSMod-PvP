@@ -227,7 +227,7 @@ def peer_can_launch():
 def launch(mode, test_pak, fixture, auto, peer=False, optional_host=False, terrain_bridge=False,
            overheal_bridge=False, status_duration=False, status_write=False, buff_read=False, move_read=False,
            inventory_probe=False, wall_hp_probe=False, trap_read_probe=False, turret_read_probe=False,
-           ladder_read_probe=False, turn_preview=False):
+           ladder_read_probe=False, turn_preview=False, field_bridges=False):
     if running_game() and (not peer or not peer_can_launch()):
         raise SystemExit("Close Triangle Strategy before starting the lab")
     if mode == "native-turn" and fixture is None:
@@ -268,33 +268,37 @@ def launch(mode, test_pak, fixture, auto, peer=False, optional_host=False, terra
         if test_pak is not None:
             # Use the same bridge revision that the packaged room will verify.
             sys.path.insert(0, str(test_pak.resolve().parent))
+    combined = terrain_bridge and (
+        inventory_probe or overheal_bridge or ((field_bridges or wall_hp_probe) and (status_duration or buff_read))
+        or (status_duration and buff_read))
     if optional_host:
         from optional_host import patch_lab_copy
         patch_lab_copy(exe)
     if terrain_bridge:
         from terrain_lab import patch_lab_copy
         patch_lab_copy(exe)
-    if overheal_bridge:
+    if overheal_bridge and not combined:
         from overheal_lab import patch_lab_copy
         patch_lab_copy(exe, terrain_bridge=terrain_bridge)
     if status_duration:
         from status_duration_lab import patch_lab_copy
         patch_lab_copy(exe, optional_host=optional_host, terrain_bridge=terrain_bridge,
-                       overheal_bridge=overheal_bridge)
-    if buff_read:
+                       overheal_bridge=overheal_bridge and not combined)
+    if buff_read and not combined:
         from buff_read_lab import patch_lab_copy
         patch_lab_copy(exe, optional_host=optional_host, write=peer, status_bridge=status_duration,
                        terrain_bridge=terrain_bridge)
     if status_write:
         from status_write_lab import patch_lab_copy
-        patch_lab_copy(exe, terrain_bridge=terrain_bridge, overheal_bridge=overheal_bridge, buff_read=buff_read)
+        patch_lab_copy(exe, terrain_bridge=terrain_bridge, overheal_bridge=overheal_bridge and not combined,
+                       buff_read=buff_read and not combined)
     if move_read:
         from move_read_lab import patch_lab_copy
         patch_lab_copy(exe, optional_host=optional_host, buff_read=buff_read)
-    if inventory_probe:
+    if inventory_probe and not combined:
         from inventory_lab import patch_lab_copy
         patch_lab_copy(exe, optional_host=optional_host, status_bridge=status_duration)
-    if wall_hp_probe:
+    if wall_hp_probe and not combined:
         from wall_hp_lab import patch_lab_copy
         patch_lab_copy(exe, terrain_bridge=terrain_bridge)
     if trap_read_probe:
@@ -311,9 +315,18 @@ def launch(mode, test_pak, fixture, auto, peer=False, optional_host=False, terra
         from turn_preview_lab import patch_lab_copy
         options = {}
         if status_duration or terrain_bridge or buff_read:
-            options = dict(status_bridge=status_duration, terrain_bridge=terrain_bridge, field_objects=wall_hp_probe,
-                           buff_read=buff_read)
+            options = dict(status_bridge=status_duration, terrain_bridge=terrain_bridge,
+                           field_objects=wall_hp_probe and not combined, buff_read=buff_read and not combined)
         patch_lab_copy(exe, optional_targeting=optional_host, peer=peer, **options)
+    if combined:
+        from field_bridge_section import patch_lab_copy
+        patch_lab_copy(exe, optional_targeting=optional_host, turn_preview=turn_preview,
+                       status_bridge=status_duration, buff_read=buff_read, field_objects=wall_hp_probe,
+                       field_bridges=field_bridges, inventory_bridge=inventory_probe,
+                       overheal_bridge=overheal_bridge)
+    elif field_bridges:
+        from field_bridge_section import patch_lab_copy
+        patch_lab_copy(exe, optional_targeting=optional_host, turn_preview=turn_preview)
     environment = dict(os.environ, SteamAppId=APP_ID, SteamGameId=APP_ID)
     # The first two switches select an isolated user directory and a separate
     # Saved suffix for the native save-path builder in the Steam executable.
@@ -351,10 +364,12 @@ def status(mode):
 
 
 def main():
+    global OUT
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("inspect", "build", "launch", "status"))
     parser.add_argument("mode", choices=MODES, nargs="?", default="baseline")
     parser.add_argument("--test-pak", type=Path)
+    parser.add_argument("--out", type=Path, help="separate lab output directory")
     parser.add_argument("--fixture", type=Path, help="copy a manual save into lab slot 1")
     parser.add_argument("--auto", action="store_true", help="run a map probe automatically from the title")
     parser.add_argument("--peer", action="store_true", help="use the second isolated title PvP runtime")
@@ -370,17 +385,19 @@ def main():
     parser.add_argument("--trap-read-probe", action="store_true", help="observe the native trap manager in isolated title PvP")
     parser.add_argument("--turret-read-probe", action="store_true", help="observe the native turret manager in isolated title PvP")
     parser.add_argument("--ladder-read-probe", action="store_true", help="observe the native ladder manager in isolated title PvP")
+    parser.add_argument("--field-bridges", action="store_true", help="install ladder and trap bridges in an isolated title PvP runtime")
     parser.add_argument("--turn-preview", action=argparse.BooleanOptionalAction,
                         help="enable the native action queue in the isolated PvP runtime")
     args = parser.parse_args()
+    if args.out is not None:
+        OUT = args.out.resolve()
     if args.peer and (args.mode != "title-pvp" or args.action not in ("launch", "status") or args.fixture):
         parser.error("--peer is available for title-pvp launch/status without a fixture")
     if args.optional_host and (args.peer or args.mode != "title-pvp" or args.action != "launch"):
         parser.error("--optional-host requires a title-pvp host launch")
     preview_compatible = (args.mode == "title-pvp" and args.action == "launch"
-                          and not any((args.overheal_bridge, args.move_read, args.inventory_probe,
+                          and not any(((args.overheal_bridge or args.inventory_probe) and not args.terrain_bridge, args.move_read,
                                        args.trap_read_probe, args.turret_read_probe, args.ladder_read_probe))
-                          and not (args.terrain_bridge and args.status_duration)
                           and not (args.peer and args.status_duration and not args.status_write)
                           and not (args.wall_hp_probe and not args.terrain_bridge))
     if args.turn_preview and not preview_compatible:
@@ -390,6 +407,10 @@ def main():
         args.turn_preview = module.is_file() and b"TURN_BAR_DEFAULT = True" in module.read_bytes()
     if args.terrain_bridge and (args.mode != "title-pvp" or args.action != "launch"):
         parser.error("--terrain-bridge requires a title-pvp launch")
+    if args.field_bridges and (not args.terrain_bridge or args.peer != args.wall_hp_probe
+                               or any((args.move_read, args.trap_read_probe,
+                                       args.turret_read_probe, args.ladder_read_probe))):
+        parser.error("--field-bridges requires terrain and the guest wall bridge")
     if args.overheal_bridge and (not args.peer or args.mode != "title-pvp" or args.action != "launch"):
         parser.error("--overheal-bridge requires a title-pvp guest launch")
     if args.status_duration and (args.mode != "title-pvp" or args.action != "launch"):
@@ -397,21 +418,20 @@ def main():
     if args.status_write and (not args.peer or not args.status_duration):
         parser.error("--status-write requires a peer launch with --status-duration")
     if args.buff_read and (args.mode != "title-pvp" or args.action != "launch"
-                          or args.overheal_bridge):
+                          or (args.overheal_bridge and not args.terrain_bridge)):
         parser.error("--buff-read requires a title-pvp launch without overheal patches")
     if args.move_read and (args.mode != "title-pvp" or args.action != "launch"
                           or args.terrain_bridge or args.overheal_bridge or args.status_duration):
         parser.error("--move-read requires a dedicated title-pvp launch")
     if args.inventory_probe and (args.mode != "title-pvp" or args.action != "launch"
-                                or args.terrain_bridge or args.overheal_bridge
-                                or args.buff_read or args.move_read):
-        parser.error("--inventory-probe requires a title-pvp launch without terrain, overheal, buff or move patches")
+                                or args.move_read or ((args.overheal_bridge or args.buff_read) and not args.terrain_bridge)):
+        parser.error("--inventory-probe requires a compatible title-pvp launch")
     if args.inventory_probe and args.peer and args.status_duration and not args.status_write:
         parser.error("Combined guest inventory and status bridges require --status-write")
     if args.wall_hp_probe and (args.action != "launch" or args.mode != "title-pvp"
-                               or any((args.optional_host, args.overheal_bridge,
-                                       args.status_duration, args.status_write, args.buff_read,
-                                       args.move_read, args.inventory_probe))):
+                               or any((args.optional_host, args.move_read,
+                                       (args.status_duration or args.buff_read or args.overheal_bridge
+                                        or args.inventory_probe) and not args.terrain_bridge))):
         parser.error("--wall-hp-probe requires a dedicated title-pvp launch")
     if (args.trap_read_probe or args.turret_read_probe or args.ladder_read_probe) and (
             args.action != "launch" or args.mode != "title-pvp"
@@ -427,7 +447,7 @@ def main():
                args.overheal_bridge, args.status_duration, args.status_write, args.buff_read, args.move_read,
                args.inventory_probe, wall_hp_probe=args.wall_hp_probe, trap_read_probe=args.trap_read_probe,
                turret_read_probe=args.turret_read_probe, ladder_read_probe=args.ladder_read_probe,
-               turn_preview=args.turn_preview)
+               turn_preview=args.turn_preview, field_bridges=args.field_bridges)
     else:
         status("title-pvp-peer" if args.peer else args.mode)
 

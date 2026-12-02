@@ -1,5 +1,118 @@
 {
   "runs": {
+    "2026-12-02-all-skills-hall": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "pak": "build/title_pvp_all_skills_live/TitlePvP_P.pak",
+      "pak_sha256": "809ca828431a9bbb0669ca43af0ef9de60a7159ba68504a9f7754e9e41e7a2a2",
+      "fixture": "docs/test-fixtures/demo-combined-fields-hall.json",
+      "host_log": "build/title_pvp_all_skills_live/run-20261202-043542-host.log",
+      "guest_log": "build/title_pvp_all_skills_live/run-20261202-043542-guest.log",
+      "note": "双端大厅混测，带失焦保活。客机读回冰封的结冰和沉默、加速、855/450 溢出 HP、回复药库存 10→0、炮塔及自动射击、乾坤辩舌的睡眠、沉默和降速。行动条在客机回合继续匹配。"
+    },
+    "2026-12-02-field-turret-destruction": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "pak": "build/title_pvp_field_turret_v6/TitlePvP_P.pak",
+      "fixture": "docs/test-fixtures/demo-turret-hall.json",
+      "pak_sha256": "adbf48f591d9e337a56491e772daf3b178b7b492799455d4e283c864ba6ca2e6",
+      "host_log": "build/title_pvp_field_turret_v6/run-20261202-042021-host.log",
+      "guest_log": "build/title_pvp_field_turret_v6/run-20261202-042021-guest.log",
+      "note": "双端隔离回环，启用主线失焦保活。客机三次普攻由主机原版结算，炮塔 511→275→39 HP，随后移除。客机 rev 26、34、42 逐步读回。主机继续交接到 rev 44。"
+    },
+    "2026-12-02-field-turret-shot": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "pak": "build/title_pvp_field_turret_v4/TitlePvP_P.pak",
+      "fixture": "docs/test-fixtures/demo-turret-hall.json",
+      "pak_sha256": "4e9bb88ea5800ea2d39bda63e5303ac5772df8630fbf7d08680a4185027eedeb",
+      "host_log": "build/title_pvp_field_turret_v4/run-20261202-041411-host.log",
+      "guest_log": "build/title_pvp_field_turret_v4/run-20261202-041411-guest.log",
+      "note": "主机原版炮塔部署在 9:11，自动射击使位于 9:10 的客机剑兵 HP 522→424，客机读回相同 HP 和炮管从 0° 转到 −90°。该轮脚本普攻发生在部署前，未测到炮塔受击。"
+    },
+    "2026-12-02-field-turret-placement": {
+      "date": "2026-12-02",
+      "map": "street",
+      "pak": "build/title_pvp_field_turret_v3/TitlePvP_P.pak",
+      "pak_sha256": "5518f9b1bf488525643e0dae3e80c3b832869ef01a332a135c1e5004e338e4d4",
+      "host_log": "build/title_pvp_field_turret_v3/run-20261202-040810-host.log",
+      "guest_log": "build/title_pvp_field_turret_v3/run-20261202-040810-guest.log",
+      "note": "双端隔离回环，主机两次搭设各扣 4 TP，客机读回 511 HP 和替换后的格位。此场未触发自动射击。"
+    },
+    "2026-12-02-field-ladder-decoy": {
+      "date": "2026-12-02",
+      "map": "street",
+      "pak": "build/title_pvp_field_managers_v6/TitlePvP_P.pak",
+      "pak_sha256": "092428870547a8f2825df4d67254d78645b88c8cc384dc431ef3fe6eccfdcdad",
+      "host_log": "build/title_pvp_field_managers_v6/run-20261202-035911-host.log",
+      "guest_log": "build/title_pvp_field_managers_v6/run-20261202-035911-guest.log",
+      "note": "双端隔离回环，主机搭设两种梯子并执行跨高度移动，客机读回同型替换。客机诱饵换位由主机原版序列 198 结算，扣 2 TP，客机读回双方格位。"
+    },
+    "2026-12-02-field-trap-trigger": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "pak": "build/title_pvp_field_managers_v5/TitlePvP_P.pak",
+      "pak_sha256": "af7ad21d46a64ce37d3b6bc0ad0ec9de8f304a034f8e1b021fc47350ed8ecfa2",
+      "host_log": "build/title_pvp_field_managers_v5/traps-host.log",
+      "guest_log": "build/title_pvp_field_managers_v5/traps-guest.log",
+      "note": "双端隔离回环，客机捕兽夹与主机弹簧陷阱均由主机原版行走触发，客机读回 HP、最终落点和移除。两次触发后均继续交接。"
+    },
+    "2026-12-02-field-trap-placement": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "pak": "build/title_pvp_field_managers_v2/TitlePvP_P.pak",
+      "pak_sha256": "66b35e7d0ccd3684eef9bb12f2570f83efe7af50acf7c46f4a642bfaa26d5f30",
+      "host_log": "build/title_pvp_field_managers_v2/run-20261202-034214-host.log",
+      "guest_log": "build/title_pvp_field_managers_v2/run-20261202-034214-guest.log",
+      "note": "双端隔离回环，客机捕兽夹扣 2 TP，主机弹簧陷阱扣 1 TP 并登记方向 7。客机从原版管理器读回两枚陷阱。本批覆盖布置。"
+    },
+    "2026-12-02-field-decoy-host": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "pak": "build/title_pvp_decoy_network_v2/TitlePvP_P.pak",
+      "pak_sha256": "981160c87f6bafb1f86c555ef3741614cc878b130794ba7c4fc3670540ce07b8",
+      "host_log": "build/title_pvp_decoy_network_v2/run-20261202-032302-host.log",
+      "guest_log": "build/title_pvp_decoy_network_v2/run-20261202-032302-guest.log",
+      "note": "双端隔离回环，主机原版生成、替换诱饵，随后与诱饵换位。客机读回实例和格位变更。"
+    },
+    "2026-12-02-field-decoy-guest-focus": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "pak": "build/title_pvp_field_focus_v2/TitlePvP_P.pak",
+      "pak_sha256": "d8142c0bb3e57accc080719a670144ed724d10413cbd303c86d74ff9a5daec38",
+      "host_log": "build/title_pvp_field_focus_v2/run-20261202-033509-host.log",
+      "guest_log": "build/title_pvp_field_focus_v2/run-20261202-033509-guest.log",
+      "note": "双端隔离回环，客机原版生成和替换各扣 3 TP。客机读回 TEAM_B 的 309 HP 诱饵和 AI 移动。游戏失焦时两端仍继续推进。"
+    },
+    "2026-12-02-field-decoy-replica": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-field-interfaces-hall.json",
+      "pak": "build/title_pvp_field_replica_decoy_v2/TitlePvP_P.pak",
+      "pak_sha256": "7374eaf7701292680c21b939bb9c8f90d472792edc65304da6cd232b72f599a1",
+      "host_log": "build/title_pvp_field_replica_decoy_v2/run.log",
+      "note": "隔离单端 decoycycle 8:15。共享 Lua 接口创建并初始化 309 HP 诱饵，扩展名册、队伍和格占用一致；与碧可蕾塔交叉移位后复位，移除后名册和占用清空。只验证镜像所需基础接口。"
+    },
+    "2026-12-02-glacial-moon-native": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "pak": "build/title_pvp_glacial_moon_native_compare_v6/TitlePvP_P.pak",
+      "pak_sha256": "f2effebad2e9fa5bcc797fbd4f987afaa5415d715b7b61b53f5e8b53a83adfa9",
+      "host_log": "build/title_pvp_glacial_moon_native_compare_v6/run.log",
+      "note": "隔离离线单端，探针布置目标并预置 3 回合加速。原版玩家收到 NO_OPTIONAL_EFFECT 后执行序列 142，中心吉拉 HP 450→288，邻格瑟雷诺亚 HP 521→348。原版序列返回和行动结束事件后，两人加速都仍为 3。随后直接调用 AddBuffDebuffToUnit 传同一冰月攻击参数，两人加速仍为 3。原版中英文技能说明只列伤害和冻地。"
+    },
+    "2026-12-02-compound-3v2": {
+      "date": "2026-12-02",
+      "map": "hall",
+      "fixture": "docs/test-fixtures/demo-compound-3v2.json",
+      "pak": "build/title_pvp_roster_e2e/TitlePvP_P.pak",
+      "pak_sha256": "82fb2522c5d5f68416709f85cd7b762af9bd1b0d376783d04c5a281c63b6adc0",
+      "deployment": "build/title_pvp_roster_e2e/deployment.json",
+      "deployment_sha256": "a139d93886bb9450edea58738cfada8dde2046d0a77e9506cc1887eb896f1619",
+      "host_log": "build/title_pvp_roster_e2e/run-20261202-022805-host.log",
+      "guest_log": "build/title_pvp_roster_e2e/run-20261202-022805-guest.log",
+      "note": "隔离双端从标题开局到 rev 98 客机获胜。加速读回 4 回合。燃烧锁链扣 2 TP，伤害 225，客机读回移动下降 3 回合，大厅格回报 dry。客机冰月扣 4 TP，命中三名敌人并读回 13 个冻格；受击吉拉加速在主机回报中仍剩 3 回合，驱散未通过。"
+    },
     "2026-12-01-battle-funds": {
       "date": "2026-12-01",
       "map": "hall",
@@ -1050,9 +1163,9 @@
       "note": "双席位自施扣 2 TP，回报 AMBUSH_BY_BOW 1 回合。房间检查主机回合末伤害和状态清除，Lua 检查原版回合末回调顺序及状态镜像。"
     },
     "p010/BATTLE_ABILITY_ICY": {
-      "level": "automated",
-      "run": "2026-12-01-compound-status-automated",
-      "note": "双席位模拟原版伤害、单格结冰、SILENCE 状态和 2 TP。沉默期间房间关闭技能，普攻、移动及待机保留。"
+      "level": "live",
+      "run": "2026-12-02-all-skills-hall",
+      "note": "客机发起，主机扣 2 TP，目标 HP 536→216。客机读回单格结冰及 2 回合沉默，随后读回持续时间变化和清除。"
     },
     "p012/BATTLE_ABILITY_STARDUST": {
       "level": "live",
@@ -1611,9 +1724,9 @@
     },
     "p010/BATTLE_ABILITY_ICE_SPECIAL": {
       "level": "automated",
-      "note": "verify_engine_ice、verify_fixed_map_battle 与 verify_spectator_lua。双席发起，模拟主机扣 4 TP、半径 2 冻格并驱散命中敌军增益，保留减益与独立状态，客机按效果逐项清除。远端单端原版探针另有记录，见 2026-12-01-terrain-skills-c。",
+      "note": "verify_engine_ice、verify_fixed_map_battle 与 verify_spectator_lua 覆盖双席回报和增益归零镜像。3v2 双端实机确认扣 4 TP、命中三人及 13 个冻格。离线原版玩家结算复现中心和邻格目标的加速均保留，符合技能说明；回归中的增益归零只验证同步能力。",
       "manual": true,
-      "run": "2026-12-01-terrain-skills-c"
+      "run": "2026-12-02-glacial-moon-native"
     },
     "p010/BATTLE_ABILITY_ICE_SPIKE": {
       "level": "live",
@@ -1811,6 +1924,41 @@
       "level": "automated",
       "note": "原版简中说明为范围内 TP 为 0 的我方全体；verify_engine_ice 模拟扣 2 TP 和符合条件者的力量与魔力读回；原版筛选待实机"
     },
+    "p009/BATTLE_ABILITY_BOOBY_TRAP": {
+      "level": "live",
+      "run": "2026-12-02-field-trap-trigger",
+      "note": "客机布置扣 2 TP，主机剑兵踩格 HP 522→444，客机 rev 46 读回移除与 HP。"
+    },
+    "p020/BATTLE_ABILITY_SPRINGBOARD": {
+      "level": "live",
+      "run": "2026-12-02-field-trap-trigger",
+      "note": "主机布置扣 1 TP，客机读回方向 7。客机剑兵 HP 522→465，从 9:12 弹至 6:12，客机 rev 62 读回。"
+    },
+    "p020/BATTLE_ABILITY_LADDER": {
+      "level": "live",
+      "run": "2026-12-02-field-ladder-decoy",
+      "note": "双端回环完成主机搭设、15:2→15:3 原版移动、同类替换以及客机读回。"
+    },
+    "p020/BATTLE_ABILITY_LADDER_2": {
+      "level": "live",
+      "run": "2026-12-02-field-ladder-decoy",
+      "note": "主机搭设 14:4→13:4 扣 2 TP，客机读回。替换一号梯后，二号梯仍在。"
+    },
+    "p020/BATTLE_ABILITY_TURRET": {
+      "level": "live",
+      "run": "2026-12-02-field-turret-destruction",
+      "note": "主机原版搭设和射击，客机读回炮管转向、剑兵 HP 522→424，以及炮塔受击的 511→275→39 HP 和击毁移除。另见 v3 替换和 v4 自动射击记录。"
+    },
+    "p027/BATTLE_ABILITY_DECOY": {
+      "level": "live",
+      "run": "2026-12-02-field-decoy-guest-focus",
+      "note": "双席各完成原版创建与替换，客机读回实例、归属及 AI 移动。"
+    },
+    "p027/BATTLE_ABILITY_SWAP_DECOY": {
+      "level": "live",
+      "run": "2026-12-02-field-ladder-decoy",
+      "note": "主客均已发起原版换位。客机发起扣 2 TP，客机 rev 29 读回施术者和诱饵的两格。"
+    },
     "p012/BATTLE_ABILITY_WEAKEN_DANCE": {
       "level": "live",
       "run": "2026-12-01-hall-stat-remote-start",
@@ -1827,13 +1975,13 @@
       "name": "Golden Opportunity",
       "route": "host/guest --host-actions --status-bridge + battle_funds"
     },
-    "p009/BATTLE_ABILITY_BOOBY_TRAP": {"blocker": "缺原版陷阱管理器注册与移动触发回报"},
-    "p020/BATTLE_ABILITY_LADDER": {"name": "搭设云梯", "blocker": "缺原版攀爬连边和同型替换读回"},
-    "p020/BATTLE_ABILITY_LADDER_2": {"name": "搭设2号云梯", "blocker": "缺原版攀爬连边和同型替换读回"},
-    "p020/BATTLE_ABILITY_SPRINGBOARD": {"blocker": "缺原版陷阱管理器注册、方向确认和击退回报"},
-    "p020/BATTLE_ABILITY_TURRET": {"blocker": "缺原版炮塔归属、替换和主机自动射击回报"},
-    "p027/BATTLE_ABILITY_DECOY": {"name": "诱饵出动", "blocker": "缺诱饵战斗单位注册、归属和替换读回"},
-    "p027/BATTLE_ABILITY_SWAP_DECOY": {"blocker": "依赖诱饵注册，缺原版换位及双单位读回"},
+    "p009/BATTLE_ABILITY_BOOBY_TRAP": {"route": "host/guest -FieldBridges（本地回环）"},
+    "p020/BATTLE_ABILITY_LADDER": {"name": "搭设云梯", "route": "host/guest -FieldBridges（本地回环）"},
+    "p020/BATTLE_ABILITY_LADDER_2": {"name": "搭设2号云梯", "route": "host/guest -FieldBridges（本地回环）"},
+    "p020/BATTLE_ABILITY_SPRINGBOARD": {"route": "host/guest -FieldBridges（本地回环）"},
+    "p020/BATTLE_ABILITY_TURRET": {"route": "host/guest -FieldBridges（本地回环）"},
+    "p027/BATTLE_ABILITY_DECOY": {"name": "诱饵出动", "route": "host/guest -FieldBridges（本地回环）"},
+    "p027/BATTLE_ABILITY_SWAP_DECOY": {"route": "host/guest -FieldBridges（本地回环）"},
     "p019/BATTLE_ABILITY_AUTO_POSION": {"name": "下毒"},
     "p019/BATTLE_ABILITY_DOPING": {"name": "速效药"},
     "p019/BATTLE_ABILITY_HEAL_MIST": {"name": "天使之药"},

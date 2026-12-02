@@ -98,7 +98,7 @@ class Draft:
         self.clock = clock
         self.seconds = int(seconds or rules["draft"]["seconds"])
         self.budget = int(rules["budget"])
-        self.max_units = int(rules["max_units"])
+        self.max_units = int(rules.get("draft_max_units", rules["max_units"]))
         self.item_slots = int(rules["draft"].get("item_slots", 0))
         self.items = rules["draft"]["items"]
         self.map = next(iter(rules["maps"]))

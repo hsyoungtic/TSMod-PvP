@@ -262,7 +262,7 @@ function StartFreeze() freezes = freezes + 1 end
 function SetBattleTurnCount() end
 upvalue(render, "syncNativeStats", function() return true end)
 upvalue(render, "syncPlacement", function() return true end)
-upvalue(render, "syncExchangedCells", function() end)
+upvalue(render, "syncExchangedCells", function() return true end)
 upvalue(render, "syncBulwark", function() end)
 upvalue(render, "replayVisuals", function() end)
 state.active, state.frozen, state.iceTest, state.hostActions = "0-0", "9:10", true, true

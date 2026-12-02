@@ -5,7 +5,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import filedialog, messagebox, ttk
 
-from match_rules import MAX_BATTLE_FUNDS, game_profile
+from match_rules import MAX_BATTLE_FUNDS, game_profile, team_limit, validate_match
 
 DIRECTORY = Path(__file__).resolve().parent
 LAB_EXPORT = DIRECTORY.parent / "pvp_lab/title-pvp/runtime/TRIANGLE_STRATEGY/Binaries/Win64"
@@ -49,6 +49,7 @@ class Planner:
         header.grid(row=0, column=0, columnspan=2, sticky="ew")
         ttk.Label(header, text="对战布阵", style="Title.TLabel").pack(side="left")
         ttk.Button(header, text="导出对局", command=self.export, style="Gold.TButton").pack(side="right")
+        ttk.Button(header, text="打开对局", command=self.load).pack(side="right", padx=(8, 0))
         ttk.Button(header, text="远程共玩", command=self.remote_play).pack(side="right", padx=8)
         picker = ttk.Combobox(header, textvariable=self.arena_name, values=tuple(self.arenas),
                               state="readonly", width=16)
@@ -222,7 +223,8 @@ class Planner:
                 unit = self.rules["units"][slot["unit"]]
                 spent += unit["price"]
                 listing.insert("end", f'{unit["name"]}  {ARROWS[slot["facing"]]}  {slot["cell"] or "未部署"}')
-            self.balance[side].configure(text=f'{len(team)}/{self.rules["max_units"]} 人 · {self.rules["budget"] - spent:,} 金币')
+            limit = team_limit(self.rules, self.arena.get(), side)
+            self.balance[side].configure(text=f'{len(team)}/{limit} 人 · {self.rules["budget"] - spent:,} 金币')
         self.draw()
 
     def draw(self):
@@ -291,7 +293,7 @@ class Planner:
                 self.status.set("同一英雄全场只能出战一次。")
                 return
             cost = sum(self.rules["units"][slot["unit"]]["price"] for slot in team)
-            if len(team) >= self.rules["max_units"]:
+            if len(team) >= team_limit(self.rules, self.arena.get(), side):
                 self.status.set("已达到本地图出战人数上限。")
                 return
             if cost + self.rules["units"][unit]["price"] > self.rules["budget"]:
@@ -312,6 +314,30 @@ class Planner:
         )
         if open_guide:
             webbrowser.open(PARSEC_HOSTING)
+
+    def load(self):
+        filename = filedialog.askopenfilename(
+            title="打开对局存档", parent=self.root, initialdir=DIRECTORY,
+            filetypes=[("对局 JSON", "*.json")],
+        )
+        if not filename:
+            return
+        try:
+            match = json.loads(Path(filename).read_text(encoding="utf-8-sig"))
+            validate_match(self.rules, match)
+        except (OSError, ValueError) as error:
+            messagebox.showerror("无法打开", str(error), parent=self.root)
+            return
+        arena = match["map"]
+        self.arena.set(arena)
+        self.arena_name.set(self.rules["arenas"][arena]["name"])
+        self.teams = match["teams"]
+        for entry, amount in zip(self.battle_funds, match.get("battle_funds", ("", "")), strict=True):
+            entry.set(str(amount))
+        self.hover = None
+        self.cancel_move()
+        self.refresh()
+        self.status.set(f"已打开 {Path(filename).name}")
 
     def export(self):
         match = {"version": self.rules["version"], "map": self.arena.get(), "teams": self.teams}

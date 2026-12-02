@@ -222,8 +222,9 @@ if setup and TSModTitlePvPActive and not setup.steam
       local staging = validCells[cell.x .. ":" .. (cell.y + 1)]
       replayFieldDecoy(cell, staging, fighters.p027.level)
       return
-    elseif cell and replayFieldMove and kind == "movecycle" then
-      replayFieldMove(cell)
+    elseif cell and replayFieldMove and (kind == "movecycle" or kind == "movesettle") then
+      replayFieldMove(cell, kind == "movesettle")
+      if kind == "movesettle" then compare(before, "move settlement") end
       return
     elseif cell and fieldObjects and kind == "wallcycle" then
       if replayWall("wall", cell) then

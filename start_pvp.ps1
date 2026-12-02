@@ -6,6 +6,7 @@
     pwsh -File .\start_pvp.ps1
     pwsh -File .\start_pvp.ps1 -Pak build\title_pvp_xxx\TitlePvP_P.pak
     pwsh -File .\start_pvp.ps1 -Pak build\title_pvp_xxx\TitlePvP_P.pak -Match docs\test-fixtures\demo-status.json -StatusBridge
+    pwsh -File .\start_pvp.ps1 -AllSkills
     pwsh -File .\start_pvp.ps1 -NoBridge
 #>
 [CmdletBinding()]
@@ -16,6 +17,9 @@ param(
     [switch]$BuffRead,
     [switch]$SkillBridge,
     [switch]$IceWalls,
+    [switch]$NoIceWalls,
+    [switch]$FieldBridges,
+    [switch]$AllSkills,
     [switch]$TurnPreview,
     [switch]$NativeTurnBar,
     [switch]$NoNativeTurnBar,
@@ -25,8 +29,12 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-if ($IceWalls -and ($StatusBridge -or $BuffRead -or $SkillBridge)) { throw '冰墙验证需要独立的地形桥对局' }
-if ($SkillBridge -and $StatusBridge) { throw '地形与增益组合需要独立于异常状态桥运行' }
+if ($AllSkills) {
+    $FieldBridges = $true
+    $StatusBridge = $true
+    $BuffRead = $true
+}
+if (($IceWalls -or $FieldBridges) -and $NoIceWalls) { throw '场地对象启用与禁用参数互斥' }
 if ($NativeTurnBar -and $NoNativeTurnBar) { throw '行动条启用与禁用参数互斥' }
 
 if (-not $Pak) {
@@ -34,6 +42,14 @@ if (-not $Pak) {
     $latest = Get-ChildItem -Path build -Directory -Filter 'title_pvp_*' |
         Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'TitlePvP_P.pak') } |
         Sort-Object LastWriteTime -Descending
+    if ($AllSkills) {
+        $latest = $latest | Where-Object {
+            $module = Join-Path $_.FullName 'field_bridge_section.py'
+            (Test-Path -LiteralPath $module) -and
+                (Select-String -LiteralPath $module -Pattern '^ALL_SKILLS_SUPPORTED = True$' -Quiet)
+        }
+        if (-not $latest) { throw '未找到支持组合技能的构建，请先重新构建' }
+    }
     $default = $latest | Where-Object {
         $module = Join-Path $_.FullName 'turn_preview_lab.py'
         (Test-Path -LiteralPath $module) -and
@@ -41,7 +57,7 @@ if (-not $Pak) {
     } | Select-Object -First 1
     if ($default) {
         $Pak = Join-Path $default.FullName 'TitlePvP_P.pak'
-    } elseif (Test-Path -LiteralPath $handoff) {
+    } elseif (-not $AllSkills -and (Test-Path -LiteralPath $handoff)) {
         $Pak = $handoff
     } else {
         $latest = $latest | Select-Object -First 1
@@ -59,12 +75,23 @@ if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
 $pakPath = (Resolve-Path -LiteralPath $Pak).Path
 Write-Host "使用构建：$pakPath" -ForegroundColor DarkGray
 $buildDir = Split-Path $pakPath -Parent
+$fieldModule = Join-Path $buildDir 'field_bridge_section.py'
+$supportsCombinedSkills = (Test-Path -LiteralPath $fieldModule) -and
+    (Select-String -LiteralPath $fieldModule -Pattern '^ALL_SKILLS_SUPPORTED = True$' -Quiet)
+if (($AllSkills -or (($IceWalls -or $FieldBridges -or $SkillBridge) -and $StatusBridge) -or
+        (($IceWalls -or $FieldBridges) -and ($BuffRead -or $SkillBridge))) -and -not $supportsCombinedSkills) {
+    throw '当前构建缺少组合技能桥，请重新构建或选择支持组合技能的 PAK'
+}
+$wallModule = Join-Path $buildDir 'wall_hp_lab.py'
+$defaultWalls = (Test-Path -LiteralPath $wallModule) -and
+    (Select-String -LiteralPath $wallModule -Pattern '^ICE_WALLS_DEFAULT = True$' -Quiet)
+$enableIceWalls = $IceWalls -or $FieldBridges -or ($defaultWalls -and -not ($NoIceWalls -or $StatusBridge -or $BuffRead -or $SkillBridge))
 $turnModule = Join-Path $buildDir 'turn_preview_lab.py'
 $defaultBar = (Test-Path -LiteralPath $turnModule) -and
     (Select-String -LiteralPath $turnModule -Pattern '^TURN_BAR_DEFAULT = True$' -Quiet)
 if ($defaultBar -and -not $TurnPreview -and -not $NoNativeTurnBar) { $NativeTurnBar = $true }
 if ($NativeTurnBar) { $TurnPreview = $true }
-if ($TurnPreview -and -not $defaultBar -and ($IceWalls -or $StatusBridge -or $BuffRead -or $SkillBridge)) {
+if ($TurnPreview -and -not $defaultBar -and ($enableIceWalls -or $StatusBridge -or $BuffRead -or $SkillBridge)) {
     throw '旧版行动预览需要独立的验证对局'
 }
 $hostRoot = Join-Path $PSScriptRoot 'build/pvp_lab/title-pvp/runtime'
@@ -133,15 +160,26 @@ if ($BuffRead -or $SkillBridge) {
     $guestOptions += '--buff-read'
     $bridgeOptions += '--effects-test', '--buff-read'
 }
-if ($SkillBridge) {
+if ($SkillBridge -and -not $enableIceWalls) {
     $hostOptions += '--terrain-bridge'
     $guestOptions += '--terrain-bridge'
     $bridgeOptions += '--terrain-bridge'
 }
-if ($IceWalls) {
+if ($enableIceWalls) {
     $hostOptions += '--terrain-bridge'
     $guestOptions += '--terrain-bridge', '--wall-hp-probe'
     $bridgeOptions += '--effects-test', '--terrain-bridge', '--field-objects'
+}
+if ($FieldBridges) {
+    if (-not (Test-Path -LiteralPath $fieldModule)) { throw '当前构建缺少场地登记桥' }
+    $hostOptions += '--field-bridges'
+    $guestOptions += '--field-bridges'
+    $bridgeOptions += '--field-bridges'
+}
+if ($AllSkills) {
+    $hostOptions += '--inventory-probe'
+    $guestOptions += '--inventory-probe', '--overheal-bridge'
+    $bridgeOptions += '--inventory-bridge', '--overheal-bridge'
 }
 if ($TurnPreview) {
     $hostOptions += '--turn-preview'

@@ -13,7 +13,7 @@ from threading import BoundedSemaphore, Lock
 import time
 
 from buff_schema import BUFF_IDS
-from field_objects import read_objects, split_object_receipt
+from field_objects import BLOCKING_KINDS, read_objects, split_object_receipt
 from match_rules import MAX_NATIVE_REPORT_LENGTH, validate_match
 
 HERE = Path(__file__).resolve().parent
@@ -55,7 +55,8 @@ class Match:
     def __init__(self, rules, setup, seconds, clock=time.monotonic, original=False, native=False,
                  engine_order=False, ice_test=False, host_actions=False, optional_targets=False,
                  handoff_seconds=20, native_seconds=45, terrain_bridge=False, overheal_bridge=False,
-                 status_bridge=False, buff_read=False, inventory_bridge=False, field_objects=False):
+                 status_bridge=False, buff_read=False, inventory_bridge=False, field_objects=False,
+                 field_bridges=False):
         validate_match(rules, setup)
         self.clock, self.seconds = clock, seconds
         self.handoff_seconds, self.native_seconds = handoff_seconds, native_seconds
@@ -77,7 +78,9 @@ class Match:
             raise ValueError("Battle inventory requires host-owned native actions")
         if field_objects and not host_actions:
             raise ValueError("Field objects require host-owned native actions")
-        if buff_read and (not host_actions or not ice_test or overheal_bridge):
+        if field_bridges and not field_objects:
+            raise ValueError("Field manager bridges require field objects")
+        if buff_read and (not host_actions or not ice_test or (overheal_bridge and not terrain_bridge)):
             raise ValueError("Buff synchronization requires host actions and effects mode without overheal")
         self.original = original
         self.native = native
@@ -96,6 +99,7 @@ class Match:
         self.battle_funds = dict(enumerate(balances, 1)) if balances is not None else None
         self.inventory = {1: {}, 2: {}} if inventory_bridge else None
         self.field_objects = {} if field_objects else None
+        self.field_bridges = field_bridges
         self.buff_durations = {}
         self.statuses = {}
         self.schedule = None
@@ -347,13 +351,21 @@ class Match:
     def field_walls(self):
         return {obj.cell for obj in (self.field_objects or {}).values() if obj.kind == "wall"}
 
+    def blocking_field_cells(self):
+        return {obj.cell for obj in (self.field_objects or {}).values() if obj.kind in BLOCKING_KINDS}
+
     def reachable(self):
         if "I" in self.statuses.get(self.active, {}):
             return set()
         origin = self.units[self.active]["cell"]
         active_seat = self.units[self.active]["seat"]
         occupied = {unit["cell"]: unit["seat"] for unit in self.units.values() if unit["hp"] > 0}
-        walls = self.field_walls()
+        blocked = self.blocking_field_cells()
+        ladder_edges = {}
+        for obj in (self.field_objects or {}).values():
+            if obj.kind == "ladder":
+                ladder_edges.setdefault(obj.cell, []).append(obj.endpoint)
+                ladder_edges.setdefault(obj.endpoint, []).append(obj.cell)
         stats = self.stats[self.active]
         durations = self.buff_durations.get(self.active, "")
         budget = max(0, (stats["move"] if stats else 4) + buff_delta(durations, MOVE_BUFFS))
@@ -369,24 +381,29 @@ class Match:
                     budget += passive["bonus"]
                     break
         queue = deque([(origin, 0)])
-        visited = {origin}
+        visited = {origin: 0}
         while queue:
             cell, distance = queue.popleft()
-            if distance >= budget:
+            if distance != visited[cell] or distance >= budget:
                 continue
             x, y = self.xy(cell)
-            for col, row in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                neighbor = f"{col}:{row}"
-                if neighbor in visited or neighbor not in self.board or neighbor in walls:
+            neighbors = [(f"{col}:{row}", 1) for col, row in
+                         ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1))]
+            neighbors.extend((endpoint, 2) for endpoint in ladder_edges.get(cell, ()))
+            for neighbor, cost in neighbors:
+                total = distance + cost
+                if total > budget or total >= visited.get(neighbor, budget + 1):
+                    continue
+                if neighbor not in self.board or neighbor in blocked:
                     continue
                 if neighbor in occupied and (not self.original or occupied[neighbor] != active_seat):
                     continue
                 difference = self.board[neighbor] - self.board[cell]
-                if difference > jump_up or -difference > jump_down:
+                if cost == 1 and (difference > jump_up or -difference > jump_down):
                     continue
-                visited.add(neighbor)
-                queue.append((neighbor, distance + 1))
-        return visited - occupied.keys()
+                visited[neighbor] = total
+                queue.append((neighbor, total))
+        return visited.keys() - occupied.keys()
 
     def view(self, seat):
         self.tick()
@@ -564,12 +581,21 @@ class Match:
         if attack.get("secondary") == "move":
             if not self.optional_targets or not separator or destination not in self.board:
                 raise ValueError("此技能需要有效的第二落点")
-            if (destination in self.field_walls()
+            if (destination in self.blocking_field_cells()
                     or any(u["hp"] > 0 and u["cell"] == destination for u in self.units.values())):
                 raise ValueError("第二落点已有单位")
+        elif attack.get("field_template") == "BATTLE_TRAP_SPRING":
+            if not separator or not re.fullmatch(r"d[0-7]", destination):
+                raise ValueError("弹簧陷阱需要原版确认的八向方向")
         elif separator:
             raise ValueError("此技能无需第二落点")
         swap = attack.get("impact") == "SWAP_POSITION"
+        field_command = attack.get("field_object")
+        decoy_swap = field_command == "decoy_swap"
+        if field_command and (not self.host_actions or self.field_objects is None):
+            raise ValueError("场地技能需要主机场地对象同步")
+        if attack.get("field_template") and not self.field_bridges:
+            raise ValueError("此场地技能需要对应的原版登记桥")
         mixed_hp_line = attack.get("impact") == "MIXED_HP_LINE"
         if attack.get("delayed") and not (self.host_actions and self.ice_test):
             raise ValueError("蓄力技能需要主机结算和效果实验模式")
@@ -578,11 +604,11 @@ class Match:
         if mixed_hp_line and not self.host_actions:
             raise ValueError("双阵营招式需要主机执行原版技能")
         self_landing = attack.get("self_landing")
-        if (self.host_actions and seat == 2 and not swap
+        if (self.host_actions and seat == 2 and not (swap or decoy_swap)
                 and (attack.get("optional_move", "NONE") != "NONE" or attack.get("impact_move"))):
             if not ((self_landing or attack.get("impact_move")) and self.optional_targets):
                 raise ValueError("此位移技能需要原版选格实验模式")
-        if self_landing and (cell in self.field_walls()
+        if self_landing and (cell in self.blocking_field_cells()
                 or any(unit["hp"] > 0 and unit["cell"] == cell for unit in self.units.values())):
             raise ValueError("位移落点已有单位")
         if self.engine_order and not self.host_actions and attack.get("impact") in {"TURN_ORDER", "EXTRA_SERIES"}:
@@ -593,10 +619,27 @@ class Match:
         if terrain == "ice_wall":
             if self.field_objects is None or not self.terrain_bridge:
                 raise ValueError("冰墙需要场地单位和地形同步")
-            if cell in self.field_walls() or any(unit["hp"] > 0 and unit["cell"] == cell for unit in self.units.values()):
+            if cell in self.blocking_field_cells() or any(unit["hp"] > 0 and unit["cell"] == cell for unit in self.units.values()):
                 raise ValueError("冰墙需要空目标格")
+        if field_command in {"decoy_spawn", "ladder", "trap", "turret"} and (
+                cell in self.blocking_field_cells()
+                or any(unit["hp"] > 0 and unit["cell"] == cell for unit in self.units.values())):
+            raise ValueError("场地技能需要空目标格")
+        if field_command == "trap" and any(obj.kind == "trap" and obj.cell == cell for obj in self.field_objects.values()):
+            raise ValueError("目标格已有陷阱")
+        if field_command == "turret" and any(obj.kind == "trap" and obj.cell == cell for obj in self.field_objects.values()):
+            raise ValueError("炮塔不能占用陷阱格")
+        if decoy_swap and not any(obj.kind == "decoy" and obj.cell == cell and obj.source == self.active
+                                 for obj in self.field_objects.values()):
+            raise ValueError("诱饵换位需要选中施术者的诱饵")
         attacks_wall = (self.field_objects is not None and cell in self.field_walls()
                         and attack["target"] == "FOR_ENEMY" and attack["impact"] == "DAMAGE")
+        attacks_decoy = (attack["target"] in {"FOR_ENEMY", "FOR_ALL"} and attack["impact"] == "DAMAGE"
+                         and any(obj.kind == "decoy" and obj.cell == cell and obj.source[0] != str(seat)
+                                 for obj in (self.field_objects or {}).values()))
+        attacks_turret = (attack["target"] in {"FOR_ENEMY", "FOR_ALL"} and attack["impact"] == "DAMAGE"
+                          and any(obj.kind == "turret" and obj.cell == cell
+                                  for obj in (self.field_objects or {}).values()))
         if terrain in {"ice_tomb", "ice_line"} and not self.terrain_bridge:
             raise ValueError("此冰系招式需要隔离地形桥")
         if attack.get("impact") == "BULWARK" and not self.ice_test:
@@ -625,7 +668,7 @@ class Match:
         radius = attack["radius"] if attack["shape"] == "CIRCLE" else 0
         targets = []
         for unit_id, unit in self.units.items():
-            if (attack["target"] == "NONE" or unit["hp"] <= 0
+            if (decoy_swap or attack["target"] == "NONE" or unit["hp"] <= 0
                     or ((swap or global_status) and unit_id == self.active)
                     or (attack["target"] != "FOR_ALL"
                         and (unit["seat"] == seat) != (attack["target"] == "FOR_FRIEND"))):
@@ -638,7 +681,9 @@ class Match:
                                    else abs(tx - cx) + abs(ty - cy) <= radius):
                 targets.append(unit_id)
         simple_shape = attack["shape"] in {"POINT", "CIRCLE"}
-        if simple_shape and attack["target"] != "NONE" and not targets and not attacks_wall and terrain in {None, "", "fire_point"}:
+        if (simple_shape and attack["target"] != "NONE" and not targets
+                and not (attacks_wall or attacks_decoy or attacks_turret or decoy_swap)
+                and terrain in {None, "", "fire_point"}):
             raise ValueError("原版招式范围内没有目标")
         if key == "BATTLE_ABILITY_ANGRY_SKY" and not targets:
             raise ValueError("怒天需要选择一个存活的敌军目标")
@@ -820,6 +865,10 @@ class Match:
             raise ValueError("原版结算格式无效")
         if len(report) > MAX_NATIVE_REPORT_LENGTH:
             raise ValueError("原版结算格式无效")
+        report, move_separator, move_outcome = report.partition("@MV:")
+        native_move = attack.get("field_move")
+        if bool(move_separator) != bool(native_move) or (native_move and move_outcome not in {"arrived", "trap", "interrupt"}):
+            raise ValueError("原版移动结算格式无效")
         report, preview = self.split_native_preview(report)
         report, funds_separator, funds_fields = report.partition("@G:")
         funds_cost = attack.get("funds_cost", 0)
@@ -912,7 +961,7 @@ class Match:
             max_tp = self.stats[key]["max_tp"]
             if before_tp > max_tp or after_tp > max_tp or cell not in self.board:
                 raise ValueError("原版结算的 TP 或坐标无效")
-            if (effect == "ice_wall" or funds_cost) and key == actor and before_tp - after_tp != attack["tp"]:
+            if (effect == "ice_wall" or funds_cost or attack.get("field_object")) and key == actor and before_tp - after_tp != attack["tp"]:
                 raise ValueError("原版技能回报的 TP 消耗不符")
             spends_all_tp = attack.get("all_tp") and key == actor
             if spends_all_tp and (before_tp < 1 or after_tp != 0):
@@ -936,6 +985,10 @@ class Match:
                 tp_changes[key] = int(tp - unit["tp"])
         if updated.keys() != alive:
             raise ValueError("原版结算缺少存活单位")
+        if native_move and move_outcome == "arrived" and updated[actor]["cell"] != target_cell:
+            raise ValueError("原版移动未抵达预约格")
+        if native_move and destination and move_outcome == "arrived" and updated[actor]["facing"] != destination:
+            raise ValueError("原版待机朝向与已提交的方向不一致")
         self.validate_native_preview(preview, self.units | updated)
         objects = read_objects(object_rows, self.units | updated, self.board)
         if effect == "ice_wall":
@@ -944,9 +997,31 @@ class Match:
                                    or obj.source != actor or obj.cell not in footprint or not 1 <= obj.hp <= 50
                                    or obj.turns != 0 for obj in created)):
                 raise ValueError("冰墙技能缺少有效的原版机关回报")
+        field_kind, field_template = attack.get("field_object"), attack.get("field_template")
+        if field_template:
+            created = [(key, obj) for key, obj in objects.items() if key not in self.field_objects and obj.kind == field_kind]
+            if (len(created) != 1 or created[0][1].source != actor or created[0][1].template != field_template
+                    or (field_kind == "ladder" and (created[0][1].cell != self.units[actor]["cell"]
+                                                   or created[0][1].endpoint != target_cell))
+                    or (field_kind == "trap" and (created[0][1].cell != target_cell
+                                                 or destination and f"d{created[0][1].facing}" != destination))
+                    or (field_kind == "turret" and (created[0][1].cell != target_cell
+                                                    or sum(obj.kind == "turret" for obj in objects.values()) != 1))):
+                raise ValueError("场地技能缺少有效的原版登记回报")
+        elif field_kind == "decoy_spawn":
+            decoys = [(key, obj) for key, obj in objects.items() if obj.kind == "decoy"]
+            if (len(decoys) != 1 or decoys[0][0] in self.field_objects
+                    or decoys[0][1].source != actor or decoys[0][1].cell != target_cell):
+                raise ValueError("诱饵技能缺少有效的原版生成回报")
+        elif field_kind == "decoy_swap":
+            prior = next((key for key, obj in self.field_objects.items() if obj.kind == "decoy"), None)
+            decoy = objects.get(prior)
+            if (not decoy or decoy.kind != "decoy" or decoy.source != actor
+                    or decoy.cell != self.units[actor]["cell"] or updated[actor]["cell"] != target_cell):
+                raise ValueError("原版结算没有交换施术者与诱饵的位置")
         status_snapshot = self.read_status_receipt(statuses, updated, actor, attack.get("status"), targets)
         buff_snapshot = self.read_buff_receipt(buffs, updated)
-        if destination and updated[targets[0]]["hp"] > 0 and updated[targets[0]]["cell"] != destination:
+        if attack.get("secondary") == "move" and updated[targets[0]]["hp"] > 0 and updated[targets[0]]["cell"] != destination:
             raise ValueError("原版结算的落点与已提交的第二落点不一致")
         if attack.get("self_landing") and updated[actor]["hp"] > 0 and updated[actor]["cell"] != target_cell:
             raise ValueError("原版结算的落点与已提交的位移目标不一致")
@@ -991,23 +1066,32 @@ class Match:
         self.snow_melt.update(dict.fromkeys(melted_cells, self.revision + 1))
         self.native_pending = None
         self.remote_order = None
-        self.acted = True
         self.move_origin = None
-        if attack.get("continues"):
-            self.free_action_used = True
+        if native_move:
+            self.moved = True
+            if move_outcome == "trap":
+                self.acted = True
+                self.actions_left = 0
+            self.record(f"原版移动结算 · 玩家 {owner}")
         else:
-            self.actions_left -= 1
-        self.record(f"原版结算 · 玩家 {owner}")
-        if not attack.get("delayed"):
-            self.record_impact(actor, attack, affected, native_seat=executor,
-                               facing=facing if facing in FACINGS else None, tp_changes=tp_changes,
-                               priority_unit=priority_unit)
+            self.acted = True
+            if attack.get("continues"):
+                self.free_action_used = True
+            else:
+                self.actions_left -= 1
+            self.record(f"原版结算 · 玩家 {owner}")
+            if not attack.get("delayed"):
+                self.record_impact(actor, attack, affected, native_seat=executor,
+                                   facing=facing if facing in FACINGS else None, tp_changes=tp_changes,
+                                   priority_unit=priority_unit)
         sides = {unit["seat"] for unit in self.units.values() if unit["hp"] > 0}
         if len(sides) <= 1:
             self.winner = next(iter(sides), 3)
             self.record("双方全灭，平局" if self.winner == 3 else f"玩家 {self.winner} 获胜")
         elif attack.get("delayed"):
             self.moved = True
+            self.finish_turn()
+        elif native_move and (destination or move_outcome != "arrived"):
             self.finish_turn()
         elif self.units[actor]["hp"] > 0 and (self.actions_left > 0 or not self.moved):
             self.deadline = self.clock() + remaining
@@ -1086,6 +1170,16 @@ class Match:
                     raise ValueError("无效朝向")
             if self.moved or not isinstance(target, str) or target not in self.reachable():
                 raise ValueError("目标格不可到达")
+            if (self.host_actions and target != unit["cell"] and any(
+                    obj.kind in {"trap", "ladder", "turret"} for obj in (self.field_objects or {}).values())):
+                if action == "move_wait" and facing is None:
+                    facing = unit["facing"]
+                remaining = max(0, self.deadline - self.clock())
+                self.native_pending = (seat, self.active, [], {"field_move": True}, remaining, target, facing)
+                self.remote_order = {"skill": "field_move", "cell": target, "destination": facing}
+                self.deadline = self.clock() + self.native_seconds
+                self.record("等待主机完成原版移动")
+                return
             self.move_origin = (unit["cell"], unit["facing"])
             unit["cell"] = target
             self.moved = True

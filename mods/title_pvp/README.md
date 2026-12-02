@@ -8,7 +8,7 @@
 pwsh -File .\start_pvp.ps1
 ```
 
-不指定 `-Pak` 时优先使用 `build/title_pvp_ready_handoff`，缺少该包时选取 `build/title_pvp_*` 中最新的含 `TitlePvP_P.pak` 的构建，并读取同目录的 `demo-teleport.json`；`-NoBridge` 只启动两个游戏窗口。完整参数见 [构建与测试](../../docs/testing.md#双端本地回环)。
+指定 `-Pak` 和 `-Match` 可复现指定构建和阵容。`-NoBridge` 只启动两个游戏窗口。默认包选择和完整参数见 [双端本地回环](../../docs/testing.md#双端本地回环)。
 
 ## 网页竞价布阵
 

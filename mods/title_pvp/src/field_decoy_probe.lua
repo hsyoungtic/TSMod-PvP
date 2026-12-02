@@ -1,5 +1,4 @@
 local decoyTemplate = "UNIT_MASTER_CH_P100"
-local decoyParam = "BATTLE_UNITPARAM_CH_P100"
 
 local function snapshotFieldDecoys()
   if type(GetUnitNameListAllIncludeDecoyAndTurret) ~= "function"
@@ -36,6 +35,7 @@ end
 local function replayFieldDecoy(cell, staging, level)
   local caster = "UNIT_MASTER_CH_P027"
   local name = decoyTemplate
+  local replica = fieldObjects.decoyReplica
   local origin = GetActorMapGridLocation(caster)
   local team = GetTeamId(caster)
   local facing = GetActorDirectionOnMap(caster)
@@ -64,22 +64,23 @@ local function replayFieldDecoy(cell, staging, level)
 
   local function move(actor, x, y)
     if GetActorNameOnMapGrid(x, y) then return false end
-    local position = GetActorMapGridLocation(actor)
-    if not position then return false end
-    position.X, position.Y = x, y
-    SetActorMapGridLocation(actor, position, GetActorDirectionOnMap(actor), 0, 0)
+    if actor == name then
+      if not replica.move(x, y, GetActorDirectionOnMap(actor)) then return false end
+    else
+      local position = GetActorMapGridLocation(actor)
+      if not position then return false end
+      position.X, position.Y = x, y
+      SetActorMapGridLocation(actor, position, GetActorDirectionOnMap(actor), 0, 0)
+    end
     return await(function() return GetActorNameOnMapGrid(x, y) == actor end)
   end
 
-  SpawnUnit(name, decoyTemplate, decoyParam, cell.x, cell.y, facing, 0, 0)
-  local occupied = await(function() return GetActorNameOnMapGrid(cell.x, cell.y) == name end)
-  if occupied then
-    LevelUpToTargetLevel(name, level)
-    if GetTeamId(name) ~= team then ChangeUnitFriendlyType(name, team == ETeamIdTEAM_A) end
-  end
-  local created = occupied and await(function()
-    local state = snapshotFieldDecoys()
-    return state and state[name] and GetTeamId(name) == team
+  local spawned = replica.spawn(cell.x, cell.y, facing)
+  local occupied = spawned and await(function() return GetActorNameOnMapGrid(cell.x, cell.y) == name end)
+  local created = occupied and replica.initialize(cell.x, cell.y, level, team) and await(function()
+    local state = replica.read()
+    return state and state.x == cell.x and state.y == cell.y and state.team == team
+      and state.facing == facing
   end)
   report("create", created)
   if created then
@@ -91,10 +92,9 @@ local function replayFieldDecoy(cell, staging, level)
         and move(caster, originX, originY) and move(name, cell.x, cell.y))
     end
   end
-  if IsValidActor(name) then DestroyActor(name) end
+  if spawned then replica.remove() end
   report("remove", await(function()
-    local state = snapshotFieldDecoys()
-    return state and not state[name] and not IsValidActor(name)
+    return replica.read() == false
       and GetActorNameOnMapGrid(cell.x, cell.y) ~= name
       and GetActorNameOnMapGrid(originX, originY) ~= name
       and GetActorNameOnMapGrid(staging.x, staging.y) ~= name

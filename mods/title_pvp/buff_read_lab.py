@@ -24,11 +24,10 @@ ADJUST_TURNS = 0xDB1370
 REMOVE_BUFF = 0xDCA500
 
 
-def patches(*, write=False, status_bridge=False):
-    if write and not status_bridge:
-        stub = WRITE_STUB
-    else:
-        stub = terrain.STUB if status_bridge else STUB
+def patches(*, write=False, status_bridge=False, stub=None, limit=None):
+    if stub is None:
+        stub = WRITE_STUB if write and not status_bridge else terrain.STUB if status_bridge else STUB
+        limit = duration.ROW_NAME_STUB if status_bridge or write else terrain.STUB
     code = bytearray()
     labels = {}
     branches = []
@@ -141,7 +140,6 @@ def patches(*, write=False, status_bridge=False):
     def callback(target):
         return b"\x48\x8d\x05" + struct.pack("<i", target - (BINDING + 7))
 
-    limit = duration.ROW_NAME_STUB if status_bridge or write else terrain.STUB
     if stub + len(code) > limit:
         raise ValueError("Buff reader exceeds the reserved executable space")
     return (BINDING, callback(STOCK_TEAM), callback(stub)), (stub, b"\xcc" * len(code), bytes(code))

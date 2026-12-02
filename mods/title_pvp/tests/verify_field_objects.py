@@ -10,6 +10,7 @@ MOD = Path(__file__).resolve().parents[1]
 ROOT = MOD.parents[1]
 sys.path.insert(0, str(MOD))
 from steam_game import read_order, state_line
+from field_objects import encode_objects, read_objects
 from sync_match import Match
 
 
@@ -47,7 +48,7 @@ def verify(folder):
     command(1, "engine_next", f"2-1@OBJ:{wall};{trap}")
     view = room.view(2)
     assert cell not in room.reachable() and trap_cell in room.reachable()
-    assert view["field_objects"]["T1"][4:] == (7, 0, 0)
+    assert view["field_objects"]["T1"][4:7] == (7, 0, 0)
     assert "W1" not in room.units and len(view["turn_preview"]) > 0
     frame = state_line("0123456789ab", view, 0, 0)
     assert frame.endswith(f"|_|_|{trap};{wall}\n")
@@ -63,7 +64,7 @@ def verify(folder):
     reject(2, "native_result", f"{receipt}@OBJ:-")
     reject(1, "native_result", receipt)
     command(1, "native_result", f"{receipt}@OBJ:{wall.replace(':50:2', ':25:1')}")
-    assert room.field_objects["W1"][5:] == (25, 1) and "T1" not in room.field_objects
+    assert room.field_objects["W1"][5:7] == (25, 1) and "T1" not in room.field_objects
     command(2, "wait")
     units = ";".join(f"{key}:{u['hp']}:{int(u['tp'])}:{u['cell']}:{u['facing']}" for key, u in room.units.items())
     assert cell not in room.reachable()
@@ -106,6 +107,235 @@ def verify_ice_wall(folder):
     assert room.field_walls() == room.frozen == set(cells) and room.units["1-1"]["tp"] == 1
     assert state_line("0123456789ab", room.view(2), 0, 0).endswith(f"|_|_|{walls}\n")
     print("Ice Wall native skill settled three blocking wall segments and matching ice into the guest snapshot.")
+
+
+def verify_extended_objects(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    setup = json.loads((ROOT / "docs/test-fixtures/demo-host-actions.json").read_bytes())
+    room = Match(rules, setup, 60, original=True, native=True, host_actions=True, field_objects=True)
+    room.active = "1-1"
+    origin = room.units[room.active]["cell"]
+    occupied = {unit["cell"] for unit in room.units.values()}
+    cells = [cell for cell in room.board if cell not in occupied][:3]
+    landing, turret, decoy = cells
+    report = (f"D1:decoy:UNIT_MASTER_CH_P100:1-1:{decoy}:0:309:0;"
+              f"L1:ladder:BATTLE_LADDER:1-1:{origin}:0:0:0:{landing};"
+              f"U1:turret:UNIT_MASTER_OBJ_TURRET:2-1:{turret}:0:511:0")
+    room.field_objects = read_objects(report, room.units, room.board)
+    assert encode_objects(room.field_objects) == report
+    assert room.blocking_field_cells() == {turret, decoy}
+    room.stats[room.active]["move"] = 2
+    room.board = {origin: 0, landing: 100, turret: 0, decoy: 0}
+    assert room.reachable() == {landing}
+    room.stats[room.active]["move"] = 1
+    assert not room.reachable()
+    for invalid in (report.replace(f":0:{landing};", f":0:{origin};"),
+                    report.replace(":511:0", ":0:0"),
+                    report.replace(f":{decoy}:", f":{origin}:"),
+                    report.replace("BATTLE_LADDER:", "BATTLE_LADDER_3:")):
+        try:
+            read_objects(invalid, room.units, room.board)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"Accepted invalid field object snapshot: {invalid}")
+    print("Extended field objects preserve ladder endpoints and block movement through turret and decoy cells.")
+
+
+def verify_decoy_commands(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    fixture = ROOT / "docs/test-fixtures/demo-host-actions.json"
+    for seat in (1, 2):
+        setup = json.loads(fixture.read_bytes())
+        setup["teams"][seat - 1][0]["unit"] = "p027"
+        room = Match(rules, setup, 60, original=True, native=True, host_actions=True, field_objects=True)
+        actor, enemy = f"{seat}-1", f"{3 - seat}-1"
+        origin, first, second = "9:12", "8:12", "10:12"
+        room.units[actor].update(cell=origin, tp=5)
+        room.units[enemy].update(cell="9:11", tp=5)
+
+        def command(sender, action, target=None):
+            room.command(sender, dict(action=action, target=target, revision=room.revision))
+
+        def reject(sender, action, target):
+            before = room.revision, room.units.copy(), room.field_objects
+            try:
+                command(sender, action, target)
+            except ValueError:
+                assert before == (room.revision, room.units, room.field_objects)
+            else:
+                raise AssertionError(f"Accepted invalid {action}: {target}")
+
+        def row(key, cell, hp=309):
+            return f"{key}:decoy:UNIT_MASTER_CH_P100:{actor}:{cell}:0:{hp}:0"
+
+        def receipt(caster, cost, objects, destination=None):
+            units = ";".join(
+                f"{key}:{u['hp']}:{u['hp']}:{int(u['tp'])}:{int(u['tp']) - (cost if key == caster else 0)}"
+                f":{destination if key == caster and destination else u['cell']}:{u['facing']}"
+                for key, u in room.units.items()
+            )
+            return f"north@{units}@OBJ:{objects}"
+
+        command(1, "ready")
+        command(2, "ready")
+        command(1, "engine_next", f"{actor}@OBJ:-")
+        reject(seat, "native_begin", "BATTLE_ABILITY_DECOY@9:11")
+        reject(seat, "native_begin", f"BATTLE_ABILITY_SWAP_DECOY@{first}")
+        command(seat, "native_begin", f"BATTLE_ABILITY_DECOY@{first}")
+        reject(1, "native_result", receipt(actor, 3, row("D1", second)))
+        reject(1, "native_result", receipt(actor, 2, row("D1", first)))
+        command(1, "native_result", receipt(actor, 3, row("D1", first)))
+        assert room.field_objects["D1"].cell == first and first not in room.reachable()
+
+        room.begin_turn(actor, native_tp=True)
+        room.units[actor]["tp"] = 5
+        command(seat, "native_begin", f"BATTLE_ABILITY_DECOY@{second}")
+        reject(1, "native_result", receipt(actor, 3, row("D1", second)))
+        command(1, "native_result", receipt(actor, 3, row("D2", second)))
+        room.begin_turn(actor, native_tp=True)
+        command(seat, "native_begin", f"BATTLE_ABILITY_SWAP_DECOY@{second}")
+        reject(1, "native_result", receipt(actor, 2, row("D2", origin)))
+        command(1, "native_result", receipt(actor, 2, row("D2", origin), second))
+        assert room.units[actor]["cell"] == second and room.field_objects["D2"].cell == origin
+
+        room.begin_turn(enemy, native_tp=True)
+        command(3 - seat, "native_begin", f"basic@{origin}")
+        command(1, "native_result", receipt(enemy, 0, "-"))
+        assert not room.field_objects
+    print("Both seats verified decoy spawn, replacement, position exchange, and enemy target admission.")
+
+
+def verify_field_moves(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    setup = json.loads((ROOT / "docs/test-fixtures/demo-host-actions.json").read_bytes())
+    trap = "T1:trap:BATTLE_TRAP_DAMAGE:1-1:9:10:0:0:0"
+    for seat in (1, 2):
+        for outcome in ("arrived", "wait", "trap"):
+            room = Match(rules, setup, 60, original=True, native=True, host_actions=True, field_objects=True)
+            actor = f"{seat}-1"
+            room.units[actor].update(cell="9:11")
+
+            def command(sender, action, target=None):
+                room.command(sender, dict(action=action, target=target, revision=room.revision))
+
+            def reject(sender, action, target=None):
+                before = room.revision, room.native_pending, room.units.copy(), room.field_objects
+                try:
+                    command(sender, action, target)
+                except ValueError:
+                    assert before == (room.revision, room.native_pending, room.units, room.field_objects)
+                else:
+                    raise AssertionError(f"Accepted invalid native move {action}: {target}")
+
+            command(1, "ready")
+            command(2, "ready")
+            command(1, "engine_next", f"{actor}@OBJ:{trap}")
+            action = "move_wait" if outcome == "wait" else "move"
+            target = "9:9@west" if outcome == "wait" else "9:9"
+            command(seat, action, target)
+            assert room.units[actor]["cell"] == "9:11" and not room.moved
+            reject(2, "native_reject")
+            command(1, "native_reject")
+            assert room.native_pending is None and room.remote_order is None and not room.moved
+            command(seat, action, target)
+
+            def receipt(cell, facing, result):
+                rows = ";".join(
+                    f"{key}:{unit['hp']}:{unit['hp'] - (15 if key == actor and result == 'trap' else 0)}"
+                    f":{int(unit['tp'])}:{int(unit['tp'])}:{cell if key == actor else unit['cell']}"
+                    f":{facing if key == actor else unit['facing']}"
+                    for key, unit in room.units.items()
+                )
+                objects = "-" if result == "trap" else trap
+                return f"none@{rows}@OBJ:{objects}@MV:{result}"
+
+            reject(2, "native_result", receipt("9:9", "west", "arrived"))
+            reject(1, "native_result", receipt("9:10", "west", "arrived"))
+            if outcome == "wait":
+                reject(1, "native_result", receipt("9:9", "east", "arrived"))
+            hp = room.units[actor]["hp"]
+            if outcome == "trap":
+                command(1, "native_result", receipt("9:10", "east", "trap"))
+                assert room.units[actor]["cell"] == "9:10" and room.units[actor]["hp"] == hp - 15
+                assert room.schedule == 3 and not room.field_objects and room.actions_left == 0
+            else:
+                actions = room.actions_left
+                command(1, "native_result", receipt("9:9", "west", "arrived"))
+                assert room.units[actor]["cell"] == "9:9" and room.units[actor]["hp"] == hp
+                assert room.moved and room.actions_left == actions
+                assert room.schedule == (1 if outcome == "wait" else None)
+            assert room.remote_order is None and room.native_pending is None
+    print("Both seats verified the native move lease, retry, standby facing, and trap cutoff.")
+
+
+def verify_managed_casts(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    for seat in (1, 2):
+        for fighter, skill, kind, template, direction in (
+            ("p020", "LADDER", "ladder", "BATTLE_LADDER", None),
+            ("p020", "LADDER_2", "ladder", "BATTLE_LADDER_2", None),
+            ("p009", "BOOBY_TRAP", "trap", "BATTLE_TRAP_DAMAGE", None),
+            ("p020", "SPRINGBOARD", "trap", "BATTLE_TRAP_SPRING", 7),
+            ("p020", "TURRET", "turret", "UNIT_MASTER_OBJ_TURRET", None),
+        ):
+            setup = json.loads((ROOT / "docs/test-fixtures/demo-field-interfaces-hall.json").read_bytes())
+            setup["teams"][2 - seat][0]["unit"] = "sword"
+            setup["teams"][seat - 1][0]["unit"] = fighter
+            actor, origin, cell = f"{seat}-1", "9:11", "9:12"
+            room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                         field_objects=True, field_bridges=True)
+
+            def command(sender, action, target=None):
+                room.command(sender, dict(action=action, target=target, revision=room.revision))
+
+            def reject(sender, action, target):
+                revision = room.revision
+                try:
+                    command(sender, action, target)
+                except ValueError:
+                    assert room.revision == revision and not room.field_objects
+                else:
+                    raise AssertionError(f"Accepted invalid {action}: {target}")
+
+            command(1, "ready")
+            command(2, "ready")
+            command(1, "engine_next", f"{actor}@OBJ:-")
+            room.units[actor].update(cell=origin, tp=5)
+            key = "BATTLE_ABILITY_" + skill
+            order = f"{key}@{cell}"
+            if direction is not None:
+                reject(seat, "native_begin", order)
+                reject(seat, "native_begin", order + "@d8")
+                order += f"@d{direction}"
+            room.field_bridges = False
+            reject(seat, "native_begin", order)
+            room.field_bridges = True
+            command(seat, "native_begin", order)
+            if seat == 2 and direction is not None:
+                assert room.remote_order["destination"] == f"d{direction}"
+            cost = int(room.stats[actor]["native_moves"][key]["tp"])
+            rows = ";".join(
+                f"{key}:{unit['hp']}:{unit['hp']}:{int(unit['tp'])}:{int(unit['tp']) - (cost if key == actor else 0)}"
+                f":{unit['cell']}:{unit['facing']}"
+                for key, unit in room.units.items()
+            )
+            object_cell = origin if kind == "ladder" else cell
+            endpoint = f":{cell}" if kind == "ladder" else ""
+            hp = 511 if kind == "turret" else 0
+            suffix = ":y22500" if kind == "turret" else endpoint
+            receipt = f"north@{rows}@OBJ:F1:{kind}:{template}:{actor}:{object_cell}:{direction or 0}:{hp}:0{suffix}"
+            reject(2, "native_result", receipt)
+            reject(1, "native_result", receipt.split("@OBJ:")[0] + "@OBJ:-")
+            reject(1, "native_result", receipt.replace(f":{actor}:{object_cell}:", f":{3-seat}-1:{object_cell}:"))
+            if direction is not None:
+                reject(1, "native_result", receipt.replace(":7:0:0", ":6:0:0"))
+            if kind == "turret":
+                reject(1, "native_result", receipt.replace(":y22500", ":y36001"))
+            command(1, "native_result", receipt)
+            assert room.field_objects["F1"].template == template and room.units[actor]["tp"] == 5 - cost
+            assert encode_objects(room.field_objects) == receipt.split("@OBJ:")[1]
+    print("Both seats verified placement, TP and native receipts for ladders, traps and turrets.")
 
 
 def verify_lua(frame, cell, trap_cell):
@@ -226,6 +456,78 @@ hp, position = 50, {X=10, Y=9}
 assert(authority.read("2-1").W2.source == "2-1")
 print("Authority reports damage, skips defeated walls, and allocates a new ID when a native name is reused.")
 
+local board = {["7:8"]=true, ["8:8"]=true, ["9:8"]=true, ["10:8"]=true}
+local decoyRow = "D1:decoy:UNIT_MASTER_CH_P100:1-1:7:8:0:309:0"
+local ladderRow = "L1:ladder:BATTLE_LADDER:2-1:9:8:0:0:0:10:8"
+local turretRow = "U1:turret:UNIT_MASTER_OBJ_TURRET:2-1:8:8:2:511:0"
+local extended = decoyRow .. ";" .. ladderRow .. ";" .. turretRow
+local objects = assert(fieldObjects.decode(extended, board))
+assert(objects.L1.endpoint == "10:8" and objects.U1.hp == 511)
+assert(fieldObjects.receipt({read=function() return objects end}, board) == "@OBJ:" .. extended)
+assert(not fieldObjects.decode(decoyRow .. ";" .. decoyRow:gsub("D1", "D2"):gsub("7:8", "8:8"), board))
+assert(not fieldObjects.decode(ladderRow:gsub("10:8", "9:8"), board))
+assert(not fieldObjects.alignByKind({wall=adapter}, objects, true))
+
+local decoyName, decoyActor, queued, indexed = "UNIT_MASTER_CH_P100", nil, nil, false
+local levelCalls, spawnCalls = 0, 0
+ETeamIdTEAM_A, ETeamIdTEAM_B = 0, 1
+function GetUnitNameListAll() return {} end
+function GetUnitNameListAllIncludeDecoyAndTurret() return indexed and {decoyName} or {} end
+function IsValidActor(name) return name == decoyName and decoyActor ~= nil end
+function IsBattleUnitDead() return false end
+function GetUnitGopId(name) return name end
+function GetActorNameOnMapGrid(x, y)
+  if decoyActor and x == decoyActor.X and y == decoyActor.Y then return decoyName end
+end
+function GetActorMapGridLocation() return {X=decoyActor.X, Y=decoyActor.Y} end
+function GetActorDirectionOnMap() return decoyActor.facing end
+function GetUnitStatus() return {Hp=decoyActor.hp} end
+function GetTeamId() return decoyActor.team end
+function LevelUpToTargetLevel(name, level)
+  assert(name == decoyName and level == 50)
+  decoyActor.hp = 309
+  levelCalls = levelCalls + 1
+end
+function ChangeUnitFriendlyType(name, friendly)
+  assert(name == decoyName and not friendly)
+  decoyActor.team = ETeamIdTEAM_B
+end
+function SpawnUnit(name, template, param, x, y, facing)
+  assert(name == decoyName and template == decoyName and param == "BATTLE_UNITPARAM_CH_P100")
+  queued = {X=x, Y=y, facing=facing, hp=1, team=ETeamIdTEAM_A}
+  spawnCalls = spawnCalls + 1
+end
+function SetActorMapGridLocation(name, pos, facing)
+  assert(name == decoyName)
+  decoyActor.X, decoyActor.Y, decoyActor.facing = pos.X, pos.Y, facing
+end
+function AddHP(name, delta) assert(name == decoyName); decoyActor.hp = decoyActor.hp + delta end
+function DestroyActor(name) assert(name == decoyName); decoyActor = nil end
+local mirrors = {decoy = fieldObjects.decoyMirror(function(source)
+  assert(source == "1-1")
+  return 50, ETeamIdTEAM_B
+end)}
+local decoyOnly = assert(fieldObjects.decode(decoyRow, board))
+local reader = fieldObjects.combine(mirrors)
+assert(fieldObjects.alignByKind(mirrors, decoyOnly, true))
+assert(not fieldObjects.alignByKind(mirrors, decoyOnly) and spawnCalls == 1)
+assert(not fieldObjects.alignByKind(mirrors, decoyOnly) and spawnCalls == 1 and not reader.read())
+decoyActor, queued = queued, nil
+assert(not fieldObjects.alignByKind(mirrors, decoyOnly) and levelCalls == 0)
+indexed = true
+assert(fieldObjects.alignByKind(mirrors, decoyOnly) and levelCalls == 1)
+assert(fieldObjects.receipt(reader, board) == "@OBJ:" .. decoyRow)
+local moved = assert(fieldObjects.decode(decoyRow:gsub("7:8:0:309", "8:8:2:222"), board))
+assert(fieldObjects.alignByKind(mirrors, moved, true) and decoyActor.X == 7)
+assert(not fieldObjects.alignByKind(mirrors, moved) and decoyActor.X == 8)
+assert(not fieldObjects.alignByKind(mirrors, moved) and decoyActor.hp == 222)
+assert(fieldObjects.alignByKind(mirrors, moved) and levelCalls == 1)
+assert(not fieldObjects.alignByKind(mirrors, {}, true) and not decoyActor)
+assert(not fieldObjects.alignByKind(mirrors, {}, true))
+indexed = false
+assert(fieldObjects.alignByKind(mirrors, {}, true) and fieldObjects.receipt(reader, board) == "@OBJ:-")
+print("Lua split adapters by kind and verified decoy create, team, relocation, damage and removal.")
+
 """
     frame_lua = "local frame = " + json.dumps(frame) + "\n"
     subprocess.run([ROOT / "tools/lua51/lua51.exe", "-"], check=True,
@@ -236,3 +538,7 @@ if __name__ == "__main__":
     build = Path(sys.argv[1])
     verify_lua(*verify(build))
     verify_ice_wall(build)
+    verify_extended_objects(build)
+    verify_decoy_commands(build)
+    verify_field_moves(build)
+    verify_managed_casts(build)

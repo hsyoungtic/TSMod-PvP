@@ -43,10 +43,11 @@ FREE = 0x1280000
 CHANGE_COUNT = 0xD0CE00
 
 
-def patches(*, status_bridge=False):
+def patches(*, status_bridge=False, fallback=None):
     stub = COMBINED_STUB if status_bridge else STUB
     route_stub = COMBINED_ROUTE_STUB if status_bridge else ROUTE_STUB
-    fallback = status.STUB if status_bridge else status.STOCK_COUNT
+    if fallback is None:
+        fallback = status.STUB if status_bridge else status.STOCK_COUNT
     code = bytearray()
     labels = {}
     references = []
@@ -572,7 +573,7 @@ def remove_combined_code(data):
     del data[COMBINED_RAW:end]
 
 
-def apply_inventory_patches(data, *, reverse=False, status_bridge=False):
+def apply_inventory_patches(data, *, reverse=False, status_bridge=False, fallback=None):
     original = struct.pack("<I", 8)
     expanded = struct.pack("<I", STATE + STATE_SIZE - 0x56EB000)
     expected, replacement = (expanded, original) if reverse else (original, expanded)
@@ -583,7 +584,7 @@ def apply_inventory_patches(data, *, reverse=False, status_bridge=False):
         raise ValueError("Inventory route state must be zero-initialized")
     if status_bridge and not reverse:
         ensure_combined_code(data)
-    terrain.apply_patches(data, patches(status_bridge=status_bridge), reverse=reverse)
+    terrain.apply_patches(data, patches(status_bridge=status_bridge, fallback=fallback), reverse=reverse)
     if status_bridge and reverse:
         offset = host.file_offset(data, COMBINED_STATUS_DATA)
         size = COMBINED_STUB + COMBINED_SIZE - COMBINED_STATUS_DATA

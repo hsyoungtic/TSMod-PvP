@@ -2,6 +2,14 @@
 
 from buff_schema import BUFF_IDS
 
+MANAGED_FIELD_SKILLS = {
+    "BATTLE_ABILITY_LADDER": ("ladder", "LADDER", "LADDER", "BATTLE_LADDER"),
+    "BATTLE_ABILITY_LADDER_2": ("ladder", "LADDER", "LADDER", "BATTLE_LADDER_2"),
+    "BATTLE_ABILITY_BOOBY_TRAP": ("trap", "BOOBY_TRAP", "SET_TRAP", "BATTLE_TRAP_DAMAGE"),
+    "BATTLE_ABILITY_SPRINGBOARD": ("trap", "SPRINGBOARD", "SET_TRAP", "BATTLE_TRAP_SPRING"),
+    "BATTLE_ABILITY_TURRET": ("turret", "TURRET", "SET_TURRET", "UNIT_MASTER_OBJ_TURRET"),
+}
+
 
 def values(row):
     return {key: field["v"] for key, field in row.items()}
@@ -29,6 +37,24 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
                 and enum(data["eOptionalMoveType"]) == "EXCHANGE"
                 and enum(data["eOptionalMoveTypeForDefender"]) == "EXCHANGE")
 
+    def field_command(data, definition):
+        if not definition or enum(data["eAttackType"]) != "GENERATE" or enum(data["eEffectableRangeType"]) != "POINT":
+            return None
+        signature = (definition["SelfId"], data["SelfId"], enum(definition["eAbilityClassType"]),
+                     enum(data["eTargetCategory"]), enum(data["eOptionalMoveType"]),
+                     enum(data["eOptionalMoveTypeForDefender"]))
+        managed = MANAGED_FIELD_SKILLS.get(definition["SelfId"])
+        if managed:
+            kind, parameter, ability_class, _ = managed
+            if signature[1:] == ("BATTLE_ATTACKPARAM_ABILITY_" + parameter, ability_class, "NONE", "NONE", "NONE"):
+                return kind
+        return {
+            ("BATTLE_ABILITY_DECOY", "BATTLE_ATTACKPARAM_ABILITY_DECOY",
+             "SPAWN_UNIT", "NONE", "NONE", "NONE"): "decoy_spawn",
+            ("BATTLE_ABILITY_SWAP_DECOY", "BATTLE_ATTACKPARAM_ABILITY_SWAP_DECOY",
+             "SWAP_POSITION", "FOR_FRIEND", "EXCHANGE", "EXCHANGE"): "decoy_swap",
+        }.get(signature)
+
     def restrictions(data, definition):
         blocked = []
         if not data:
@@ -49,7 +75,8 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             blocked.append("item_cost")
         if data["BuffEffectId"] != "None" and not supported_buff(data)[0]:
             blocked.append("buff")
-        swap = swaps_positions(data, definition)
+        field_object = field_command(data, definition)
+        swap = swaps_positions(data, definition) or field_object == "decoy_swap"
         if not swap and (enum(data["eOptionalMoveType"]) not in {"NONE", "JUMP", "TRY_THROUGH", "TACKLE"}
                          or (enum(data["eOptionalMoveTypeForDefender"]) != "NONE"
                              and not (teleport(data, definition) or backward_toss(data)))):
@@ -64,7 +91,7 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
                             and not drains_tp(data, definition)
                             and not mixed_hp_line(data, definition)
                             and terrain_effect(data) not in {"ice_tomb", "ice_line"}
-                            and not native_condition(data, definition) and not swap)):
+                            and not native_condition(data, definition) and not swap and not field_object)):
             blocked.append("special_rule")
         if not action(data, definition):
             blocked.append("unsupported_effect")
@@ -331,6 +358,7 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
         target = enum(data["eTargetCategory"])
         shape = enum(data["eEffectableRangeType"])
         impact = enum(data["eAttackEvaluationType"])
+        field_object = field_command(data, definition)
         buff_impact, buff_turns = supported_buff(data)
         delays_turn = data["CorrectParamId"] == "BATTLE_CORRECTPARAM_ABILITY_ACTION_DELAY"
         ball_throw = (data["SelfId"] == "BATTLE_ATTACKPARAM_ABILITY_THROWING_STONE_P027"
@@ -341,6 +369,8 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             impact = "HEAL"
         if wall_of_ice(data):
             impact = "FIELD_WALL"
+        elif field_object:
+            impact = "FIELD_OBJECT"
         elif advances_turn(data, definition):
             impact = "TURN_ORDER"
         elif grants_extra_series(data, definition):
@@ -370,15 +400,18 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
         if ((target not in {"FOR_ENEMY", "FOR_FRIEND", "NONE"}
              and impact not in {"SWAP_POSITION", "MIXED_HP_LINE"} and not ball_throw
              and not global_status)
-                or (target == "NONE" and impact not in {"POSITIONING", "FIELD_WALL"})
+                or (target == "NONE" and impact not in {"POSITIONING", "FIELD_WALL", "FIELD_OBJECT"})
                 or (impact not in {"DAMAGE", "HEAL", "POSITIONING", "TURN_ORDER", "EXTRA_SERIES", "BULWARK",
-                                   "SWAP_POSITION", "DELAY_TURN", "MIXED_HP_LINE", "STAT_BUFF", "FIELD_WALL"}
+                                   "SWAP_POSITION", "DELAY_TURN", "MIXED_HP_LINE", "STAT_BUFF", "FIELD_WALL", "FIELD_OBJECT"}
                     and not (impact == "STATUS_EFFECT" and ailment(data) in {"G", "I", "M", "V", "F", "A", "Y", "L", "H", "N", "O", "Q", "g", "c", "k", "z"}))
                 or not (data["bActivateNow"] or delayed_attack(data))
                 or (impact == "HEAL" and not (data["bHealHP"] or data.get("bHealTP") or ailment(data) in {"C", "R"}))):
             return None
         return {
             "parameter": data["SelfId"],
+            **({"field_object": field_object} if field_object else {}),
+            **({"field_template": MANAGED_FIELD_SKILLS[definition["SelfId"]][-1]}
+               if field_object in {"ladder", "trap", "turret"} else {}),
             "delays_turn": delays_turn,
             "target": target, "shape": shape, "impact": impact,
             "self_series": impact == "EXTRA_SERIES" and self_extra_series(data),
@@ -520,7 +553,9 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             if teleport(data, definition):
                 if command:
                     command["secondary"] = "move"
-            elif enum(definition["eOptionalEffect"]) != "NONE":
+            elif (enum(definition["eOptionalEffect"]) != "NONE"
+                  and not (command and command.get("field_template") == "BATTLE_TRAP_SPRING"
+                           and enum(definition["eOptionalEffect"]) == "CHANGE_DIRECTION")):
                 reasons.append("special_target")
             elif (command and "item_cost" not in reasons
                   and (command["target"] != "FOR_ALL"

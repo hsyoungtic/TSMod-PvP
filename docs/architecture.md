@@ -48,9 +48,9 @@
 
 ### 场地单位基础接口
 
-实验房间以 `Match(..., field_objects=True)` 接入独立快照。主机在原版结算和回合交接中回报 `@OBJ:`，字段依次为稳定 ID、类型、原版模板、来源单位、坐标、八向枚举、HP 和余量。每次回报完整快照，`@OBJ:-` 表示空。房间核对 ID、来源、地图格和阻挡格占用后才接受整次回报。墙格从房间移动范围和技能位移落点排除。场地单位独立于战斗阵容及行动条。回报上限为 3072 个 ASCII 字符，最多 16 个场地单位。
+房间以 `Match(..., field_objects=True)` 接入独立快照。主机在原版结算和回合交接中回报 `@OBJ:`，字段依次为稳定 ID、类型、原版模板、来源单位、坐标、八向枚举、HP 和余量。每次回报完整快照，`@OBJ:-` 表示空。房间核对 ID、来源、地图格和阻挡格占用后才接受整次回报。墙格从房间移动范围和技能位移落点排除。场地单位独立于战斗阵容及行动条，每局最多 16 个。
 
-Lua 主机适配器读取原版冰墙机关，为棋局中的墙段分配稳定 ID。客机适配器通过 `read()`、`create(id, object)`、`update(id, object)` 和 `remove(id, object)` 应用快照，核对原版机关索引、格占用、朝向与 HP 后才恢复输入。主机决定冰墙寿命与移除时机。隔离客机补丁通过原版机关属性更新存活冰墙的 HP。冰墙目前通过 `-IceWalls` 启用，正式陷阱触发还需采集主机原版移动反应。
+Lua 主机适配器读取原版冰墙机关，为棋局中的墙段分配稳定 ID。客机适配器通过 `read()`、`create(id, object)`、`update(id, object)` 和 `remove(id, object)` 应用快照，核对原版机关索引、格占用、朝向与 HP 后才恢复输入。主机决定冰墙寿命与移除时机。隔离客机补丁通过原版机关属性更新存活冰墙的 HP。常规本地双端默认启用冰墙，可用 `-NoIceWalls` 关闭。异常状态和增益专项使用各自的桥组合。正式陷阱触发还需采集主机原版移动反应。
 
 ## Steam 线上包
 
@@ -60,7 +60,7 @@ UTF-8 JSON envelope 包含 `protocol=16`、十进制字符串 `lobby`、请求 I
 
 ## Lua/Python 文件协议
 
-Steam 消息版本与这里的本地 ASCII 格式各自独立。原版结算和回合交接目标容量为 768 字符，其余命令目标容量为 512 字符。快照容量为 8192 字节。规划新增回报时按满编双方各三人及可同时出现的效果检查容量。
+Steam 消息版本与这里的本地 ASCII 格式各自独立。规划新增回报时按满编双方各九人及可同时出现的效果检查容量。
 
 属性增减益接入由原版攻击表和效果表驱动。普通单格、原版条件选人及全体友军效果复用同一条回报路径。构建检查基础效果、已装备的替换效果和时长强化能否用当前协议完整表达。主机在动作结算与交接时回报逐效果时长，客机逐项对齐并在读回后开放输入。已有机制新增技能时，按实际新增的目标模式或副作用补自动回归，共用已验证的双端机制证据。覆盖表仍逐招保留各自的证据范围。
 
@@ -69,8 +69,8 @@ Steam 消息版本与这里的本地 ASCII 格式各自独立。原版结算和�
 以下都在每端隔离 `Binaries/Win64`。房间短令牌是 Steam Lobby 低 48 位或本地随机 48 位的 12 位十六进制值。
 
 - `TSMod_TitlePvP.online`：`steam[-native] <session> <seat> <map> <p1 ids> <p2 ids> <p1 grids> <p2 grids> <p1 facings> <p2 facings>`。配置兼容省略格位/朝向的历史串。标题将校验后的串以前缀 `TSMod.TitlePvP.1` 写到 `TSMod_TitlePvP.request`，关卡一次性读取并清空。`TSMod_TitlePvP.txt` 是本地布阵器文件。
-- `TSMod_TitlePvP.steam-command`：ASCII 单行 `<session> <sequence> <revision> <verb> <target-or-none>`。`native_result` 和 `engine_next` 的目标最大 768 字符，其余目标最大 512 字符。verb 为 `ready/move/undo_move/move_wait/cast/native_begin/native_result/native_abort/native_reject/engine_next/wait/withdraw`。动作序号只增，桥单文件串行，每端独立 ACK。
-- `TSMod_TitlePvP.steam-state`：Python 临时文件后原子替换。Lua 最大读 8192 字节，心跳旧于 12 秒视为失联数据。以管道分段 `header | ready | reach | units | turn_preview | completed | frozen | bulwark | remote | visual`，异常状态桥开启时再附 `| statuses`。实际分隔符两侧无空格。header 严格依次为 `session revision ack failed winner active remain moved undo actionsLeft freeUsed schedule iceTest hostActions engineOrder unixHeartbeat`。随后按顺序附上可选标志 `optional_targets`、`terrain_bridge`、`overheal_bridge`，前置未启用的标志用 0 补齐。winner 0 运行、1/2 胜、3 平，active `0-0` 未开赛，schedule 破折号表示无交接。
+- `TSMod_TitlePvP.steam-command`：ASCII 单行 `<session> <sequence> <revision> <verb> <target-or-none>`。`native_result` 和 `engine_next` 的目标最大 6144 字符，其余目标最大 512 字符。verb 为 `ready/move/undo_move/move_wait/cast/native_begin/native_result/native_abort/native_reject/engine_next/wait/withdraw`。动作序号只增，桥单文件串行，每端独立 ACK。
+- `TSMod_TitlePvP.steam-state`：Python 临时文件后原子替换。Lua 最多接受 16384 字节，心跳旧于 12 秒视为失联数据。以管道分段 `header | ready | reach | units | turn_preview | completed | frozen | bulwark | remote | visual`，异常状态桥开启时再附 `| statuses`。实际分隔符两侧无空格。header 严格依次为 `session revision ack failed winner active remain moved undo actionsLeft freeUsed schedule iceTest hostActions engineOrder unixHeartbeat`。随后按顺序附上可选标志 `optional_targets`、`terrain_bridge`、`overheal_bridge`，前置未启用的标志用 0 补齐。winner 0 运行、1/2 胜、3 平，active `0-0` 未开赛，schedule 破折号表示无交接。
 - 单位段每个记录 `seat-slot,x:y,hp,maxhp,tp,skill,facing`，分号隔开。技能始发 `skill@x:y`，Teleport 为 `skill@sourceX:sourceY@destX:destY`。技能结算目标 `attackFacing@id:oldHP:newHP:oldTP:newTP:x:y:facing;...`，冰箭另附 `@ice` 或 `@dry`。主机权威交接 `id@key:hp:tp:x:y:facing;...` 自首回合起携带单位回报。房间兼容旧首回合的单独活动 id，终局 id 可用 `0-0`。位置交换由目标和两条单位回报表达。
 - 地形段为冰格列表，出现火格时附加 `/火格列表`。隔离融雪试验可再附 `/x:y:revision,...`，用 `-` 补齐前面的空列表。范围火或冰的结算末尾附 `@x:y;x:y;...` 或 `@dry`。启用融雪时，范围火可再附一段 `@x:y;x:y;...`，仅记录这次原版施法后积雪消失且产生积水的格。客机按格和回报版本去重，在读回雪已消失且积水存在后才开放操作。Bulwark 列表为 `id:castRevision:remainingTurns`，视效段记录 revision、actor、facing、effect、sound 及受影响单位的 HP/TP 变化、优先行动提示。Steam wire 和文件 IPC 是独立层。
 
@@ -95,4 +95,4 @@ Steam 消息版本与这里的本地 ASCII 格式各自独立。原版结算和�
 
 `submitOrder` 将 guest 指令写入文件后进入观察模式，允许镜头/光标和本地引擎所在格的单位详情，但只读观察时无下一条提交。等 ACK、主机远程动作/回合交接结束，再从引擎读回 HP、TP、格位和四向朝向。位置对换先拿有效空部署格做临时放置，使用 `SetActorMapGridLocation` 完成两格，再读回以免以旧格开始下一步。此修复已自动验证。客机详情在快照版本变化时关闭，之后可重新检查。未收到回执 20 秒会退出该场，旧命令不会被静默重发。此输入门控用于当前主机权威路径。旧的本端原版攻击租约 `send` 仍用同步返回。
 
-死亡时尝试销毁 actor，当前活动单位延后处理。客机可按启用的模式读回火、冰、积水、清雪、专项异常状态以及逐 ID 增减益。普通单位的集气值由兼容客机按交接版本读写，带关联对象或优先标记时使用只读顺序。完整状态表、陷阱对象和任意地形变化仍属后续范围。
+死亡时尝试销毁 actor，当前活动单位延后处理。客机可按启用的模式读回火、冰、积水、清雪、专项异常状态、逐 ID 增减益和场地对象。本地 `-AllSkills` 可在同一份快照同时读回这些数据、库存及溢出 HP。普通单位的集气值由兼容客机按交接版本读写，带关联对象或优先标记时使用只读顺序。完整状态表及任意地形变化仍属后续范围。

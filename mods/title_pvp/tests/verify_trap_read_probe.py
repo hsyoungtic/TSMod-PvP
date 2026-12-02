@@ -126,6 +126,10 @@ function CheckTrapOnMap(query)
   return -4
 end
 function GetAttackTargetCoordinate() return {X=11, Y=10} end
+function GetAbilityTrapInfo()
+  return {directionTrapObjectName="PREVIEW", spawnTrapObjectName="FORMAL",
+    trapActiveParamName="ACTIVATION", abilityGopId="ABILITY"}
+end
 function BeginPlaySequenceForBattle(actor, _, _, skill)
   owner = actor
   value = skill == "BATTLE_ABILITY_BOOBY_TRAP" and 0 or 1 + 7 * 256 + 65536
@@ -155,6 +159,7 @@ OnEndActiveUnitTurn()
 local removed, removedReason = fieldTrapProbe.read(11, 10, "P020")
 assert(removed == false and removedReason == "absent")
 local logs = table.concat(messages, "\n")
+assert(logs:find("PvP trap setup skill=BATTLE_ABILITY_SPRINGBOARD preview=PREVIEW object=FORMAL activation=ACTIVATION ability=ABILITY", 1, true))
 assert(logs:find("phase=after-cast cell=11:10 kind=damage direction=0 side=0 owner=P009 triggered=false", 1, true))
 assert(logs:find("phase=after-cast cell=11:10 kind=spring direction=7 side=1 owner=P020 triggered=false", 1, true))
 assert(logs:find("phase=after-path cell=11:10 kind=spring direction=7 side=1 owner=P020 triggered=true", 1, true))

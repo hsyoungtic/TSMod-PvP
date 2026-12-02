@@ -7,6 +7,7 @@ import tempfile
 import terrain_lab
 
 
+ICE_WALLS_DEFAULT = True
 BINDING = 0x6389BA
 STUB = 0x58D400
 STUB_END = 0x58D600
@@ -18,7 +19,7 @@ ATTRIBUTE_VTABLES = (0x3BE0E18, 0x3BE0FD8)
 WALL_PREFIX = b"TSMOD_WALL_"
 
 
-def patches():
+def patches(stub=STUB, limit=STUB_END):
     code = bytearray()
     labels = {}
     references = []
@@ -27,7 +28,7 @@ def patches():
         code.extend(bytes.fromhex(hex_bytes))
 
     def mark(label):
-        labels[label] = STUB + len(code)
+        labels[label] = stub + len(code)
 
     def rel32(opcode, target):
         emit(opcode)
@@ -82,16 +83,16 @@ def patches():
     emit("48 8b 01 ba 01 00 00 00 ff 50 08")
     mark("done")
     emit("48 83 c4 38 c3")
-    if STUB + len(code) > STUB_END:
+    if stub + len(code) > limit:
         raise ValueError("Ice wall probe exceeds the stock executable padding")
     for position, target in references:
         address = labels[target] if isinstance(target, str) else target
-        struct.pack_into("<i", code, position, address - (STUB + position + 4))
+        struct.pack_into("<i", code, position, address - (stub + position + 4))
 
     def callback(target):
         return b"\x48\x8d\x05" + struct.pack("<i", target - (BINDING + 7))
 
-    return (BINDING, callback(STOCK_ADD_HP), callback(STUB)), (STUB, b"\xcc" * len(code), bytes(code))
+    return (BINDING, callback(STOCK_ADD_HP), callback(stub)), (stub, b"\xcc" * len(code), bytes(code))
 
 
 def patch_lab_copy(executable: Path, *, terrain_bridge=False):

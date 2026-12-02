@@ -1,14 +1,20 @@
 """Validate untrusted roster proposals without the GUI or game process."""
 
 
-MAX_NATIVE_REPORT_LENGTH = 3072
+MAX_NATIVE_REPORT_LENGTH = 6144
+MAX_TEAM_UNITS = 9
 MAX_BATTLE_FUNDS = 100_000
 DIRECTIONS = {"north", "east", "south", "west"}
 
 
+def team_limit(rules, arena, side):
+    return min(rules["max_units"], len(rules["maps"][arena][side]))
+
+
 def validate_team(rules, arena, side, team):
-    if not isinstance(team, list) or not 1 <= len(team) <= rules["max_units"]:
-        raise ValueError(f'每队需要 1–{rules["max_units"]} 名单位。')
+    limit = team_limit(rules, arena, side)
+    if not isinstance(team, list) or not 1 <= len(team) <= limit:
+        raise ValueError(f'玩家 {side + 1} 需要 1–{limit} 名单位。')
     allowed = set(rules["maps"][arena][side])
     occupied = set()
     spent = 0
@@ -46,8 +52,6 @@ def validate_match(rules, match):
         raise ValueError("比赛需要两支队伍。")
     first, _ = validate_team(rules, arena, 0, teams[0])
     second, _ = validate_team(rules, arena, 1, teams[1])
-    if len(first) != len(second):
-        raise ValueError("双方出战人数必须一致。")
     heroes = [rules["units"][slot["unit"]]["master"] for team in teams for slot in team
               if rules["units"][slot["unit"]]["kind"] == "hero"]
     if len(heroes) != len(set(heroes)):

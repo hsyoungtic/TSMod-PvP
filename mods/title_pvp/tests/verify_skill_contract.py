@@ -445,7 +445,7 @@ def main(folder):
     admission_cases, admission_states, admission_checks = [], 0, 0
     for unit, fighter in rules["units"].items():
         for key, move in fighter["combat"]["native_moves"].items():
-            if (unit, key) in verified:
+            if (unit, key) in verified or move.get("field_object"):
                 continue
             skill = Skill(unit, key, int(move["tp"]))
             for seat in (1, 2):

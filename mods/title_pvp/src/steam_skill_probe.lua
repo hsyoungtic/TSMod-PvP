@@ -3,7 +3,10 @@
 -- inert for normal builds because the marker file is absent.
 -- Enable per runtime with "trace" in TSMod_TitlePvP.skill-probe and list the
 -- local side's casts in TSMod_TitlePvP.skill-cast, one per line:
---   cast <side>-<slot> <SKILL_ID> <x>:<y>
+--   cast <side>-<slot> <SKILL_ID> <x>:<y> (or a live seat-slot target), with optional eight-way dN
+--   cast <side>-<slot> BATTLE_ABILITY_SWAP_DECOY decoy
+--   cast <side>-<slot> basic turret (wait for the opposing turret)
+--   finish (continue with basic attacks after the scripted casts)
 -- The host executes the same native selection sequence the proven guest-order
 -- replay uses; the guest submits a native_begin order to the host.
 if setup and TSModTitlePvPActive and setup.steam
@@ -17,22 +20,39 @@ if setup and TSModTitlePvPActive and setup.steam
     end
     return stockDialog(text, yes, no)
   end
-  local plan = {}
+  local plan, finishMatch = {}, false
   do
     local file = io.open("TSMod_TitlePvP.skill-cast", "rb")
     if file then
       local data = file:read("*a")
       file:close()
       for line in tostring(data):gmatch("[^\r\n]+") do
-        local side, slot, skill, x, y = line:match("^cast%s+(%d+)%-(%d+)%s+([%w_]+)%s+(%d+):(%d+)%s*$")
-        if side then
-          plan[#plan + 1] = {key = side .. "-" .. slot, skill = skill,
-            x = tonumber(x), y = tonumber(y), line = line}
+        if line == "finish" then finishMatch = true end
+        local key, skill, target = line:match("^cast%s+(%d+%-%d+)%s+([%w_]+)%s+([%d:%-]+)%s*$")
+        local direction
+        if not key then
+          key, skill, target = line:match("^cast%s+(%d+%-%d+)%s+(BATTLE_ABILITY_SWAP_DECOY)%s+(decoy)%s*$")
+        end
+        if not key then
+          key, skill, target = line:match("^cast%s+(%d+%-%d+)%s+(basic)%s+(turret)%s*$")
+        end
+        if not key then
+          key, skill, target, direction = line:match("^cast%s+(%d+%-%d+)%s+([%w_]+)%s+([%d:%-]+)%s+d([0-7])%s*$")
+        end
+        if key then
+          plan[#plan + 1] = {key = key, skill = skill, target = target, direction = direction, line = line}
         end
       end
     end
   end
   local used = {}
+  if finishMatch then
+    local stockMessage = BattleOrderMenuMessageDialog
+    function BattleOrderMenuMessageDialog(text, ...)
+      if text == "Steam PvP: Victory" or text == "Steam PvP: Defeat" or text == "Steam PvP: Draw" then return end
+      return stockMessage(text, ...)
+    end
+  end
 
   local function manhattan(a, b)
     local ax, ay = a:match("^(%d+):(%d+)$")
@@ -66,8 +86,26 @@ if setup and TSModTitlePvPActive and setup.steam
   -- Self-only skills (Sprint, Fortress) anchor on the caster's current tile so
   -- the plan does not have to repeat an exact cell after any handoff drift.
   local function targetOf(state, entry, support)
+    if entry.target == "turret" then
+      for _, object in pairs(state.fieldObjects or {}) do
+        if object.kind == "turret" and object.source:sub(1, 1) ~= state.active:sub(1, 1) then
+          return object.cell
+        end
+      end
+      return nil
+    end
+    if support.fieldObject == "decoy_swap" then
+      for _, object in pairs(state.fieldObjects or {}) do
+        if object.kind == "decoy" and object.source == state.active then return object.cell end
+      end
+      return nil
+    end
     if tonumber(support.maximum) == 0 then return state.units[state.active].cell end
-    return entry.x .. ":" .. entry.y
+    if entry.target:find("-", 1, true) then
+      local unit = state.units[entry.target]
+      return unit and unit.hp > 0 and unit.cell or nil
+    end
+    return entry.target
   end
 
   local function inRange(state, target, support)
@@ -87,9 +125,11 @@ if setup and TSModTitlePvPActive and setup.steam
   end
 
   local function cast(api, state, name, entry, support, target)
+    local direction = support.fieldTemplate == "BATTLE_TRAP_SPRING" and (entry.direction or "0")
+    local destination = direction and "d" .. direction or nil
     if setup.seat == 2 and state.hostActions then
       log("PvP steam probe order " .. entry.line .. " active=" .. tostring(state.active))
-      return api.submitOrder(state, "native_begin", entry.skill .. "@" .. target)
+      return api.submitOrder(state, "native_begin", entry.skill .. "@" .. target .. (destination and "@" .. destination or ""))
     end
     local category = entry.skill == "basic" and ATK_CAT_WEAPON or ATK_CAT_ABILITY
     local tx, ty = target:match("^(%d+):(%d+)$")
@@ -116,8 +156,9 @@ if setup and TSModTitlePvPActive and setup.steam
     end
     local outcome = confirm()
     local reserved = api.coordinate(GetAttackTargetCoordinate())
-    if (outcome ~= "UNIT_WORK_END" and outcome ~= "NO_OPTIONAL_EFFECT")
-        or reserved ~= target then
+    local confirmed = direction and outcome == "OPTIONAL_EFFECT_ATTACKTARGET_ROTATE" and api.confirmTrapDirection(direction)
+      or not direction and (outcome == "UNIT_WORK_END" or outcome == "NO_OPTIONAL_EFFECT")
+    if not confirmed or reserved ~= target then
       cancel()
       log("PvP steam probe rejected " .. entry.line .. " confirm=" .. tostring(outcome)
         .. " reserved=" .. tostring(reserved))
@@ -136,11 +177,45 @@ if setup and TSModTitlePvPActive and setup.steam
     local continues = not state.moved or state.actionsLeft > 1 or support.continues
     -- No existing lease: executeNativeAttack sends native_begin itself. The
     -- probe flag in steam_match.lua suppresses the interactive facing prompt.
-    api.execute(state, name, selected, entry.skill, target, continues, support, nil, nil, true)
+    api.execute(state, name, selected, entry.skill, target, continues, support, nil, destination, true)
     return true
   end
 
   local function facing(api, name) return api.directionName(name) or "north" end
+
+  local function fight(state, name, api)
+    local basic = {skill = "basic"}
+    local support = supportFor(api, state, basic)
+    if not support then return "wait", facing(api, name) end
+    local foes = {}
+    for key, unit in pairs(state.units) do
+      if unit.hp > 0 and key:sub(1, 1) ~= state.active:sub(1, 1) then
+        foes[#foes + 1] = key
+      end
+    end
+    table.sort(foes, function(a, b)
+      local origin = state.units[state.active].cell
+      local da, db = manhattan(origin, state.units[a].cell), manhattan(origin, state.units[b].cell)
+      return da == db and a < b or da < db
+    end)
+    if state.actionsLeft > 0 then
+      for _, key in ipairs(foes) do
+        local target = state.units[key].cell
+        if inRange(state, target, support) then
+          basic.line = "basic " .. state.active .. " -> " .. key
+          if cast(api, state, name, basic, support, target) then return nil end
+        end
+      end
+    end
+    if not state.moved and foes[1] then
+      local target = state.units[foes[1]].cell
+      local cell = approach(state, target)
+      if cell and manhattan(cell, target) < manhattan(state.units[state.active].cell, target) then
+        return "move", cell
+      end
+    end
+    return "wait", facing(api, name)
+  end
 
   local function probe(state, name, api)
     local index, entry
@@ -150,7 +225,44 @@ if setup and TSModTitlePvPActive and setup.steam
         break
       end
     end
-    if not entry then return "wait", facing(api, name) end
+    if not entry then
+      if finishMatch then return fight(state, name, api) end
+      return "wait", facing(api, name)
+    end
+    if entry.skill == "move" or entry.skill == "step_trap" then
+      local unit = state.units[state.active]
+      local trapPresent = false
+      for _, object in pairs(state.fieldObjects or {}) do
+        if object.kind == "trap" and object.cell == entry.target then trapPresent = true end
+      end
+      if unit.cell == entry.target or entry.triggerPending and not trapPresent then
+        used[index] = true
+        log("PvP steam probe ok " .. entry.line .. " reached=" .. unit.cell .. " hp=" .. unit.hp)
+        return "wait", facing(api, name)
+      end
+      if entry.skill == "step_trap" and not trapPresent then return "wait", facing(api, name) end
+      if not state.moved then
+        local cell = approach(state, entry.target)
+        if cell and manhattan(cell, entry.target) < manhattan(unit.cell, entry.target) then
+          local leg = unit.cell .. " -> " .. cell
+          if entry.moveLeg == leg then
+            entry.moveAttempts = entry.moveAttempts + 1
+          else
+            entry.moveLeg = leg
+            entry.moveAttempts = 1
+          end
+          if entry.moveAttempts > 2 then
+            used[index] = true
+            log("PvP steam probe reject " .. entry.line .. " repeated move " .. leg)
+            return "wait", facing(api, name)
+          end
+          entry.triggerPending = cell == entry.target and trapPresent
+          return "move", cell
+        end
+      end
+      return "wait", facing(api, name)
+    end
+    if state.actionsLeft <= 0 then return "wait", facing(api, name) end
     local support = supportFor(api, state, entry)
     if not support then
       used[index] = true
@@ -158,7 +270,13 @@ if setup and TSModTitlePvPActive and setup.steam
       return "wait", facing(api, name)
     end
     local target = targetOf(state, entry, support)
-    if support.tp and state.units[state.active].tp < support.tp then
+    if not target then
+      if entry.target == "turret" then return "wait", facing(api, name) end
+      used[index] = true
+      log("PvP steam probe skipped " .. entry.line .. " target unavailable")
+      return "wait", facing(api, name)
+    end
+    if support.tpCost and state.units[state.active].tp < support.tpCost then
       return "wait", facing(api, name)
     end
     if not inRange(state, target, support) then

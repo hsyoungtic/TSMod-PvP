@@ -49,7 +49,7 @@ local function parseRequest(text)
   if not map then map, left, right = text:match("^([a-z0-9]+) ([a-z0-9,]+) ([a-z0-9,]+)$") end
   if not map or not maps[map] then return nil end
   local first, second = parseTeam(left), parseTeam(right)
-  if not first or not second or #first ~= #second then return nil end
+  if not first or not second then return nil end
   -- Native party units use their master ID as the battle actor name.
   local heroes = {}
   for _, roster in ipairs({first, second}) do
@@ -67,6 +67,8 @@ local function parseRequest(text)
     local secondCells = parsePositions(rightCells, #second, validDeployment[map][2], occupied)
     if not firstCells or not secondCells then return nil end
     positions = {firstCells, secondCells}
+  elseif #first > #positions[1] or #second > #positions[2] then
+    return nil
   end
   local facing = {}
   if leftFacing then
@@ -95,9 +97,9 @@ end
 local function readLine(name)
   local file = io.open(name, "rb")
   if not file then return nil end
-  local data = file:read(257)
+  local data = file:read(513)
   file:close()
-  return data and #data <= 256 and data:match("^([^\r\n]+)[\r\n]*$")
+  return data and #data <= 512 and data:match("^([^\r\n]+)[\r\n]*$")
 end
 
 local function log(message)

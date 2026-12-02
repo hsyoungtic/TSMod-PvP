@@ -285,10 +285,11 @@ print("Decoy replay verifies native registry, side, reciprocal occupancy and rem
 if __name__ == "__main__":
     lua = (MOD / "src" / "effects_probe.lua").read_text(encoding="utf-8")
     decoy = (MOD / "src" / "field_decoy_probe.lua").read_text(encoding="utf-8")
+    fields = (MOD / "src" / "field_objects.lua").read_text(encoding="utf-8")
     battle = (ROOT / "mods/tavern_pvp/src/battlebase_append.lua").read_text(encoding="utf-8")
     for script in (SETUP + decoy + lua + CHECK, SETUP + WALL_SETUP + decoy + lua + CHECK_WALL,
                    DECOY_SETUP + decoy + CHECK_DECOY,
-                   DECOY_REPLAY_SETUP + decoy + CHECK_DECOY_REPLAY,
+                   DECOY_REPLAY_SETUP + fields + decoy + CHECK_DECOY_REPLAY,
                    CALLBACK + battle + CHECK_CALLBACK):
         subprocess.run([ROOT / "tools" / "lua51" / "lua51.exe", "-"],
                        input=script.encode("utf-8"), check=True)

@@ -1,9 +1,9 @@
 """Fully scripted dual-end run for the isolated Title PvP lab.
 
 The PAK must come from `build.py --skill-probe`. Both isolated runtimes get the
-marker file and their own cast plan. The title chunk enters the PvP match by
-itself, the match chunk confirms Ready by itself, and the in-game probe performs
-the local casts; the file bridge keeps both engines in sync.
+marker file and their own cast plan. The runner can drive the title and Ready
+menus or wait for the operator. The file bridge keeps both engines in sync
+while the focus keeper lets both isolated windows advance in the background.
 """
 import argparse
 import re
@@ -14,22 +14,26 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 LAB = ROOT / "mods/tavern_pvp/lab/lab.py"
-HOST_BIN = ROOT / "build/pvp_lab/title-pvp/runtime/TRIANGLE_STRATEGY/Binaries/Win64"
-GUEST_BIN = ROOT / "build/pvp_lab/title-pvp-peer/runtime/TRIANGLE_STRATEGY/Binaries/Win64"
+FOCUS_KEEPER = LAB.with_name("focus_keepalive.ps1")
+BIN = Path("runtime/TRIANGLE_STRATEGY/Binaries/Win64")
+EXE = "TRIANGLE_STRATEGY-Win64-Shipping.exe"
 
 
-def prepare(runtime, plan):
+def prepare(runtime, plan, finish_match=False):
     runtime.mkdir(parents=True, exist_ok=True)
     (runtime / "TSMod_TitlePvP.skill-probe").write_text("trace\n", encoding="ascii")
+    lines = ["cast " + entry for entry in plan]
+    if finish_match:
+        lines.append("finish")
     (runtime / "TSMod_TitlePvP.skill-cast").write_text(
-        "\n".join("cast " + entry for entry in plan) + ("\n" if plan else ""), encoding="ascii")
+        "".join(line + "\n" for line in lines), encoding="ascii")
     for name in ("TSMod_TitlePvP.request", "TSMod_TitlePvP.txt", "TSMod_TitlePvP.log"):
         (runtime / name).unlink(missing_ok=True)
 
 
-def launch(pak, extra):
+def launch(pak, directory, extra):
     result = subprocess.run([sys.executable, str(LAB), "launch", "title-pvp",
-                             "--test-pak", str(pak), *extra],
+                             "--test-pak", str(pak), "--out", str(directory), *extra],
                             capture_output=True, text=True)
     if result.stdout:
         sys.stdout.write(result.stdout)
@@ -196,7 +200,7 @@ def count(log, patterns):
         text = log.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return 0
-    return sum(len(re.findall(pattern, text)) for pattern in patterns)
+    return sum(len(re.findall(pattern, text, re.MULTILINE)) for pattern in patterns)
 
 
 def stop(pid):
@@ -215,56 +219,92 @@ def main():
                         help="extra steam_game.py flag (repeatable)")
     parser.add_argument("--host-cast", action="append", default=[])
     parser.add_argument("--guest-cast", action="append", default=[])
+    parser.add_argument("--finish-match", action="store_true", help="continue combat to a natural result")
     parser.add_argument("--enter-seconds", type=float, default=150.0)
+    parser.add_argument("--manual-enter", action="store_true", help="wait for the operator to enter both battles")
     parser.add_argument("--timeout", type=float, default=240.0)
     args = parser.parse_args()
 
     pak = args.pak.resolve()
-    prepare(HOST_BIN, args.host_cast)
-    prepare(GUEST_BIN, args.guest_cast)
-    host_pid = guest_pid = bridge = None
+    lab_out = pak.parent / f"steam-probe-{time.time_ns()}" / "pvp_lab"
+    host_bin, guest_bin = (lab_out / name / BIN for name in ("title-pvp", "title-pvp-peer"))
+    prepare(host_bin, args.host_cast, args.finish_match)
+    prepare(guest_bin, args.guest_cast, args.finish_match)
+    host_pid = guest_pid = bridge = keeper = None
     try:
-        host_pid = launch(pak, ["--optional-host", *args.host_flag])
-        guest_pid = launch(pak, ["--peer", *args.guest_flag])
+        host_pid = launch(pak, lab_out, ["--optional-host", *args.host_flag])
+        guest_pid = launch(pak, lab_out, ["--peer", *args.guest_flag])
+        keeper = subprocess.Popen(
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(FOCUS_KEEPER),
+             "-HostExe", str(host_bin / EXE), "-GuestExe", str(guest_bin / EXE)],
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
         bridge_log = pak.parent / f"steam-probe-bridge-{int(time.time())}.log"
         bridge_out = open(bridge_log, "w", encoding="utf-8")
         bridge = subprocess.Popen(
             [sys.executable, str(pak.parent / "steam_game.py"), str(args.match.resolve()),
-             str(HOST_BIN), str(GUEST_BIN), "--native-attack", "--host-actions",
+             str(host_bin), str(guest_bin), "--native-attack", "--host-actions",
              "--optional-targets", "--lab-timers", *args.bridge_flag],
             cwd=str(pak.parent), stdout=bridge_out, stderr=subprocess.STDOUT, text=True)
         time.sleep(3)
         if bridge.poll() is not None:
             raise SystemExit("bridge exited early: " + bridge_log.read_text(encoding="utf-8", errors="replace"))
-        host_request = HOST_BIN / "TSMod_TitlePvP.request"
-        guest_request = GUEST_BIN / "TSMod_TitlePvP.request"
-        host_log = HOST_BIN / "TSMod_TitlePvP.log"
-        guest_log = GUEST_BIN / "TSMod_TitlePvP.log"
+        if keeper.poll() is not None:
+            raise SystemExit(f"focus keeper exited early: {keeper.returncode}")
+        host_request = host_bin / "TSMod_TitlePvP.request"
+        guest_request = guest_bin / "TSMod_TitlePvP.request"
+        host_log = host_bin / "TSMod_TitlePvP.log"
+        guest_log = guest_bin / "TSMod_TitlePvP.log"
         wait_title(host_pid, host_request, args.enter_seconds)
         wait_title(guest_pid, guest_request, args.enter_seconds)
-        time.sleep(8.0)
-        for pid, log in ((host_pid, host_log), (guest_pid, guest_log)):
-            for _ in range(6):
-                drive_title(pid)
-                time.sleep(3)
-                if count(log, [r"Title selected"]):
-                    break
-                time.sleep(3)
+        if args.manual_enter:
+            print("Both clients are launched. Enter Custom PvP on both clients.", flush=True)
+        else:
+            time.sleep(8.0)
+            for pid, log in ((host_pid, host_log), (guest_pid, guest_log)):
+                for _ in range(6):
+                    drive_title(pid)
+                    time.sleep(3)
+                    if count(log, [r"Title selected"]):
+                        break
+                    time.sleep(3)
         wait_entered(host_pid, host_log, args.enter_seconds)
         wait_entered(guest_pid, guest_log, args.enter_seconds)
-        for _ in range(3):
-            press_enter(host_pid)
-            press_enter(guest_pid)
-            time.sleep(1.5)
+        if not args.manual_enter:
+            for _ in range(3):
+                press_enter(host_pid)
+                press_enter(guest_pid)
+                time.sleep(1.5)
         deadline = time.time() + args.timeout
+        ready = done = ended = rejected = False
         while time.time() < deadline:
+            if keeper.poll() is not None or bridge.poll() is not None:
+                print(f"probe service exited: focus keeper={keeper.poll()} bridge={bridge.poll()}")
+                break
+            if any(count(log, [r"Steam PvP: bridge disconnected"]) for log in (host_log, guest_log)):
+                print("game lost its connection to the file bridge")
+                break
             ready = (count(host_log, [r"PvP steam skill probe ready seat=1"]) > 0
                      and count(guest_log, [r"PvP steam skill probe ready seat=2"]) > 0)
-            done = (count(host_log, [r"PvP steam probe (ok|reject) "]) >= len(args.host_cast)
-                    and count(guest_log, [r"PvP steam probe (ok|reject) "]) >= len(args.guest_cast))
-            if ready and done:
+            if ready and not all(count(log, [rf"PvP steam skill probe ready seat={seat} plan={size}$"])
+                                 for log, seat, size in ((host_log, 1, len(args.host_cast)),
+                                                         (guest_log, 2, len(args.guest_cast)))):
+                print("a client loaded a different number of casts than requested")
+                break
+            patterns = [r"PvP steam probe (ok|reject|skipped) "]
+            done = (count(host_log, patterns) >= len(args.host_cast)
+                    and count(guest_log, patterns) >= len(args.guest_cast))
+            rejected = any(count(log, [r"PvP steam probe (reject|skipped) "]) for log in (host_log, guest_log))
+            ended = all(count(log, [r"Steam PvP: (Victory|Defeat|Draw)"]) for log in (host_log, guest_log))
+            if rejected:
+                print("a scripted cast was rejected or skipped")
+                break
+            if ready and (ended if args.finish_match else done):
                 time.sleep(5)
                 print("probe complete")
+                break
+            if ended:
+                print("match ended before the cast plan completed")
                 break
             time.sleep(2)
         else:
@@ -280,13 +320,16 @@ def main():
             except OSError:
                 pass
         print(f"archived run-{stamp}-*.log in {pak.parent}")
+        if rejected or not (ready and (ended if args.finish_match else done)):
+            raise SystemExit("both clients did not complete the probe")
     finally:
-        if bridge is not None and bridge.poll() is None:
-            bridge.terminate()
-            try:
-                bridge.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                bridge.kill()
+        for process in (keeper, bridge):
+            if process is not None and process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
         try:
             bridge_out.close()
         except (NameError, ValueError):

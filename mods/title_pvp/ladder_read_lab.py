@@ -23,7 +23,9 @@ UNAVAILABLE = -20003
 LAYOUT = -20004
 
 
-def patches():
+def patches(stub=STUB, limit=STUB_END, fallback=None):
+    if fallback is None:
+        fallback = STOCK_COUNT
     code = bytearray()
     labels = {}
     branches = []
@@ -32,7 +34,7 @@ def patches():
         code.extend(bytes.fromhex(instructions))
 
     def mark(label):
-        labels[label] = STUB + len(code)
+        labels[label] = stub + len(code)
 
     def branch(opcode, target):
         emit(opcode)
@@ -44,10 +46,10 @@ def patches():
         code.extend(struct.pack("<i", number))
 
     emit("48 85 c9")
-    branch("0f 84", STOCK_COUNT)
+    branch("0f 84", fallback)
     for index, character in enumerate(b"@L:"):
         emit(f"80 79 {index:02x} {character:02x}")
-        branch("0f 85", STOCK_COUNT)
+        branch("0f 85", fallback)
     emit("0f b6 41 03 85 c0")
     branch("0f 84", "marker")
 
@@ -136,16 +138,16 @@ def patches():
         value(number)
         emit("c3")
 
-    if STUB + len(code) > STUB_END:
+    if stub + len(code) > limit:
         raise ValueError("Ladder probe exceeds its reserved executable padding")
     for position, target in branches:
         destination = labels[target] if isinstance(target, str) else target
-        struct.pack_into("<i", code, position, destination - (STUB + position + 4))
+        struct.pack_into("<i", code, position, destination - (stub + position + 4))
 
     def callback(target):
         return b"\x48\x8d\x05" + struct.pack("<i", target - (BINDING + 7))
 
-    return (BINDING, callback(STOCK_COUNT), callback(STUB)), (STUB, b"\xcc" * len(code), bytes(code))
+    return (BINDING, callback(fallback), callback(stub)), (stub, b"\xcc" * len(code), bytes(code))
 
 
 def _verify_base(executable, data, *, optional_host, trap_read, turret_read):

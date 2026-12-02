@@ -6,7 +6,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from buff_schema import BUFF_IDS
-from match_rules import MAX_NATIVE_REPORT_LENGTH
+from match_rules import MAX_NATIVE_REPORT_LENGTH, MAX_TEAM_UNITS
 from steam_game import read_order, state_line
 from sync_match import Match
 
@@ -436,7 +436,7 @@ def verify_exact_status_receipts(folder):
             assert "精确回报" in str(error)
         else:
             raise AssertionError("Legacy receipt cannot identify the Medina poison variant")
-    keys = [f"{seat}-{slot}" for seat in (1, 2) for slot in (1, 2, 3)]
+    keys = [f"{seat}-{slot}" for seat in (1, 2) for slot in range(1, MAX_TEAM_UNITS + 1)]
     max_units = ";".join(f"{key}:99999:99999:999:999:9999:9999:north" for key in keys)
     max_statuses = ";".join(f"{key}:P9MM00-B9BD23-S9SK23" for key in keys)
     assert len(f"north@{max_units}@S:X;{max_statuses}@O:hit") <= MAX_NATIVE_REPORT_LENGTH

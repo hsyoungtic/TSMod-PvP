@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "map": "hall",
+  "teams": [
+    [
+      {"unit": "p004", "cell": "9:15", "facing": "north"},
+      {"unit": "p005", "cell": "10:15", "facing": "north"},
+      {"unit": "bow", "cell": "11:15", "facing": "north"}
+    ],
+    [
+      {"unit": "p010", "cell": "9:7", "facing": "south"},
+      {"unit": "sword", "cell": "10:7", "facing": "south"}
+    ]
+  ]
+}

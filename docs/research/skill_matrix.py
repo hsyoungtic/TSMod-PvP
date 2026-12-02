@@ -60,7 +60,7 @@ def inventory(deployment, historic_names, zh_names, ledger):
                 if move.get("terrain") in {"ice_tomb", "ice_line"}:
                     route += " --host-actions --terrain-bridge"
                 if move.get("terrain") == "ice_wall":
-                    route = "host/guest --host-actions --effects-test --terrain-bridge --field-objects（隔离回环）"
+                    route = "host/guest（本地回环默认启用）"
                 if move["impact"] == "DELAY_TURN":
                     route += " --host-actions"
                 if move.get("delayed"):

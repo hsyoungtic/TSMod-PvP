@@ -106,7 +106,7 @@ def auto_enter(pid, request, delay):
         user32.PostMessageW(hwnd, 0x0101, vk, 0xC0000000 | down)
         time.sleep(0.15)
 
-    def click_center():
+    def click_center(down=0x0002, up=0x0004):
         focus(hwnd)
         rect = wintypes.RECT()
         user32.GetWindowRect(hwnd, ctypes.byref(rect))
@@ -114,9 +114,9 @@ def auto_enter(pid, request, delay):
         y = (rect.top + rect.bottom) // 2
         user32.SetCursorPos(x, y)
         time.sleep(0.25)
-        user32.mouse_event(0x0002, 0, 0, 0, 0)
+        user32.mouse_event(down, 0, 0, 0, 0)
         time.sleep(0.09)
-        user32.mouse_event(0x0004, 0, 0, 0, 0)
+        user32.mouse_event(up, 0, 0, 0, 0)
 
     deadline = time.time() + 120
     hwnd = None
@@ -134,6 +134,7 @@ def auto_enter(pid, request, delay):
         time.sleep(0.5)
     time.sleep(2.0)
     print(f"auto-enter: window {hwnd:#x}, title loaded={request.exists()}")
+    click_center(0x0008, 0x0010)  # Dismiss the single-window update notice.
 
     def navigate():
         tap(0x0D, 0x1C)      # Enter reveals the title menu

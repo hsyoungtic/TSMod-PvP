@@ -7,15 +7,50 @@ if setup and setup.steam and TSModTitlePvPActive then
   local steamProbeApi
   local steamProbeAuto = false
   function TSModInstallSteamProbe(callback) steamProbeOrder = callback; steamProbeAuto = true end
-  local objectAdapter
+  local objectAdapters, objectReader
   local observedObjects
   local wallCells, releasedWallCells = {}, {}
   local refreshWallMoveRange = false
-  local function fieldObjectAdapter()
-    if not objectAdapter then
-      objectAdapter = setup.seat == 1 and fieldObjects.wallAuthority() or fieldObjects.wallMirror()
+  local function fieldObjectAdapters()
+    if not objectAdapters then
+      objectAdapters = {wall = setup.seat == 1 and fieldObjects.wallAuthority() or fieldObjects.wallMirror()}
+      if setup.seat == 1 then
+        objectAdapters.decoy = fieldObjects.decoyAuthority()
+      else
+        objectAdapters.decoy = fieldObjects.decoyMirror(function(source)
+          local side, slot = source:match("^([12])%-(%d+)$")
+          local fighter = side and setup.teams[tonumber(side)][tonumber(slot)]
+          if not fighter then return end
+          return fighter.level, tonumber(side) == setup.seat and ETeamIdTEAM_A or ETeamIdTEAM_B
+        end)
+      end
+      local function resolveSource(source)
+        local actor = steamActors[source]
+        if not actor then return end
+        return actor.name, tonumber(source:sub(1, 1)) == setup.seat and ETeamIdTEAM_A or ETeamIdTEAM_B
+      end
+      if fieldLadderReplica and fieldLadderReplica.available() then
+        objectAdapters.ladder = setup.seat == 1 and fieldLadderReplica.authority() or fieldLadderReplica.mirror(resolveSource)
+      end
+      if fieldTrapReplica and fieldTrapReplica.available(setup.seat == 2) then
+        objectAdapters.trap = setup.seat == 1 and fieldTrapReplica.authority(setup.map.battlefield, resolveSource)
+          or fieldTrapReplica.mirror(resolveSource)
+      end
+      if fieldTurretReplica and fieldTurretReplica.available(setup.seat == 2) then
+        objectAdapters.turret = setup.seat == 1 and fieldTurretReplica.authority() or fieldTurretReplica.mirror()
+      end
+      for _, kind in ipairs({"ladder", "trap", "turret"}) do
+        local adapter = objectAdapters[kind]
+        if adapter and setup.seat == 1 then
+          local read = adapter.read
+          adapter.read = function(_, _, cast)
+            return read(cast and cast.kind == kind and cast or nil)
+          end
+        end
+      end
+      objectReader = fieldObjects.combine(objectAdapters)
     end
-    return objectAdapter
+    return objectAdapters, objectReader
   end
   local sequence = 0
   local observed = nil
@@ -262,9 +297,9 @@ if setup and setup.steam and TSModTitlePvPActive then
   local function snapshot()
     local file = io.open(stateFile, "rb")
     if not file then return nil end
-    local raw = file:read(8193)
+    local raw = file:read(16385)
     file:close()
-    if not raw or #raw > 8192 then return nil end
+    if not raw or #raw > 16384 then return nil end
     local header, ready, reachable, units, turns, completed, frozen, bulwark, remote, visual =
       raw:match("^([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^\r\n]+)")
     if not header then return nil end
@@ -535,8 +570,8 @@ if setup and setup.steam and TSModTitlePvPActive then
     end
   end
 
-  local function syncExchangedCells(state)
-    if not state.hostActions or setup.seat ~= 2 then return end
+  local function syncExchangedCells(state, decoyAdapter)
+    if not state.hostActions or setup.seat ~= 2 then return true end
     local current, reserved = {}, {}
     for key, unit in pairs(state.units) do
       if unit.hp > 0 then
@@ -545,6 +580,7 @@ if setup and setup.steam and TSModTitlePvPActive then
         reserved[unit.cell] = true
       end
     end
+    for _, object in pairs(state.fieldObjects or {}) do reserved[object.cell] = true end
     local function spareCell()
       for name, map in pairs(maps) do
         if map == setup.map then
@@ -555,6 +591,25 @@ if setup and setup.steam and TSModTitlePvPActive then
                 local occupant = GetActorNameOnMapGrid(tonumber(x), tonumber(y))
                 if not occupant or occupant == "" then return cell end
               end
+            end
+          end
+        end
+      end
+    end
+    if decoyAdapter then
+      local decoys = decoyAdapter.read()
+      if not decoys then return false end
+      for id, object in pairs(decoys) do
+        local desired = state.fieldObjects[id]
+        if desired and desired.cell ~= object.cell then
+          for _, unit in pairs(state.units) do
+            if unit.hp > 0 and unit.cell == object.cell then
+              local staging = spareCell()
+              if not staging then return false end
+              decoyAdapter.move(id, {cell = staging, facing = object.facing})
+              local readback = decoyAdapter.read()
+              if not readback or not readback[id] or readback[id].cell ~= staging then return false end
+              break
             end
           end
         end
@@ -571,6 +626,7 @@ if setup and setup.steam and TSModTitlePvPActive then
         end
       end
     end
+    return true
   end
 
   local function syncTerrain(cells, revision, attempts, read, apply, label)
@@ -743,12 +799,13 @@ if setup and setup.steam and TSModTitlePvPActive then
         end
       end
     end
-    local guestWalls = setup.seat == 2 and state.fieldObjects and fieldObjectAdapter()
-    if guestWalls and not fieldObjects.align(guestWalls, state.fieldObjects, true) then
-      -- A previous wall cell can already be the authoritative destination of a unit.
+    local guestObjects, guestObjectReader
+    if setup.seat == 2 and state.fieldObjects then guestObjects, guestObjectReader = fieldObjectAdapters() end
+    if guestObjects and not fieldObjects.alignByKind(guestObjects, state.fieldObjects, true) then
+      -- A removed object may occupy the authoritative destination of a unit.
       return false
     end
-    syncExchangedCells(state)
+    if not syncExchangedCells(state, guestObjects and guestObjects.decoy) then return false end
     for key, unit in pairs(state.units) do
       local actor = steamActors[key]
       if unit.hp == 0 then
@@ -801,12 +858,12 @@ if setup and setup.steam and TSModTitlePvPActive then
       end
     end
     if not advancingGuestScheduler and not syncCover(state) then aligned = false end
-    local wallsAligned = not guestWalls or fieldObjects.align(guestWalls, state.fieldObjects)
-    if not wallsAligned then
+    local objectsAligned = not guestObjects or fieldObjects.alignByKind(guestObjects, state.fieldObjects)
+    if not objectsAligned then
       aligned = false
     elseif state.fieldObjects then
-      if guestWalls then
-        local receipt = fieldObjects.receipt(guestWalls, setup.map.battlefield)
+      if guestObjectReader then
+        local receipt = fieldObjects.receipt(guestObjectReader, setup.map.battlefield)
         if receipt and receipt ~= observedObjects then
           log("Steam PvP ice walls read back rev=" .. state.revision .. " " .. receipt)
           observedObjects = receipt
@@ -1197,7 +1254,7 @@ if setup and setup.steam and TSModTitlePvPActive then
   end
 
   -- Both native_result and engine_next use the same optional receipt suffixes.
-  local function nativeReceiptSuffix(state, units, statuses, footprint, snowMelt, clearedSnow, wallSource)
+  local function nativeReceiptSuffix(state, units, statuses, footprint, snowMelt, clearedSnow, wallSource, decoySource, fieldCast)
     local suffix = fireExpiryReceipt(state) .. reactionReceipt(state, footprint, snowMelt, clearedSnow)
     if state.statusBridge then suffix = suffix .. statusReceipt(statuses, GetStatusEffectCount("@Q:") == -1) end
     if state.buffRead then
@@ -1206,7 +1263,8 @@ if setup and setup.steam and TSModTitlePvPActive then
       suffix = suffix .. buffs
     end
     if state.fieldObjects then
-      local objects = fieldObjects.receipt(fieldObjectAdapter(), setup.map.battlefield, wallSource)
+      local _, reader = fieldObjectAdapters()
+      local objects = fieldObjects.receipt(reader, setup.map.battlefield, wallSource, decoySource, fieldCast)
       if not objects then return nil end
       if objects ~= observedObjects then
         log("Steam PvP ice walls authority rev=" .. state.revision .. " " .. objects)
@@ -1215,6 +1273,53 @@ if setup and setup.steam and TSModTitlePvPActive then
       suffix = suffix .. objects
     end
     return suffix
+  end
+
+  local function settleRemoteFieldMove(state)
+    local x, y, suffix = state.remote:match("^field_move@(%d+):(%d+)(.*)$")
+    local facing = suffix and suffix:match("^@(%l+)$")
+    if not x or suffix ~= "" and not facing then return send(state, "native_reject") end
+    local before = {}
+    for key, unit in pairs(state.units) do
+      if unit.hp > 0 then
+        local name = steamActors[key].name
+        local hp, tp = nativeStats(name)
+        if hp ~= unit.hp or tp ~= unit.tp or coordinate(GetActorMapGridLocation(name)) ~= unit.cell then
+          return send(state, "native_reject")
+        end
+        before[key] = {hp = hp, tp = tp}
+      end
+    end
+    local moved, trap, interrupted = replayFieldMove({x = tonumber(x), y = tonumber(y)}, true, true)
+    if not moved then return send(state, "native_reject") end
+    local outcome = trap > 0 and "trap" or interrupted and "interrupt" or "arrived"
+    if outcome == "arrived" and facing
+        and not syncPlacement(steamActors[state.active], {cell = x .. ":" .. y, facing = facing}, state.revision) then
+      return send(state, "native_abort")
+    end
+    local entries, units, statuses = {}, {}, {}
+    for key, prior in pairs(before) do
+      local name = steamActors[key].name
+      local hp, tp = nativeStats(name)
+      local cell = hp and hp > 0 and coordinate(GetActorMapGridLocation(name))
+      local direction = hp and hp > 0 and directionName(name)
+      if not hp or hp > 0 and (not cell or not direction) then return send(state, "native_abort") end
+      if hp > 0 and state.statusBridge then
+        local status = statusTurns(name, GetStatusEffectCount("@Q:") == -1)
+        if not status then return send(state, "native_abort") end
+        statuses[#statuses + 1] = key .. ":" .. status
+      end
+      units[key] = {hp = hp}
+      entries[#entries + 1] = string.format("%s:%d:%d:%d:%d:%s:%s", key, prior.hp, hp, prior.tp, tp,
+        cell or state.units[key].cell, direction or "none")
+    end
+    table.sort(entries)
+    local receipt = nativeReceiptSuffix(state, units, statuses)
+    if not receipt then return send(state, "native_abort") end
+    local report = "none@" .. table.concat(entries, ";") .. receipt .. "@MV:" .. outcome
+    log("Steam PvP native move result " .. report)
+    if not send(state, "native_result", report) then return send(state, "native_abort") end
+    return true
   end
 
   local function readNativeTurnSlots(units)
@@ -1806,6 +1911,21 @@ if setup and setup.steam and TSModTitlePvPActive then
       BeginPlaySequenceForBattle(name, index, command.Category, command.InfoGopId)
       log("Steam PvP native sequence returned")
     end
+    if key == "BATTLE_ABILITY_DECOY" then
+      local casterTeam = GetTeamId(name)
+      local decoy = fieldObjects.decoyReplica
+      local bound = decoy.bindTeamAt(target, casterTeam)
+      for _ = 1, 15 do
+        if bound then break end
+        WaitFrame(1)
+        bound = decoy.bindTeamAt(target, casterTeam)
+      end
+      if not bound then
+        log("Steam PvP decoy not registered at " .. target .. " for native team " .. tostring(casterTeam))
+        send(lease, "native_abort")
+        return
+      end
+    end
     local fundsTargetResolved = false
     if not swap then
       if not delayed then
@@ -1951,7 +2071,10 @@ if setup and setup.steam and TSModTitlePvPActive then
     end
     if #melted > 0 then report = report .. "@" .. table.concat(melted, ";") end
     local wallSource = key == "BATTLE_ABILITY_ICE_WALL" and state.active or nil
-    local suffix = nativeReceiptSuffix(state, after, statuses, terrainCells, melted, clearedSnow, wallSource)
+    local decoySource = key == "BATTLE_ABILITY_DECOY" and state.active or nil
+    local fieldCast = support.fieldTemplate and {kind = support.fieldObject, template = support.fieldTemplate,
+      source = state.active, origin = state.units[state.active].cell, cell = target} or nil
+    local suffix = nativeReceiptSuffix(state, after, statuses, terrainCells, melted, clearedSnow, wallSource, decoySource, fieldCast)
     if not suffix then
       log("Steam PvP could not read native receipts after " .. key)
       send(lease, "native_abort")
@@ -1996,8 +2119,22 @@ if setup and setup.steam and TSModTitlePvPActive then
     end
   end
 
+  local function confirmTrapDirection(direction)
+    GhostTrap:Spawn()
+    ChangeAttackTargetRotateTrapMode()
+    WaitFrame(1)
+    local result = CheckTrapOnMap("@D:C" .. direction)
+    local event = remoteConfirmation()
+    local actual = CheckTrapOnMap("@D:R")
+    GhostTrap:Destroy()
+    log("Steam PvP trap direction " .. direction .. " event=" .. tostring(event) .. " read=" .. tostring(actual))
+    return result == tonumber(direction) and event == "UNIT_WORK_END" and actual == result
+  end
+
   local function runRemoteAttack(state, name, fundsScope)
     local key, x, y, dx, dy = state.remote:match("^([A-Za-z0-9_]+)@(%d+):(%d+)@(%d+):(%d+)$")
+    local trapDirection
+    if not key then key, x, y, trapDirection = state.remote:match("^([A-Za-z0-9_]+)@(%d+):(%d+)@d([0-7])$") end
     if not key then key, x, y = state.remote:match("^([A-Za-z0-9_]+)@(%d+):(%d+)$") end
     local support = (steamActors[state.active].nativeSkills or {})[key]
     local function abort(reason)
@@ -2013,6 +2150,9 @@ if setup and setup.steam and TSModTitlePvPActive then
     end
     if (dx ~= nil) ~= (support.secondary == "move") or dx and not state.optionalTargets then
       return abort("secondary target does not match catalog")
+    end
+    if (trapDirection ~= nil) ~= (support.fieldTemplate == "BATTLE_TRAP_SPRING") then
+      return abort("trap direction does not match catalog")
     end
     local category = key == "basic" and ATK_CAT_WEAPON or ATK_CAT_ABILITY
     local commandId = support.commandId
@@ -2035,7 +2175,8 @@ if setup and setup.steam and TSModTitlePvPActive then
     local confirmed = remoteConfirmation()
     local reserved = coordinate(GetAttackTargetCoordinate())
     local primaryConfirmed = dx and confirmed == "OPTIONAL_EFFECT_ATTACKTARGET_MOVE"
-      or not dx and (confirmed == "UNIT_WORK_END" or confirmed == "NO_OPTIONAL_EFFECT")
+      or trapDirection and confirmed == "OPTIONAL_EFFECT_ATTACKTARGET_ROTATE"
+      or not dx and not trapDirection and (confirmed == "UNIT_WORK_END" or confirmed == "NO_OPTIONAL_EFFECT")
     if not primaryConfirmed or reserved ~= target then
       local activeName = sys_info[SysInfo.BATTLE_ACTIVE_UNIT]
       local targetName = GetActorNameOnMapGrid(tonumber(x), tonumber(y))
@@ -2048,10 +2189,18 @@ if setup and setup.steam and TSModTitlePvPActive then
       end
       return abort(tostring(confirmed) .. " reserved=" .. tostring(reserved))
     end
-    if support.swap and IsAssignUnitSelectAbility(commandId) ~= true then
+    local decoySwap = support.fieldObject == "decoy_swap"
+    if decoySwap and GetTeamId(name) == ETeamIdTEAM_B then
+      -- Stock FOR_DECOY selection only accepts native TEAM_A.
+      if not fieldObjects.decoyReplica.isSwapTarget(state.fieldObjects, state.active, target, ETeamIdTEAM_B) then
+        return abort("the confirmed decoy does not match the native registry and owner")
+      end
+    elseif (support.swap or decoySwap) and IsAssignUnitSelectAbility(commandId) ~= true then
       return abort("the engine rejected the swap target")
     end
-    if dx then
+    if trapDirection then
+      if not confirmTrapDirection(trapDirection) then return abort("trap direction confirmation") end
+    elseif dx then
       ChangeAttackTargetMoveMode()
       MoveBattleCursor(tonumber(dx), tonumber(dy))
       Wait(0.1)
@@ -2159,6 +2308,11 @@ if setup and setup.steam and TSModTitlePvPActive then
       message("PvP: this command needs the optional targeting test mode")
       return
     end
+    if type(support) == "table" and support.fieldObject and (not state.hostActions or not state.fieldObjects
+        or support.fieldTemplate and not fieldObjectAdapters()[support.fieldObject]) then
+      message("PvP: this field skill needs the native field bridge")
+      return
+    end
     if type(support) == "table" and support.swap and not state.hostActions then
       message("PvP: this command needs host-owned execution")
       return
@@ -2225,7 +2379,8 @@ if setup and setup.steam and TSModTitlePvPActive then
         return
       end
     end
-    if type(support) == "table" and support.swap and IsAssignUnitSelectAbility(command.InfoGopId) ~= true then
+    if type(support) == "table" and (support.swap or support.fieldObject == "decoy_swap")
+        and IsAssignUnitSelectAbility(command.InfoGopId) ~= true then
       cancelSelection()
       return
     end
@@ -2236,12 +2391,21 @@ if setup and setup.steam and TSModTitlePvPActive then
         if outcome == "OPTIONAL_EFFECT_ATTACKTARGET_MOVE" then
           ChangeAttackTargetMoveMode()
           SetCommonButtonGuideId("COMMON_BTNGUIDE_BATTLE_LOCATION")
+        elseif support.fieldTemplate == "BATTLE_TRAP_SPRING" then
+          GhostTrap:Spawn()
+          ChangeAttackTargetRotateTrapMode()
+          SetCommonButtonGuideId("COMMON_BTNGUIDE_BATTLE_DIRECTION")
         else
           ChangeAttackTargetRotateMode()
           SetCommonButtonGuideId("COMMON_BTNGUIDE_BATTLE_DIRECTION")
         end
         openBattleMenus()
         local extra, selectedDestination = awaitInput(state, nil, true)
+        if support.fieldTemplate == "BATTLE_TRAP_SPRING" then
+          local direction = extra == "UNIT_WORK_END" and CheckTrapOnMap("@D:R")
+          GhostTrap:Destroy()
+          if type(direction) == "number" and direction >= 0 and direction <= 7 then destination = "d" .. direction end
+        end
         log("Steam PvP skill selector " .. key .. " " .. outcome .. " -> " .. tostring(extra))
         confirmed = extra == "UNIT_WORK_END"
         if not confirmed then
@@ -2257,6 +2421,11 @@ if setup and setup.steam and TSModTitlePvPActive then
       if type(support) == "table" and support.secondary == "move" and not destination then
         cancelSelection()
         message("PvP: the game did not confirm a second destination")
+        return
+      end
+      if support.fieldTemplate == "BATTLE_TRAP_SPRING" and not destination then
+        cancelSelection()
+        message("PvP: the game did not confirm a trap direction")
         return
       end
       if state.hostActions and setup.seat == 2 then
@@ -2460,6 +2629,7 @@ if setup and setup.steam and TSModTitlePvPActive then
   local loggedBurnableTerrain = false
   local checkedInventory = false
   steamProbeApi = {order = order, submitOrder = submitOrder, execute = executeNativeAttack,
+    confirmTrapDirection = confirmTrapDirection,
     actors = steamActors, cellKey = cellKey, coordinate = coordinate, directionName = directionName}
   function OnActiveUnitPlayer()
     local nativeActor = sys_info[SysInfo.BATTLE_ACTIVE_UNIT]
@@ -2621,7 +2791,11 @@ if setup and setup.steam and TSModTitlePvPActive then
               local owner = tonumber(state.active:sub(1, 1))
               local balance = state.battleFunds and type(support) == "table" and (support.fundsCost or 0) > 0
                 and state.battleFunds[owner] or nil
-              withBattleFunds(runRemoteAttack, state, nativeActor, balance)
+              if key == "field_move" then
+                settleRemoteFieldMove(state)
+              else
+                withBattleFunds(runRemoteAttack, state, nativeActor, balance)
+              end
             else
               log("Steam PvP host remote active actor mismatch")
               send(state, "native_reject")

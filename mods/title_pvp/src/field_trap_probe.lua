@@ -77,6 +77,13 @@ do
         end
         local x, y = target.X, target.Y
         fieldTrapProbe.report("before-cast", x, y)
+        local info = type(GetAbilityTrapInfo) == "function" and GetAbilityTrapInfo()
+        if type(info) == "table" then
+          log("PvP trap setup skill=" .. skill .. " preview=" .. tostring(info.directionTrapObjectName)
+            .. " object=" .. tostring(info.spawnTrapObjectName)
+            .. " activation=" .. tostring(info.trapActiveParamName)
+            .. " ability=" .. tostring(info.abilityGopId))
+        end
         local function placed(...)
           local key = x .. ":" .. y
           tracked[key] = {key = key, x = x, y = y, owner = actor}

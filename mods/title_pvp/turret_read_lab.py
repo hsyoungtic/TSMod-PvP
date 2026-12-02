@@ -19,7 +19,9 @@ MARKER = -27121
 MAX_ENTRIES = 64
 
 
-def patches():
+def patches(*, stub=None, limit=None, read_hp=False):
+    stub = STUB if stub is None else stub
+    limit = STUB_END if limit is None else limit
     code = bytearray()
     labels = {}
     branches = []
@@ -28,7 +30,7 @@ def patches():
         code.extend(bytes.fromhex(instructions))
 
     def mark(label):
-        labels[label] = STUB + len(code)
+        labels[label] = stub + len(code)
 
     def branch(opcode, target):
         emit(opcode)
@@ -53,7 +55,7 @@ def patches():
     branch("0f 84", "count_request")
 
     # Indexed queries accept exactly one command and two decimal digits.
-    for command in b"IPDAS":
+    for command in (b"IPDASH" if read_hp else b"IPDAS"):
         emit(f"80 fa {command:02x}")
         branch("0f 84", "index_request")
     branch("e9", "invalid")
@@ -101,6 +103,10 @@ def patches():
     emit("80 fa 53")
     branch("0f 84", "sequence_count")
 
+    if read_hp:
+        emit("80 fa 48")
+        branch("0f 84", "hit_points")
+
     # Use the same root transform and conversion as the stock Lua grid
     # reader's non-unit actor path. The conversion only writes the scratch
     # output and returns signed grid coordinates.
@@ -124,6 +130,25 @@ def patches():
         mark(label)
         emit(opcode)
         branch("e9", "return")
+    if read_hp:
+        mark("hit_points")
+        # Retrieve and release the same shared attributes as GetUnitStatus.
+        emit("31 c9 48 89 4c 24 30 48 89 4c 24 38")
+        emit("48 8d 88 20 02 00 00 48 8b 01 48 8d 54 24 30 ff 50 48")
+        emit("c7 44 24 28 ff ff ff ff 48 8b 4c 24 30 48 85 c9")
+        branch("0f 84", "release_attributes")
+        emit("48 8b 01 ff 90 b0 00 00 00 89 44 24 28")
+        mark("release_attributes")
+        emit("48 8b 4c 24 38 48 85 c9")
+        branch("0f 84", "hp_result")
+        emit("83 69 08 01")
+        branch("0f 85", "hp_result")
+        emit("48 8b 01 ff 10 48 8b 4c 24 38 83 69 0c 01")
+        branch("0f 85", "hp_result")
+        emit("48 8b 01 ba 01 00 00 00 ff 50 08")
+        mark("hp_result")
+        emit("8b 44 24 28")
+        branch("e9", "return")
     for label, error in (
         ("absent", -1), ("unavailable", -3), ("layout", -4), ("position_unavailable", -5),
     ):
@@ -136,16 +161,16 @@ def patches():
     result("invalid", -2)
     result("marker", MARKER)
 
-    if STUB + len(code) > STUB_END:
+    if stub + len(code) > limit:
         raise ValueError("Turret probe exceeds its reserved executable padding")
     for position, target in branches:
         destination = labels[target] if isinstance(target, str) else target
-        struct.pack_into("<i", code, position, destination - (STUB + position + 4))
+        struct.pack_into("<i", code, position, destination - (stub + position + 4))
 
     def callback(target):
         return b"\x48\x8d\x05" + struct.pack("<i", target - (BINDING + 7))
 
-    return (BINDING, callback(STOCK_CHECK), callback(STUB)), (STUB, b"\xcc" * len(code), bytes(code))
+    return (BINDING, callback(STOCK_CHECK), callback(stub)), (stub, b"\xcc" * len(code), bytes(code))
 
 
 def _verify_base(executable, data, *, optional_host, trap_read):

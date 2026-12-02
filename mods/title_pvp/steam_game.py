@@ -178,6 +178,7 @@ def main():
     parser.add_argument("--turn-preview", action="store_true", help="verify the isolated host action queue reader")
     parser.add_argument("--native-turn-bar", action="store_true", help="verify the isolated guest CT and action queue bridge")
     parser.add_argument("--field-objects", action="store_true", help="enable native ice wall snapshots")
+    parser.add_argument("--field-bridges", action="store_true", help="verify both isolated field manager bridges")
     inventory = parser.add_mutually_exclusive_group()
     inventory.add_argument("--inventory-probe", action="store_true", help="verify both isolated inventory probes")
     inventory.add_argument("--inventory-bridge", action="store_true", help="enable isolated host-owned item skills")
@@ -195,10 +196,10 @@ def main():
         parser.error("--terrain-bridge requires --host-actions and --effects-test")
     if args.overheal_bridge and not args.host_actions:
         parser.error("--overheal-bridge requires --host-actions")
-    if args.status_bridge and (not args.host_actions or args.overheal_bridge):
+    if args.status_bridge and (not args.host_actions or (args.overheal_bridge and not args.terrain_bridge)):
         parser.error("--status-bridge requires host actions and excludes the overheal lab")
     if args.buff_read and (not args.host_actions or not args.ice_test
-                          or args.overheal_bridge):
+                          or (args.overheal_bridge and not args.terrain_bridge)):
         parser.error("--buff-read requires host actions and effects mode, without overheal patches")
     if args.move_read and (not args.host_actions or args.status_bridge
                            or args.terrain_bridge or args.overheal_bridge):
@@ -206,17 +207,46 @@ def main():
     inventory_enabled = args.inventory_probe or args.inventory_bridge
     if args.native_turn_bar and not args.turn_preview:
         parser.error("--native-turn-bar requires --turn-preview")
-    if args.turn_preview and (not args.host_actions or any((args.overheal_bridge, args.move_read,
-                              inventory_enabled)) or (args.terrain_bridge and args.status_bridge)):
+    if args.turn_preview and (not args.host_actions or args.move_read
+                              or ((args.overheal_bridge or inventory_enabled) and not args.terrain_bridge)):
         parser.error("--turn-preview requires a compatible host-actions runtime")
-    if args.field_objects and (not args.terrain_bridge or inventory_enabled or args.status_bridge
-                               or args.overheal_bridge or args.buff_read or args.move_read):
+    if args.field_objects and (not args.terrain_bridge or args.move_read):
         parser.error("Ice wall snapshots require a dedicated terrain bridge match")
-    if inventory_enabled and (not args.host_actions or args.terrain_bridge
-                              or args.overheal_bridge or args.buff_read or args.move_read):
-        parser.error("Inventory options require host actions without terrain, overheal, buff or move patches")
+    if args.field_bridges and not args.field_objects:
+        parser.error("--field-bridges requires --field-objects")
+    if inventory_enabled and (not args.host_actions or args.move_read
+                              or ((args.overheal_bridge or args.buff_read) and not args.terrain_bridge)):
+        parser.error("Inventory options require a compatible host-actions runtime")
+    combined = args.terrain_bridge and (
+        inventory_enabled or args.overheal_bridge or (args.status_bridge and args.buff_read)
+        or (args.field_objects and (args.status_bridge or args.buff_read)))
     try:
-        if args.turn_preview:
+        if combined:
+            from field_bridge_section import verify_battle_bridge
+            options = dict(status_bridge=args.status_bridge, buff_read=args.buff_read,
+                           field_bridges=args.field_bridges, inventory_bridge=inventory_enabled)
+            if inventory_enabled or args.field_bridges or args.buff_read:
+                verify_battle_bridge(args.host / EXE, optional_targeting=args.optional_targets,
+                                     turn_preview=args.turn_preview, field_objects=False, **options)
+            elif args.turn_preview:
+                from turn_preview_lab import verify_turn_preview_bridge
+                verify_turn_preview_bridge(args.host / EXE, optional_targeting=args.optional_targets,
+                                           status_bridge=args.status_bridge, terrain_bridge=True)
+            elif args.status_bridge:
+                from status_duration_lab import verify_status_duration_bridge
+                verify_status_duration_bridge(args.host / EXE, optional_host=args.optional_targets,
+                                              terrain_bridge=True)
+            else:
+                from terrain_lab import verify_terrain_bridge
+                verify_terrain_bridge(args.host / EXE, optional_host=args.optional_targets)
+            verify_battle_bridge(args.guest / EXE, turn_preview=args.native_turn_bar,
+                                 field_objects=args.field_objects, overheal_bridge=args.overheal_bridge, **options)
+        elif args.field_bridges:
+            from field_bridge_section import verify_battle_bridge
+            verify_battle_bridge(args.host / EXE, optional_targeting=args.optional_targets,
+                                 turn_preview=args.turn_preview)
+            verify_battle_bridge(args.guest / EXE, turn_preview=args.native_turn_bar)
+        elif args.turn_preview:
             from turn_preview_lab import verify_turn_preview_bridge
             verify_turn_preview_bridge(args.host / EXE, optional_targeting=args.optional_targets,
                                        status_bridge=args.status_bridge, terrain_bridge=args.terrain_bridge,
@@ -227,7 +257,8 @@ def main():
                                            buff_read=args.buff_read)
             elif args.status_bridge:
                 from status_write_lab import verify_status_write_bridge
-                verify_status_write_bridge(args.guest / EXE, buff_read=args.buff_read)
+                verify_status_write_bridge(args.guest / EXE, terrain_bridge=args.terrain_bridge,
+                                           buff_read=args.buff_read)
             elif args.field_objects:
                 from wall_hp_lab import verify_wall_hp_bridge
                 verify_wall_hp_bridge(args.guest / EXE, terrain_bridge=True)
@@ -274,7 +305,7 @@ def main():
         elif args.optional_targets:
             from optional_host import verify_host_bridge
             verify_host_bridge(args.host / EXE)
-        if args.overheal_bridge:
+        if args.overheal_bridge and not combined:
             from overheal_lab import verify_overheal_bridge
             verify_overheal_bridge(args.guest / EXE, terrain_bridge=args.terrain_bridge)
     except (OSError, ValueError) as error:
@@ -286,7 +317,8 @@ def main():
                   optional_targets=args.optional_targets, handoff_seconds=120 if args.lab_timers else 20,
                   native_seconds=120 if args.lab_timers else 45, terrain_bridge=args.terrain_bridge,
                   overheal_bridge=args.overheal_bridge, status_bridge=args.status_bridge, buff_read=args.buff_read,
-                  inventory_bridge=args.inventory_bridge, field_objects=args.field_objects)
+                  inventory_bridge=args.inventory_bridge, field_objects=args.field_objects,
+                  field_bridges=args.field_bridges)
     lobby = secrets.randbits(48)
     bridges = [GameBridge(path, rules, setup, lobby, seat, match, native=args.native_attack,
                           native_turn_bar=seat == 2 and args.native_turn_bar)

@@ -13,7 +13,7 @@ STUB = 0x58D400
 ADD_HP = 0xDDA4C0
 
 
-def patches():
+def patches(stub_rva=STUB):
     # This replaces only the call inside AddHP. At entry RCX is the battle unit,
     # EDX is the integer Lua argument, and R8D already contains the stock false flag.
     # Reserve 65537..131071 for absolute positive HP. A tail call keeps the
@@ -26,12 +26,12 @@ def patches():
         "2b 91 08 04 00 00"      # sub edx, [rcx + 0x408]
         "41 b8 01 00 00 00"      # mov r8d, 1
     )
-    stub += host.jump(STUB + len(stub), ADD_HP)
+    stub += host.jump(stub_rva + len(stub), ADD_HP)
 
     def call(target):
         return b"\xe8" + struct.pack("<i", target - (ENTRY + 5))
 
-    return (ENTRY, call(ADD_HP), call(STUB)), (STUB, b"\xcc" * len(stub), stub)
+    return (ENTRY, call(ADD_HP), call(stub_rva)), (stub_rva, b"\xcc" * len(stub), stub)
 
 
 def apply_patches(data, *, reverse=False):
