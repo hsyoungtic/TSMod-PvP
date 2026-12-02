@@ -26,12 +26,34 @@ do
     if angle < -180 or angle > 180 then angle = (angle + 180) % 360 - 180 end
     return {kind = "turret", template = template, cell = entry.x .. ":" .. entry.y,
       facing = facing, hp = hp, turns = 0, nativeId = entry.id,
-      turretYaw = math.floor(angle * 100 + 0.5) + 18000}
+      turretYaw = math.floor(angle * 100 + 0.5) + 18000}, entry.slot
   end
 
-  function fieldTurretReplica.authority()
+  local function bindCamp(slot, team)
+    local command = team == ETeamIdTEAM_A and "L" or "M"
+    local expected = team == ETeamIdTEAM_A and 0 or 1
+    local actual = nativeCheck(string.format("@U:%s%02d", command, slot))
+    return actual == expected, actual
+  end
+
+  function fieldTurretReplica.authority(resolveSource)
     local id, source, nativeId, serial = nil, nil, nil, 0
-    return {read = function(cast)
+    local function register(cast)
+      local current, slot = read(false)
+      if not current then return false, "new tower unavailable" end
+      if current.cell ~= cast.cell or current.nativeId == nativeId then
+        return false, "unexpected tower " .. tostring(current.nativeId) .. " at " .. current.cell
+      end
+      local caster = resolveSource(cast.source)
+      local team = caster and GetTeamId(caster)
+      if team ~= ETeamIdTEAM_A and team ~= ETeamIdTEAM_B then return false, "caster team=" .. tostring(team) end
+      local bound, actual = bindCamp(slot, team)
+      if not bound then return false, "caster team=" .. tostring(team) .. " turret camp=" .. tostring(actual) end
+      serial = serial + 1
+      id, source, nativeId = "U" .. serial, cast.source, current.nativeId
+      return true
+    end
+    local function receipt(cast)
       local current = read(false)
       if current == nil then return nil end
       if not current then
@@ -39,23 +61,20 @@ do
         id, source, nativeId = nil, nil, nil
         return {}
       end
-      if cast then
-        if current.cell ~= cast.cell or current.nativeId == nativeId then return nil end
-        serial = serial + 1
-        id, source, nativeId = "U" .. serial, cast.source, current.nativeId
-      elseif current.nativeId ~= nativeId then
+      if current.nativeId ~= nativeId or cast and (current.cell ~= cast.cell or source ~= cast.source) then
         return nil
       end
       current.source = source
       return {[id] = current}
-    end}
+    end
+    return {register = register, read = receipt}
   end
 
-  function fieldTurretReplica.mirror()
-    local id, source, spawning, removing
+  function fieldTurretReplica.mirror(resolveSource)
+    local id, source, team, spawning, removing, campBound
     return {
       read = function()
-        local current = read(true)
+        local current, slot = read(true)
         if current == nil then return nil end
         if not current then
           if spawning then
@@ -66,6 +85,10 @@ do
           return {}
         end
         if not id or removing then return nil end
+        if not campBound then
+          if not bindCamp(slot, team) then return nil end
+          campBound = true
+        end
         spawning = false
         current.source = source
         return {[id] = current}
@@ -74,7 +97,10 @@ do
         local x, y = object.cell:match("^(%d+):(%d+)$")
         x, y = tonumber(x), tonumber(y)
         if not x or not y or GetActorNameOnMapGrid(x, y) or read(true) ~= false then return end
-        id, source, spawning = key, object.source, true
+        local _, localTeam = resolveSource(object.source)
+        if localTeam ~= ETeamIdTEAM_A and localTeam ~= ETeamIdTEAM_B then return end
+        id, source, team, spawning = key, object.source, localTeam, true
+        campBound = false
         SpawnUnit(replica, template, "BATTLE_UNITPARAM_OBJECT_TURRET", x, y, object.facing, 0, 0)
       end,
       update = function(key, object)

@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 
 import inventory_lab as inventory
+import optional_host as host
 
 
 RVA = 0x58AB000
@@ -92,6 +93,29 @@ def remove(data, size, *, status_bridge=False):
         struct.pack_into(encoding, data, offset, stock)
 
 
+def missing_preview_patches(stub):
+    from keystone import KS_ARCH_X86, KS_MODE_64, Ks
+
+    entry = 0x10A9548
+    stock = bytes.fromhex("80 b8 a5 00 00 00 00")
+    # The stock null branch already zeroes the predicted HP and TP deltas.
+    # Supply neutral preview flags and magnitude, then use its common cleanup.
+    code, _ = Ks(KS_ARCH_X86, KS_MODE_64).asm(f"""
+        test rax, rax
+        jz missing
+        cmp byte ptr [rax+0xa5], 0
+        jmp {entry + len(stock):#x}
+    missing:
+        xor ecx, ecx
+        xorps xmm0, xmm0
+        jmp 0x10A957A
+    """, stub, as_bytes=True)
+    return (
+        (entry, stock, host.jump(entry, stub) + b"\x90" * 2),
+        (stub, b"\xcc" * len(code), code),
+    )
+
+
 def battle_patches(peer, *, turn_preview=False, status_bridge=False, buff_read=False,
                    field_objects=True, field_bridges=True, inventory_bridge=False, overheal_bridge=False):
     import ladder_read_lab as ladder_read
@@ -109,6 +133,8 @@ def battle_patches(peer, *, turn_preview=False, status_bridge=False, buff_read=F
 
     base = start((peer and status_bridge) or inventory_bridge)
     modifications = []
+    if peer:
+        modifications.append(missing_preview_patches(base + 0x400))
     if buff_read:
         modifications.append(buffs.patches(write=peer, status_bridge=status_bridge,
                                            stub=base + BRIDGE_SIZE, limit=base + 0x2450))
@@ -126,7 +152,7 @@ def battle_patches(peer, *, turn_preview=False, status_bridge=False, buff_read=F
         fallback = inventory.COMBINED_STUB
     ladder_slot, trap_slot = base, base + 0x200
     ladder_writer, trap_writer, direction = base + 0x600, base + 0xC00, base + 0x1200
-    turret_slot, turret_writer = base + 0x1800, base + 0x1B00
+    turret_slot, turret_writer = base + 0x1800, base + 0x1B40
     modifications.extend((
         ladder_read.patches(ladder_slot, trap_slot, fallback),
         trap_read.patches(trap_slot, base + 0x400),

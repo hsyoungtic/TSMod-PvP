@@ -40,7 +40,8 @@ if setup and setup.steam and TSModTitlePvPActive then
           or fieldTrapReplica.mirror(resolveSource)
       end
       if fieldTurretReplica and fieldTurretReplica.available(setup.seat == 2) then
-        objectAdapters.turret = setup.seat == 1 and fieldTurretReplica.authority() or fieldTurretReplica.mirror()
+        objectAdapters.turret = setup.seat == 1 and fieldTurretReplica.authority(resolveSource)
+          or fieldTurretReplica.mirror(resolveSource)
       end
       for _, kind in ipairs({"ladder", "trap", "turret"}) do
         local adapter = objectAdapters[kind]
@@ -2245,6 +2246,8 @@ if setup and setup.steam and TSModTitlePvPActive then
     SetBattleCursorVisibility(false)
     CloseMenuBattleAll()
     if swap then SwapUnitPosition(name, exchangeTarget) end
+    local fieldCast = support.fieldTemplate and {kind = support.fieldObject, template = support.fieldTemplate,
+      source = state.active, origin = state.units[state.active].cell, cell = target} or nil
     if delayed then
       sys_info[SysInfo.ATTACK_COMMAND_USED] = 1
       sys_info[SysInfo.BATTLE_UNIT_TURN_ACTED] = 1
@@ -2269,6 +2272,21 @@ if setup and setup.steam and TSModTitlePvPActive then
       log("Steam PvP native sequence returned")
       if support.stockItem and not state.doubleItemPending then
         AddTP(name, -support.doubleTP)
+      end
+    end
+    if fieldCast and fieldCast.kind == "turret" then
+      local turret = fieldObjectAdapters().turret
+      local registered, reason
+      for _ = 1, 15 do
+        if not turret then break end
+        registered, reason = turret.register(fieldCast)
+        if registered then break end
+        WaitFrame(1)
+      end
+      if not registered then
+        log("Steam PvP turret camp registration failed at " .. target .. ": " .. (reason or "bridge unavailable"))
+        send(lease, "native_abort")
+        return
       end
     end
     if key == "BATTLE_ABILITY_DECOY" then
@@ -2438,8 +2456,6 @@ if setup and setup.steam and TSModTitlePvPActive then
     if #melted > 0 then report = report .. "@" .. table.concat(melted, ";") end
     local wallSource = key == "BATTLE_ABILITY_ICE_WALL" and state.active or nil
     local decoySource = key == "BATTLE_ABILITY_DECOY" and state.active or nil
-    local fieldCast = support.fieldTemplate and {kind = support.fieldObject, template = support.fieldTemplate,
-      source = state.active, origin = state.units[state.active].cell, cell = target} or nil
     local suffix = nativeReceiptSuffix(state, after, statuses, terrainCells, melted, clearedSnow, wallSource, decoySource, fieldCast)
     if not suffix then
       log("Steam PvP could not read native receipts after " .. key)

@@ -64,7 +64,8 @@ def verify_native_reader():
     manager = ctypes.create_string_buffer(0x50)
     actor_vtable = (c_address * 10)()
     attributes_vtable = (c_address * 23)()
-    attributes = (c_address * 1)(ctypes.addressof(attributes_vtable))
+    attributes = ctypes.create_string_buffer(0x410)
+    struct.pack_into("<Q", attributes, 0, ctypes.addressof(attributes_vtable))
     attribute_refs = (c_int * 4)(0, 0, 1, 1)
     members = (c_address * 2)()
     active = False
@@ -110,18 +111,33 @@ def verify_native_reader():
     def get_hp(_):
         return 511
 
+    @ctypes.WINFUNCTYPE(None, c_address, c_int)
+    def set_camp(address, camp):
+        ctypes.c_uint8.from_address(address + 0x40E).value = camp
+
+    @ctypes.WINFUNCTYPE(None, c_address, c_int)
+    def set_faction(address, faction):
+        ctypes.c_uint8.from_address(address + 0x104).value = faction
+
+    @ctypes.WINFUNCTYPE(c_int, c_address)
+    def get_team(address):
+        return ctypes.c_uint8.from_address(address + 0x104).value - 1
+
     actor_vtable[0x48 // 8] = ctypes.cast(get_attributes, c_address).value
     attributes_vtable[0xB0 // 8] = ctypes.cast(get_hp, c_address).value
     callbacks = {
         "STOCK_CHECK": stock,
         "GET_MANAGER": get_manager,
         "WORLD_TO_GRID": world_to_grid,
+        "SET_TURRET_CAMP": set_camp,
+        "SET_UNIT_FACTION": set_faction,
+        "GET_UNIT_TEAM": get_team,
     }
     destinations = {
-        name: turret_read_lab.STUB + 0x300 + index * 16 for index, name in enumerate(callbacks)
+        name: turret_read_lab.STUB + 0x340 + index * 16 for index, name in enumerate(callbacks)
     }
     with patch.multiple(turret_read_lab, **destinations):
-        _, (_, _, executable_code) = turret_read_lab.patches(limit=turret_read_lab.STUB + 0x300, read_hp=True)
+        _, (_, _, executable_code) = turret_read_lab.patches(limit=turret_read_lab.STUB + 0x340, read_hp=True)
 
     kernel = ctypes.windll.kernel32
     kernel.VirtualAlloc.argtypes = (c_address, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_uint32)
@@ -151,6 +167,14 @@ def verify_native_reader():
         assert read(b"@U:A00") == 2 and read(b"@U:S00") == 1
         assert read(b"@U:H00") == 511 and attribute_refs[2] == 1
         assert read(b"@U:H01") == -1
+        assert read(b"@U:M00") == -1
+        attributes[0x104] = b"\x04"
+        assert read(b"@U:M00") == 1 and attributes[0x40E] == b"\x01"
+        assert read(b"@U:L00") == 0 and attributes[0x40E] == b"\x00"
+        attributes[0x104] = b"\x01"
+        assert read(b"@U:M00") == 1 and attributes[0x104] == b"\x02"
+        assert read(b"@U:L00") == 0 and attributes[0x104] == b"\x01"
+        assert read(b"@U:M01") == -1 and attribute_refs[2] == 1
         assert conversions == [(237.5, 487.5, 11)]
         assert manager[0x38] == b"\x01"
         set_members(moved_turret)
@@ -310,9 +334,66 @@ assert(logs:find("phase=after-damage-trigger active= slots=0", 1, true))
                    input=setup + source + checks, text=True, check=True)
 
 
+def verify_camp_registration():
+    setup = """
+ETeamIdTEAM_A, ETeamIdTEAM_B = 0, 1
+local entry, actor
+local camps = {}
+local function resolveSource(source)
+  assert(source == "2-1")
+  return "Jens", ETeamIdTEAM_A
+end
+function CheckAndActivationTrapOnMap(command)
+  if command == "@U:W" then return -27123 end
+  if command == "@U:L00" or command == "@U:M00" then
+    local team = command == "@U:L00" and ETeamIdTEAM_A or ETeamIdTEAM_B
+    camps[#camps + 1] = {actor, team}
+    return team
+  end
+  assert(command == "@U:H00")
+  return 511
+end
+local fieldTurretReadProbe = {
+  marker = function() return true end,
+  read = function() return {entry} end,
+}
+function GetActorNameOnMapGrid() return actor end
+function GetActorDirectionOnMap() return 0 end
+function GetTeamId(name)
+  assert(name == "Jens")
+  return ETeamIdTEAM_B
+end
+function SpawnUnit(name) assert(name == "TSMOD_TURRET_MIRROR") end
+"""
+    checks = """
+local authority = fieldTurretReplica.authority(resolveSource)
+local cast = {cell = "9:10", source = "2-1"}
+assert(not authority.register(cast))
+entry, actor = {id = 17, slot = 0, x = 9, y = 10, direction = 0}, "NativeTower"
+assert(authority.register(cast))
+assert(not authority.register(cast))
+assert(#camps == 1 and camps[1][1] == actor and camps[1][2] == ETeamIdTEAM_B)
+local object = assert(authority.read(cast).U1)
+assert(object.source == "2-1")
+
+local mirror = fieldTurretReplica.mirror(resolveSource)
+entry, actor = nil, nil
+mirror.create("U1", object)
+assert(mirror.read() == nil)
+entry, actor = {id = 21, slot = 0, x = 9, y = 10, direction = 0}, "TSMOD_TURRET_MIRROR"
+assert(mirror.read().U1.source == "2-1")
+assert(mirror.read().U1 and #camps == 2)
+assert(camps[2][1] == actor and camps[2][2] == ETeamIdTEAM_A)
+"""
+    source = (MOD / "src/field_turret_replica.lua").read_text(encoding="utf-8")
+    subprocess.run([ROOT / "tools/lua51/lua51.exe", "-"],
+                   input=setup + source + checks, text=True, check=True)
+
+
 if __name__ == "__main__":
     verify_pe()
     verify_native_reader()
     verify_replica_queue()
     verify_lua()
-    print("Turret probe passed PE, Win64 read and queue dispatch, and Lua observation checks.")
+    verify_camp_registration()
+    print("Turret probe passed PE, Win64 dispatch, Lua observation and both-seat camp registration.")

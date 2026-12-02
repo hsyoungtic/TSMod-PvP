@@ -15,6 +15,9 @@ STUB_END = 0x58D800
 STOCK_CHECK = 0xED7D90
 GET_MANAGER = 0xF8C730
 WORLD_TO_GRID = 0xF88090
+SET_TURRET_CAMP = 0xDEE2C0
+SET_UNIT_FACTION = 0xDEE2E0
+GET_UNIT_TEAM = 0xDE4F60
 MARKER = -27121
 MAX_ENTRIES = 64
 
@@ -55,7 +58,7 @@ def patches(*, stub=None, limit=None, read_hp=False):
     branch("0f 84", "count_request")
 
     # Indexed queries accept exactly one command and two decimal digits.
-    for command in (b"IPDASH" if read_hp else b"IPDAS"):
+    for command in (b"IPDASHLM" if read_hp else b"IPDAS"):
         emit(f"80 fa {command:02x}")
         branch("0f 84", "index_request")
     branch("e9", "invalid")
@@ -104,8 +107,9 @@ def patches(*, stub=None, limit=None, read_hp=False):
     branch("0f 84", "sequence_count")
 
     if read_hp:
-        emit("80 fa 48")
-        branch("0f 84", "hit_points")
+        for command in b"HLM":
+            emit(f"80 fa {command:02x}")
+            branch("0f 84", "attributes")
 
     # Use the same root transform and conversion as the stock Lua grid
     # reader's non-unit actor path. The conversion only writes the scratch
@@ -131,13 +135,35 @@ def patches(*, stub=None, limit=None, read_hp=False):
         emit(opcode)
         branch("e9", "return")
     if read_hp:
-        mark("hit_points")
+        mark("attributes")
         # Retrieve and release the same shared attributes as GetUnitStatus.
         emit("31 c9 48 89 4c 24 30 48 89 4c 24 38")
         emit("48 8d 88 20 02 00 00 48 8b 01 48 8d 54 24 30 ff 50 48")
         emit("c7 44 24 28 ff ff ff ff 48 8b 4c 24 30 48 85 c9")
         branch("0f 84", "release_attributes")
+        emit("8b 54 24 20 80 fa 48")
+        branch("0f 85", "set_camp")
         emit("48 8b 01 ff 90 b0 00 00 00 89 44 24 28")
+        branch("e9", "release_attributes")
+        mark("set_camp")
+        # The registry identifies the turret actor. Stock construction can
+        # represent it as either a camp gimmick or a regular team unit.
+        emit("80 b9 04 01 00 00 04")
+        branch("0f 85", "set_team")
+        emit("83 ea 4c")
+        branch("e8", SET_TURRET_CAMP)
+        emit("48 8b 4c 24 30 0f b6 81 0e 04 00 00")
+        branch("e9", "store_camp")
+        mark("set_team")
+        emit("0f b6 81 04 01 00 00 83 e8 01 83 f8 01")
+        branch("0f 87", "release_attributes")
+        emit("83 ea 4b")
+        branch("e8", SET_UNIT_FACTION)
+        emit("48 8b 4c 24 30")
+        branch("e8", GET_UNIT_TEAM)
+        emit("0f b6 c0")
+        mark("store_camp")
+        emit("89 44 24 28")
         mark("release_attributes")
         emit("48 8b 4c 24 38 48 85 c9")
         branch("0f 84", "hp_result")
