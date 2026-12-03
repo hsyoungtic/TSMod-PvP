@@ -968,11 +968,79 @@ function readBody(req) {
   });
 }
 
-function createServer(draft, page) {
-  const session = (req) => {
+class RoomStore {
+  constructor(catalog, seconds) {
+    this.catalog = catalog;
+    this.seconds = seconds;
+    this.rooms = new Map();
+    this.tokens = new Map();
+    setInterval(() => this.prune(), 10 * 60 * 1000).unref();
+  }
+
+  create() {
+    const room = new Draft(this.catalog, this.seconds);
+    room.touched = Date.now();
+    this.rooms.set(room.code, room);
+    if (this.rooms.size > 200) {
+      const oldest = [...this.rooms.values()].sort((a, b) => a.touched - b.touched)[0];
+      if (oldest) this.drop(oldest.code);
+    }
+    return room;
+  }
+
+  drop(code) {
+    const room = this.rooms.get(code);
+    if (!room) return;
+    for (const token of Object.values(room.tokens)) this.tokens.delete(token);
+    this.rooms.delete(code);
+  }
+
+  prune() {
+    const cutoff = Date.now() - 6 * 60 * 60 * 1000;
+    for (const [code, room] of this.rooms) {
+      if (room.touched < cutoff) this.drop(code);
+    }
+  }
+
+  tick() {
+    for (const room of this.rooms.values()) room.tick();
+  }
+
+  join(code) {
+    const supplied = String(code ?? '').toUpperCase();
+    if (!supplied) {
+      const room = this.create();
+      const { token, seat } = room.join('');
+      this.tokens.set(token, room);
+      return { token, seat };
+    }
+    for (const room of this.rooms.values()) {
+      const matched = safeEqual(supplied, room.code)
+        || [1, 2].some((seat) => safeEqual(supplied, room.invites[seat] || ''));
+      if (matched) {
+        const { token, seat } = room.join(supplied);
+        this.tokens.set(token, room);
+        room.touched = Date.now();
+        return { token, seat };
+      }
+    }
+    throw new ValueError('房间码错误');
+  }
+
+  get(token) {
+    const room = this.tokens.get(token);
+    if (room) room.touched = Date.now();
+    return room;
+  }
+}
+
+function createServer(rooms, page) {
+  const resolve = (req) => {
     const header = req.headers.authorization ?? '';
     const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : '';
-    return draft.seat(token);
+    const room = rooms.get(token);
+    if (!room) throw new PermissionError('请先加入房间');
+    return { room, seat: room.seat(token) };
   };
 
   return http.createServer(async (req, res) => {
@@ -984,7 +1052,8 @@ function createServer(draft, page) {
         }
         if (req.url === '/state') {
           try {
-            reply(res, 200, draft.view(session(req)));
+            const { room, seat } = resolve(req);
+            reply(res, 200, room.view(seat));
           } catch (error) {
             if (error instanceof PermissionError) reply(res, 401, { error: error.message });
             else throw error;
@@ -993,8 +1062,8 @@ function createServer(draft, page) {
         }
         if (req.url === '/export.zip') {
           try {
-            session(req);
-            const files = draft.exportFiles();
+            const { room } = resolve(req);
+            const files = room.exportFiles();
             reply(res, 200, zipFiles(files), 'application/zip', {
               'Content-Disposition': 'attachment; filename="TSMod_TitlePvP_draft.zip"',
             });
@@ -1029,7 +1098,7 @@ function createServer(draft, page) {
       if (req.url === '/join' && data && typeof data === 'object'
           && !Array.isArray(data) && typeof data.code === 'string') {
         try {
-          const { token, seat } = draft.join(data.code.trim());
+          const { token, seat } = rooms.join(data.code.trim());
           reply(res, 200, { token, seat });
         } catch (error) {
           if (error instanceof ValueError) reply(res, 400, { error: error.message });
@@ -1040,9 +1109,9 @@ function createServer(draft, page) {
 
       if (req.url === '/action') {
         try {
-          const seat = session(req);
-          draft.command(seat, data);
-          reply(res, 200, draft.view(seat));
+          const { room, seat } = resolve(req);
+          room.command(seat, data);
+          reply(res, 200, room.view(seat));
         } catch (error) {
           if (error instanceof PermissionError) reply(res, 401, { error: error.message });
           else if (error instanceof ValueError) reply(res, 400, { error: error.message });
@@ -1053,9 +1122,9 @@ function createServer(draft, page) {
 
       if (req.url === '/export') {
         try {
-          const seat = session(req);
+          const { room, seat } = resolve(req);
           if (seat !== 1) throw new ValueError('只有房主可以写入导出目录');
-          draft.exportFiles();
+          room.exportFiles();
           throw new ValueError('服务端未配置导出目录');
         } catch (error) {
           if (error instanceof PermissionError) reply(res, 401, { error: error.message });
@@ -1079,27 +1148,25 @@ function main() {
   const pagePath = existsSync(path.join(HERE, 'draft.html'))
     ? path.join(HERE, 'draft.html') : path.join(HERE, '..', 'draft.html');
   const page = readFileSync(pagePath);
-  let draft;
+  let store;
   try {
-    draft = new Draft(loadCatalog(catalog), process.env.DRAFT_SECONDS
-      ? Number.parseInt(process.env.DRAFT_SECONDS, 10) : null);
+    const seconds = process.env.DRAFT_SECONDS
+      ? Number.parseInt(process.env.DRAFT_SECONDS, 10) : null;
+    store = new RoomStore(loadCatalog(catalog), seconds);
   } catch (error) {
     console.error(`无法读取规则目录 ${catalog}: ${error.message}`);
     process.exit(1);
   }
   const port = Number.parseInt(process.env.PORT ?? '8000', 10);
   const host = process.env.HOST ?? '0.0.0.0';
-  const server = createServer(draft, page);
+  const server = createServer(store, page);
   server.on('error', (error) => {
     console.error(`服务启动失败: ${error.message}`);
     process.exit(1);
   });
-  setInterval(() => draft.tick(), 500);
+  setInterval(() => store.tick(), 500).unref();
   server.listen(port, host, () => {
-    console.log(`http://${host}:${port}/  房间码 ${draft.code}`);
-    for (const [seat, invite] of Object.entries(draft.invites)) {
-      console.log(`玩家 ${seat}: ${invite}`);
-    }
+    console.log(`http://${host}:${port}/  等待创建房间`);
   });
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.on(signal, () => server.close(() => process.exit(0)));
