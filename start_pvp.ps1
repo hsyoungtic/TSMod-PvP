@@ -8,6 +8,7 @@
     pwsh -File .\start_pvp.ps1 -Pak build\title_pvp_xxx\TitlePvP_P.pak -Match docs\test-fixtures\demo-status.json -StatusBridge
     pwsh -File .\start_pvp.ps1 -AllSkills
     pwsh -File .\start_pvp.ps1 -SteamHost
+    pwsh -File .\start_pvp.ps1 -SteamHost -NoDraft
     pwsh -File .\start_pvp.ps1 -SteamGuest
     pwsh -File .\start_pvp.ps1 -NoBridge
 #>
@@ -17,6 +18,9 @@ param(
     [string]$Match,
     [switch]$ChooseMatch,
     [string]$MatchDirectory,
+    [switch]$NoDraft,
+    [string]$DraftUrl = 'https://37njhcia072r01wwk6l.traesite.cn',
+    [int]$DraftTimeoutMinutes = 180,
     [switch]$StatusBridge,
     [switch]$BuffRead,
     [switch]$SkillBridge,
@@ -48,6 +52,8 @@ if (($ChooseMatch -or $MatchDirectory) -and ($steamPeer -or $NoBridge)) {
     throw '-ChooseMatch 和 -MatchDirectory 仅用于主机房间桥'
 }
 $showMatchMenu = -not ($steamPeer -or $NoBridge) -and ($ChooseMatch -or $MatchDirectory -or -not $Match)
+if ($NoDraft -and -not $SteamHost) { throw '-NoDraft 仅用于 Steam 主机' }
+$useDraft = $SteamHost -and -not $NoDraft -and -not ($Match -or $ChooseMatch -or $MatchDirectory)
 if ($steamMode) {
     if ($NoBridge -or $StockAiTargeting -or $NoNativeTurnBar) {
         throw 'Steam 跨机入口要求全技能桥、AI 选格和原版行动条'
@@ -106,6 +112,31 @@ if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
     throw '未找到 py 启动器，需要 Python 3.11+'
 }
 
+$keystoneReady = $false
+try {
+    py -c "import keystone" 2>$null | Out-Null
+    $keystoneReady = $LASTEXITCODE -eq 0
+} catch { }
+if (-not $keystoneReady) {
+    Write-Host '缺少 keystone-engine，正在自动安装 0.9.2...' -ForegroundColor DarkYellow
+    try { py -m pip install --disable-pip-version-check keystone-engine==0.9.2 } catch { }
+    try {
+        py -c "import keystone" 2>$null | Out-Null
+        $keystoneReady = $LASTEXITCODE -eq 0
+    } catch { }
+    if (-not $keystoneReady) {
+        Write-Host '当前 pip 源不可用，改用官方 PyPI 重试...' -ForegroundColor DarkYellow
+        try { py -m pip install --disable-pip-version-check --index-url https://pypi.org/simple keystone-engine==0.9.2 } catch { }
+        try {
+            py -c "import keystone" 2>$null | Out-Null
+            $keystoneReady = $LASTEXITCODE -eq 0
+        } catch { }
+    }
+    if (-not $keystoneReady) {
+        throw 'keystone-engine 自动安装失败，请手动运行 py -m pip install keystone-engine==0.9.2'
+    }
+}
+
 $pakPath = (Resolve-Path -LiteralPath $Pak).Path
 Write-Host "使用构建：$pakPath" -ForegroundColor DarkGray
 $buildDir = Split-Path $pakPath -Parent
@@ -160,14 +191,50 @@ if ($MatchDirectory) {
     }
     $matchMenuOptions += '--match-directory', $matchDirectoryPath
 }
-if (-not $steamPeer) {
-    if (-not $Match) { $Match = Join-Path $buildDir 'demo-teleport.json' }
-    $matchPath = (Resolve-Path -LiteralPath $Match).Path
-}
-
 $running = Get-Process 'TRIANGLE_STRATEGY-Win64-Shipping' -ErrorAction SilentlyContinue
 if ($running) {
     throw '检测到游戏已在运行。请先关闭所有 Triangle Strategy 窗口再启动。'
+}
+
+if ($useDraft) {
+    $downloads = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
+    if (-not $downloads -or -not (Test-Path -LiteralPath $downloads)) {
+        $downloads = Join-Path $env:USERPROFILE 'Downloads'
+    }
+    $started = Get-Date
+    Start-Process $DraftUrl
+    Write-Host "已打开竞价页面：$DraftUrl" -ForegroundColor Cyan
+    Write-Host '完成竞价或随机开局后点「下载 ZIP」，脚本会自动提取对局并启动游戏；加 -NoDraft 可恢复本地选择页。' -ForegroundColor DarkGray
+    $deadline = $started.AddMinutes($DraftTimeoutMinutes)
+    $archive = $null
+    while ((Get-Date) -lt $deadline) {
+        $candidate = Get-ChildItem -LiteralPath $downloads -Filter 'TSMod_TitlePvP*.zip' -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.LastWriteTime -ge $started.AddSeconds(-10) } |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($candidate -and $candidate.Length -gt 0) {
+            $size = $candidate.Length
+            Start-Sleep -Seconds 2
+            $stable = Get-Item -LiteralPath $candidate.FullName -ErrorAction SilentlyContinue
+            if ($stable -and $stable.Length -eq $size) { $archive = $stable; break }
+        }
+        Start-Sleep -Seconds 2
+    }
+    if (-not $archive) { throw "等待竞价导出超时（$DraftTimeoutMinutes 分钟）" }
+    $handoff = Join-Path $PSScriptRoot 'build\draft_handoff'
+    Remove-Item -Recurse -Force $handoff -ErrorAction SilentlyContinue
+    Expand-Archive -LiteralPath $archive.FullName -DestinationPath $handoff -Force
+    $matchFile = Get-ChildItem -LiteralPath $handoff -Filter 'TSMod_TitlePvP.match.json' -Recurse |
+        Select-Object -First 1
+    if (-not $matchFile) { throw '竞价压缩包里没有 TSMod_TitlePvP.match.json' }
+    $Match = $matchFile.FullName
+    $showMatchMenu = $false
+    $matchMenuOptions = @()
+    Write-Host "已读取竞价对局：$($archive.Name)" -ForegroundColor Green
+}
+
+if (-not $steamPeer) {
+    if (-not $Match) { $Match = Join-Path $buildDir 'demo-teleport.json' }
+    $matchPath = (Resolve-Path -LiteralPath $Match).Path
 }
 
 # 上一个启动脚本的残留桥会和新桥抢同一组 IPC 文件，必须先清理。
