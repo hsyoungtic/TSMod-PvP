@@ -184,6 +184,27 @@ foreach ($bridge in $staleBridges) {
 }
 $keeperScript = Join-Path $PSScriptRoot 'mods/tavern_pvp/lab/focus_keepalive.ps1'
 
+function Invoke-PvPBridge($BridgeFile, [string[]]$BridgeArguments) {
+    $pwshExe = (Get-Process -Id $PID).Path
+    $gameName = 'TRIANGLE_STRATEGY-Win64-Shipping.exe'
+    $keeperArguments = "-NoProfile -ExecutionPolicy Bypass -File `"$keeperScript`""
+    if (-not $steamPeer) {
+        $hostExe = Join-Path $hostBin $gameName
+        $keeperArguments += " -HostExe `"$hostExe`""
+    }
+    if (-not $SteamHost) {
+        $guestExe = Join-Path $guestBin $gameName
+        $keeperArguments += " -GuestExe `"$guestExe`""
+    }
+    $keeper = Start-Process $pwshExe -ArgumentList $keeperArguments -WindowStyle Hidden -PassThru
+    try {
+        py $BridgeFile @BridgeArguments
+        if ($LASTEXITCODE -ne 0) { throw "PvP 房间桥退出，代码 $LASTEXITCODE" }
+    } finally {
+        Stop-Process -Id $keeper.Id -Force -ErrorAction SilentlyContinue
+    }
+}
+
 # 原版 PAK 与实验目录可能跨磁盘，无法硬链接；为两个隔离运行时预先建立符号链接。
 $gamePak = (py -c "import sys; sys.path.insert(0, 'tools'); import paths; print(paths.game_pak())" | Select-Object -Last 1)
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($gamePak)) {
@@ -276,8 +297,7 @@ if ($steamMode) {
     Write-Host '启动 Steam 全技能隔离运行时，请保持本窗口运行。' -ForegroundColor Cyan
     py mods/tavern_pvp/lab/lab.py launch title-pvp --test-pak $pakPath @runtimeOptions
     if ($LASTEXITCODE -ne 0) { throw 'Steam 隔离运行时启动失败' }
-    py $steamPath @steamOptions
-    if ($LASTEXITCODE -ne 0) { throw "Steam 房间桥退出，代码 $LASTEXITCODE" }
+    Invoke-PvPBridge $steamPath $steamOptions
     return
 }
 
@@ -299,15 +319,4 @@ if ($showMatchMenu -and (Test-Path -LiteralPath (Join-Path $buildDir 'match_pick
 Write-Host '文件桥保持本窗口运行，Ctrl+C 结束。' -ForegroundColor Yellow
 if ($NoBridge) { return }
 
-$pwshExe = (Get-Process -Id $PID).Path
-$gameName = 'TRIANGLE_STRATEGY-Win64-Shipping.exe'
-$hostExe = Join-Path $hostBin $gameName
-$guestExe = Join-Path $guestBin $gameName
-$keeper = Start-Process $pwshExe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$keeperScript`" -HostExe `"$hostExe`" -GuestExe `"$guestExe`"" `
-    -WindowStyle Hidden -PassThru
-try {
-    py $bridgePath $matchPath $hostBin $guestBin @bridgeOptions
-    if ($LASTEXITCODE -ne 0) { throw "文件桥退出，代码 $LASTEXITCODE" }
-} finally {
-    Stop-Process -Id $keeper.Id -Force -ErrorAction SilentlyContinue
-}
+Invoke-PvPBridge $bridgePath (@($matchPath, $hostBin, $guestBin) + $bridgeOptions)

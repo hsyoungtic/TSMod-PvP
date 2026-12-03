@@ -3,9 +3,16 @@
 # 只发 WM_ACTIVATEAPP 和 WM_ACTIVATE：WM_SETFOCUS 会重置 Slate 的控件焦点，
 # 导致切窗后移动预览和技能菜单消失。补发频率需要足够高，否则失焦窗口仍会暂停。
 param(
-    [Parameter(Mandatory)][string]$HostExe,
-    [Parameter(Mandatory)][string]$GuestExe
+    [string]$HostExe,
+    [string]$GuestExe
 )
+
+$executables = @(
+    foreach ($path in @($HostExe, $GuestExe)) {
+        if ($path) { [IO.Path]::GetFullPath($path) }
+    }
+)
+if ($executables.Count -eq 0) { throw '至少需要一个隔离游戏 EXE 路径' }
 
 Add-Type @"
 using System;
@@ -19,8 +26,8 @@ public class FocusKeeper {
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
 
-  public static void Run(string hostExe, string guestExe) {
-    IntPtr[] handles = new IntPtr[2];
+  public static void Run(string[] executables) {
+    IntPtr[] handles = new IntPtr[0];
     int tick = 0;
     while (true) {
       if (tick-- <= 0) {
@@ -30,8 +37,7 @@ public class FocusKeeper {
           using (p) {
             try {
               string path = p.MainModule.FileName;
-              if (String.Equals(path, hostExe, StringComparison.OrdinalIgnoreCase) ||
-                  String.Equals(path, guestExe, StringComparison.OrdinalIgnoreCase)) {
+              if (Array.Exists(executables, exe => String.Equals(path, exe, StringComparison.OrdinalIgnoreCase))) {
                 IntPtr h = p.MainWindowHandle;
                 if (h != IntPtr.Zero) found.Add(h);
               }
@@ -58,4 +64,4 @@ public class FocusKeeper {
   }
 }
 "@
-[FocusKeeper]::Run([IO.Path]::GetFullPath($HostExe), [IO.Path]::GetFullPath($GuestExe))
+[FocusKeeper]::Run($executables)
