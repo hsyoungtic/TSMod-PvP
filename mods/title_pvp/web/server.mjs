@@ -6,7 +6,7 @@ import http from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { deflateRawSync } from 'node:zlib';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -257,6 +257,8 @@ class Draft {
     this.budget = Math.trunc(rules.budget);
     this.maxUnits = Math.trunc(rules.draft_max_units ?? rules.max_units);
     this.itemSlots = Math.trunc(rules.draft.item_slots ?? 0);
+    this.rounds = this.maxUnits * 2;
+    this.randomUnits = 5;
     this.items = rules.draft.items;
     this.map = Object.keys(rules.maps)[0];
     this.phase = 'lobby';
@@ -278,6 +280,7 @@ class Draft {
     this.logs = [];
     this.auctions = [];
     this.exportDir = false;
+    this.randomMode = false;
   }
 
   newPlayer() {
@@ -398,6 +401,8 @@ class Draft {
       case 'ready': this.ready(seat); break;
       case 'reset': this.reset(seat); break;
       case 'withdraw': this.withdraw(seat); break;
+      case 'random': this.setRandom(seat, target); break;
+      case 'settings': this.setSettings(seat, target); break;
       default: throw new ValueError('未知指令');
     }
   }
@@ -408,9 +413,85 @@ class Draft {
     if (Object.keys(this.tokens).length !== 2 || !('1' in this.tokens) || !('2' in this.tokens)) {
       throw new ValueError('需要两名玩家都加入');
     }
+    if (!this.randomMode) {
+      const zones = this.rules.maps[this.map];
+      if (zones[0].length < this.maxUnits || zones[1].length < this.maxUnits) {
+        throw new ValueError('该地图部署区放不下角色上限，请换图或调低上限');
+      }
+    }
     this.unitRound = 0;
     this.itemRound = 0;
-    this.beginUnitRound();
+    if (this.randomMode) this.beginRandom();
+    else this.beginUnitRound();
+  }
+
+  setSettings(seat, value) {
+    if (seat !== 1) throw new ValueError('只有房主可以修改设置');
+    if (this.phase !== 'lobby') throw new ValueError('开局后不能修改设置');
+    if (!value || typeof value !== 'object') throw new ValueError('设置无效');
+    const read = (key, lo, hi) => {
+      const number = Number(value[key]);
+      if (!Number.isInteger(number) || number < lo || number > hi) {
+        throw new ValueError(`${key} 需在 ${lo} 到 ${hi} 之间`);
+      }
+      return number;
+    };
+    this.budget = read('budget', 1000, 20000);
+    this.rounds = read('rounds', 1, 20);
+    this.maxUnits = read('max_units', 1, 9);
+    this.itemSlots = read('item_slots', 0, 8);
+    this.seconds = read('seconds', 10, 180);
+    this.randomUnits = read('random_units', 1, 9);
+    for (const number of [1, 2]) this.players[number].budget = this.budget;
+    this.record(`房主修改设置 · 金币 ${this.budget} · 轮数 ${this.rounds} · 角色上限 ${this.maxUnits} · 道具 ${this.itemSlots} · 随机 ${this.randomUnits}`);
+  }
+
+  setRandom(seat, value) {
+    if (seat !== 1) throw new ValueError('只有房主可以切换随机模式');
+    if (this.phase !== 'lobby') throw new ValueError('竞拍开始后不能切换随机模式');
+    if (typeof value !== 'boolean') throw new ValueError('随机模式开关无效');
+    this.randomMode = value;
+    this.record(value ? '房主开启随机模式' : '房主关闭随机模式');
+  }
+
+  beginRandom() {
+    const count = this.randomUnits;
+    const heroes = Object.entries(this.rules.units)
+      .filter(([, unit]) => unit.kind === 'hero').map(([key]) => key);
+    const need = count * 2;
+    if (heroes.length < need) throw new ValueError('英雄数量不足，无法随机开局');
+    for (let i = heroes.length - 1; i > 0; i -= 1) {
+      const j = randomInt(i + 1);
+      [heroes[i], heroes[j]] = [heroes[j], heroes[i]];
+    }
+    const picked = heroes.slice(0, need);
+    const maps = Object.keys(this.rules.maps).filter((key) => {
+      const zones = this.rules.maps[key];
+      return zones[0].length >= count && zones[1].length >= count;
+    });
+    if (!maps.length) throw new ValueError(`没有地图能放下 ${count} 个单位`);
+    this.map = maps[randomInt(maps.length)];
+    for (const seat of [1, 2]) {
+      const keys = picked.slice((seat - 1) * count, seat * count);
+      const player = this.players[seat];
+      player.roster = keys.map((key) => ({
+        unit: key, cell: null, facing: DEFAULT_FACING[seat],
+      }));
+      player.items = [];
+      player.ready = false;
+      const cost = keys.reduce((sum, key) => sum + this.unitPrice(key), 0);
+      if (player.budget < cost) throw new ValueError('金币不足以随机这么多单位');
+      player.budget -= cost;
+      for (const key of keys) this.owner[key] = seat;
+    }
+    this.unitRound = 0;
+    this.itemRound = 0;
+    this.nominator = null;
+    this.nomination = null;
+    this.bids = {};
+    this.deadline = null;
+    this.phase = 'deploy';
+    this.record(`随机模式 · ${this.mapName()} · 双方各 ${count} 名英雄`);
   }
 
   changeMap(seat, key) {
@@ -431,7 +512,7 @@ class Draft {
 
   beginUnitRound() {
     const candidates = this.candidates();
-    if (!candidates.length || this.unitRound >= this.maxUnits * 2) {
+    if (!candidates.length || this.unitRound >= this.rounds) {
       this.beginItems();
       return;
     }
@@ -803,17 +884,26 @@ class Draft {
       joined: Object.keys(this.tokens).map(Number).sort((a, b) => a - b),
       phase: this.phase,
       revision: this.revision,
+      random_mode: this.randomMode,
       title: this.mapName(),
       map: this.map,
       maps: Object.entries(this.rules.arenas).map(([key, arena]) => ({ key, name: arena.name ?? key })),
       zones: this.rules.maps[this.map],
-      battlefield: Object.keys(this.rules.battlefield[this.map] ?? {}).sort(),
+      battlefield: { ...(this.rules.battlefield[this.map] ?? {}) },
       available_units: this.availableUnits(seat),
       available_items: this.availableItems(),
       export_dir: this.exportDir,
       budget: this.budget,
       max_units: this.maxUnits,
       item_slots: this.itemSlots,
+      settings: {
+        budget: this.budget,
+        rounds: this.rounds,
+        max_units: this.maxUnits,
+        item_slots: this.itemSlots,
+        seconds: this.seconds,
+        random_units: this.randomUnits,
+      },
       unit_round: this.unitRound,
       item_round: this.itemRound,
       units,

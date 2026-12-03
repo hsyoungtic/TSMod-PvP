@@ -13,6 +13,7 @@ from ipaddress import ip_address
 import json
 import math
 from pathlib import Path
+import random
 import secrets
 import ssl
 from threading import BoundedSemaphore, Lock
@@ -100,6 +101,8 @@ class Draft:
         self.budget = int(rules["budget"])
         self.max_units = int(rules.get("draft_max_units", rules["max_units"]))
         self.item_slots = int(rules["draft"].get("item_slots", 0))
+        self.rounds = self.max_units * 2
+        self.random_units = 5
         self.items = rules["draft"]["items"]
         self.map = next(iter(rules["maps"]))
         self.phase = "lobby"
@@ -118,6 +121,7 @@ class Draft:
         self.logs = []
         self.auctions = []
         self.export_dir = False
+        self.random_mode = False
 
     def new_player(self):
         return dict(budget=self.budget, roster=[], items=[], ready=False)
@@ -216,6 +220,10 @@ class Draft:
             self.reset(seat)
         elif action == "withdraw":
             self.withdraw(seat)
+        elif action == "random":
+            self.set_random(seat, target)
+        elif action == "settings":
+            self.set_settings(seat, target)
         else:
             raise ValueError("未知指令")
 
@@ -226,9 +234,84 @@ class Draft:
             raise ValueError("竞拍已经开始")
         if set(self.tokens) != {1, 2}:
             raise ValueError("需要两名玩家都加入")
+        if not self.random_mode:
+            zones = self.rules["maps"][self.map]
+            if len(zones[0]) < self.max_units or len(zones[1]) < self.max_units:
+                raise ValueError("该地图部署区放不下角色上限，请换图或调低上限")
         self.unit_round = 0
         self.item_round = 0
-        self.begin_unit_round()
+        if self.random_mode:
+            self.begin_random()
+        else:
+            self.begin_unit_round()
+
+    def set_settings(self, seat, value):
+        if seat != 1:
+            raise ValueError("只有房主可以修改设置")
+        if self.phase != "lobby":
+            raise ValueError("开局后不能修改设置")
+        if not isinstance(value, dict):
+            raise ValueError("设置无效")
+
+        def read(key, low, high):
+            raw = value.get(key)
+            if type(raw) is not int or not low <= raw <= high:
+                raise ValueError(f"{key} 需在 {low} 到 {high} 之间")
+            return raw
+
+        self.budget = read("budget", 1000, 20000)
+        self.rounds = read("rounds", 1, 20)
+        self.max_units = read("max_units", 1, 9)
+        self.item_slots = read("item_slots", 0, 8)
+        self.seconds = read("seconds", 10, 180)
+        self.random_units = read("random_units", 1, 9)
+        for number in (1, 2):
+            self.players[number]["budget"] = self.budget
+        self.record(f"房主修改设置 · 金币 {self.budget} · 轮数 {self.rounds} · "
+                    f"角色上限 {self.max_units} · 道具 {self.item_slots} · 随机 {self.random_units}")
+
+    def set_random(self, seat, value):
+        if seat != 1:
+            raise ValueError("只有房主可以切换随机模式")
+        if self.phase != "lobby":
+            raise ValueError("竞拍开始后不能切换随机模式")
+        if not isinstance(value, bool):
+            raise ValueError("随机模式开关无效")
+        self.random_mode = value
+        self.record("房主开启随机模式" if value else "房主关闭随机模式")
+
+    def begin_random(self):
+        count = self.random_units
+        heroes = [key for key, unit in self.rules["units"].items() if unit["kind"] == "hero"]
+        if len(heroes) < count * 2:
+            raise ValueError("英雄数量不足，无法随机开局")
+        picked = random.sample(heroes, count * 2)
+        maps = [key for key, zones in self.rules["maps"].items()
+                if len(zones[0]) >= count and len(zones[1]) >= count]
+        if not maps:
+            raise ValueError(f"没有地图能放下 {count} 个单位")
+        self.map = random.choice(maps)
+        for seat in (1, 2):
+            keys = picked[(seat - 1) * count:seat * count]
+            player = self.players[seat]
+            player["roster"] = [dict(unit=key, cell=None, facing=DEFAULT_FACING[seat])
+                                for key in keys]
+            player["items"] = []
+            player["ready"] = False
+            cost = sum(self.unit_price(key) for key in keys)
+            if player["budget"] < cost:
+                raise ValueError("金币不足以随机这么多单位")
+            player["budget"] -= cost
+            for key in keys:
+                self.owner[key] = seat
+        self.unit_round = 0
+        self.item_round = 0
+        self.nominator = None
+        self.nomination = None
+        self.bids = {}
+        self.deadline = None
+        self.phase = "deploy"
+        self.record(f"随机模式 · {self.map_name()} · 双方各 {count} 名英雄")
 
     def change_map(self, seat, key):
         if seat != 1:
@@ -248,7 +331,7 @@ class Draft:
 
     def begin_unit_round(self):
         candidates = self._candidates()
-        if not candidates or self.unit_round >= self.max_units * 2:
+        if not candidates or self.unit_round >= self.rounds:
             self.begin_items()
             return
         preferred = 1 if self.unit_round % 2 == 0 else 2
@@ -567,18 +650,22 @@ class Draft:
             joined=sorted(self.tokens),
             phase=self.phase,
             revision=self.revision,
+            random_mode=self.random_mode,
             title=self.map_name(),
             map=self.map,
             maps=[dict(key=key, name=arena.get("name", key))
                   for key, arena in self.rules["arenas"].items()],
             zones=self.rules["maps"][self.map],
-            battlefield=sorted(self.rules["battlefield"].get(self.map, {})),
+            battlefield=dict(self.rules["battlefield"].get(self.map, {})),
             available_units=self.available_units(seat),
             available_items=self.available_items(),
             export_dir=self.export_dir,
             budget=self.budget,
             max_units=self.max_units,
             item_slots=self.item_slots,
+            settings=dict(budget=self.budget, rounds=self.rounds, max_units=self.max_units,
+                          item_slots=self.item_slots, seconds=self.seconds,
+                          random_units=self.random_units),
             unit_round=self.unit_round,
             item_round=self.item_round,
             units={key: dict(name=unit["name"], kind=unit["kind"], price=int(unit["price"]),

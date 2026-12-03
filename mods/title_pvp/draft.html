@@ -242,6 +242,19 @@ button:disabled{cursor:not-allowed;opacity:.45}
   .ticket .seal{display:none}
 }
 </style>
+
+<style>
+.settings{border:1px solid var(--line);background:linear-gradient(160deg,var(--paper),var(--paper2));
+  color:var(--ink);padding:24px 26px;max-width:560px;width:min(560px,92vw);box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.settings::backdrop{background:rgba(6,10,12,.66)}
+.settings h3{margin:0 0 14px;font-family:var(--f-display);font-size:22px;font-weight:600}
+.settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.settings-grid label{display:grid;gap:5px;font-size:13px;color:#6c6250}
+.settings-grid input{font:inherit;padding:8px 10px;border:1px solid #ad9664;background:rgba(255,252,238,.7);color:var(--ink)}
+.settings .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+.settings .btn{border:1px solid var(--ink);background:transparent;color:var(--ink);padding:8px 18px}
+.settings .btn.primary{background:var(--ink);color:var(--paper)}
+</style>
 <body>
 <div class="shell">
   <header class="masthead">
@@ -333,6 +346,25 @@ button:disabled{cursor:not-allowed;opacity:.45}
     <p class="foot">本地工具，默认只监听 127.0.0.1。需要局域网或 HTTPS 时使用 --listen/--cert 启动参数。</p>
   </section>
 </div>
+<dialog id="settingsDialog" class="settings">
+  <form id="settingsForm" method="dialog">
+    <h3>对局设置</h3>
+    <div class="settings-grid">
+      <label>初始金币<input name="budget" type="number" min="1000" max="20000" step="100"></label>
+      <label>单位轮数<input name="rounds" type="number" min="1" max="20"></label>
+      <label>角色上限<input name="max_units" type="number" min="1" max="9"></label>
+      <label>道具上限<input name="item_slots" type="number" min="0" max="8"></label>
+      <label>每轮时限（秒）<input name="seconds" type="number" min="10" max="180"></label>
+      <label>随机人数<input name="random_units" type="number" min="1" max="9"></label>
+    </div>
+    <p class="meta">仅准备阶段、由房主修改；随机人数用于随机模式。</p>
+    <div class="actions">
+      <button class="btn" value="cancel" formnovalidate>取消</button>
+      <button class="btn primary" type="button" id="settingsSave">保存</button>
+    </div>
+  </form>
+</dialog>
+
 <script>
 const $ = id => document.getElementById(id);
 const FACINGS = {north: "↑", east: "→", south: "↓", west: "←"};
@@ -416,8 +448,9 @@ function render(next) {
   $("mapLabel").textContent = "地图 · " + next.title;
   $("mapWatermark").innerHTML = [...String(next.title || "")].map(ch => "<span>" + esc(ch) + "</span>").join("");
   $("timer").textContent = next.remaining === null ? "" : next.remaining + " 秒";
-  $("ledgerNote").textContent = "预算 " + money(next.budget) + " · " + next.max_units +
-    " 单位 · " + next.item_slots + " 物品";
+  $("ledgerNote").textContent = "预算 " + money(next.budget) + " · " +
+    (next.random_mode ? 5 : next.max_units) + " 单位 · " +
+    (next.random_mode ? 0 : next.item_slots) + " 物品";
   $("boardHint").textContent = next.phase === "deploy"
     ? "点选单位后落格；再点已落格单位可重新选择"
     : next.phase === "done" ? "布阵已锁定" : "竞拍阶段地图只读";
@@ -466,16 +499,25 @@ function phaseLobby(own, other) {
   let body = '<div class="waits">' +
     '<span><i class="dot ' + (joined.includes(1) ? "on" : "") + '"></i>玩家 1 ' + (joined.includes(1) ? "已入场" : "等待") + "</span>" +
     '<span><i class="dot ' + (joined.includes(2) ? "on" : "") + '"></i>玩家 2 ' + (joined.includes(2) ? "已入场" : "等待") + "</span></div>";
+  const cfg = s.settings || {};
+  body += '<p class="meta">对局设置：金币 ' + money(cfg.budget) + " · 单位轮数 " + cfg.rounds +
+    " · 角色上限 " + cfg.max_units + " · 道具上限 " + cfg.item_slots +
+    " · 每轮 " + cfg.seconds + "s · 随机 " + cfg.random_units + " 人</p>";
   if (s.host) {
-    body += '<label class="field">地图 <select id="mapSelect">' +
+    body += '<label class="field">地图 <select id="mapSelect"' + (s.random_mode ? " disabled" : "") + '>' +
       s.maps.map(map => '<option value="' + esc(map.key) + '"' + (map.key === s.map ? " selected" : "") + ">" +
         esc(map.name) + "</option>").join("") + "</select></label>";
-    body += '<div class="actions"><button class="btn primary" data-act="start"' +
-      (joined.length < 2 ? " disabled" : "") + ">开始竞拍</button></div>";
+    body += '<label class="field check"><input type="checkbox" id="randomToggle"' +
+      (s.random_mode ? " checked" : "") + "> 随机模式 · 随机地图，每人 " + cfg.random_units + " 名英雄</label>";
+    body += '<div class="actions"><button class="btn" data-act="settings-open">设置</button>' +
+      '<button class="btn primary" data-act="start"' +
+      (joined.length < 2 ? " disabled" : "") + ">" + (s.random_mode ? "随机开局" : "开始竞拍") + "</button></div>";
   } else {
-    body += '<p class="meta">等待房主选择地图并开始。对局开始前房主可随时换图。</p>';
+    body += '<p class="meta">' + (s.random_mode
+      ? "房主已开启随机模式：开局时随机地图，双方各 " + cfg.random_units + " 名英雄直接布阵。"
+      : "等待房主选择地图并开始。对局开始前房主可随时换图。") + "</p>";
   }
-  phaseShell("准备阶段", "两名玩家入场后，房主选图开局。", body);
+  phaseShell("准备阶段", s.random_mode ? "随机模式：跳过拍卖，随机地图与英雄。" : "两名玩家入场后，房主选图开局。", body);
 }
 
 function phaseNominate(own, other) {
@@ -624,9 +666,16 @@ function renderTeams() {
       "</div></div>";
   }).join("");
 }
+const TERRAIN_PALETTE = ["#2b3639", "#33403a", "#3d4436", "#46402f", "#3a3f4a", "#2f3d42", "#453a33", "#3d3a45"];
+
+function terrainColor(value) {
+  return TERRAIN_PALETTE[Math.abs(value) % TERRAIN_PALETTE.length];
+}
+
 function renderBoard() {
   const s = state, board = $("board");
-  const cellSet = new Set(s.battlefield && s.battlefield.length ? s.battlefield : []);
+  const terrain = s.battlefield && !Array.isArray(s.battlefield) ? s.battlefield : {};
+  const cellSet = new Set(Object.keys(terrain));
   for (const zone of s.zones) for (const cell of zone) cellSet.add(cell);
   const cells = [...cellSet];
   if (!cells.length) { board.innerHTML = '<p class="meta">暂无地图数据。</p>'; return; }
@@ -667,7 +716,11 @@ function renderBoard() {
     button.style.gridColumn = x - minX + 1;
     button.style.gridRow = y - minY + 1;
     button.dataset.cell = cell;
-    button.title = cell + (occupant ? " · " + occupant.name : zone ? " · 部署区 " + zone : " · 地图");
+    if (!zone && !occupant && typeof terrain[cell] === "number" && terrain[cell] !== 0) {
+      button.style.background = terrainColor(terrain[cell]);
+    }
+    button.title = cell + (occupant ? " · " + occupant.name : zone ? " · 部署区 " + zone : " · 地图") +
+      (terrain[cell] ? " · 地形 " + terrain[cell] : "");
     button.setAttribute("aria-label", button.title);
     if (occupant) button.textContent = initial(occupant.name) + (size >= 22 ? arrow(occupant.facing) : "");
     button.disabled = !deploying;
@@ -807,7 +860,8 @@ $("phaseCard").addEventListener("click", event => {
     return;
   }
   const action = button.dataset.act;
-  if (action === "start") send("start");
+  if (action === "settings-open") openSettings();
+  else if (action === "start") send("start");
   else if (action === "reset") { if (confirm("重新开局？双方阵容和金币都会清空。")) send("reset"); }
   else if (action === "bid") {
     const value = Number($("bidInput")?.value);
@@ -823,10 +877,28 @@ $("phaseCard").addEventListener("click", event => {
 $("phaseCard").addEventListener("change", event => {
   if (!state) return;
   if (event.target.id === "mapSelect") send("map", event.target.value);
+  if (event.target.id === "randomToggle") send("random", event.target.checked);
   if (event.target.id === "facingSelect") {
     facingChoice = event.target.value;
     if (selectedSlot !== null) send("facing", selectedSlot + "@" + facingChoice);
   }
+});
+
+const SETTING_KEYS = ["budget", "rounds", "max_units", "item_slots", "seconds", "random_units"];
+
+function openSettings() {
+  const form = $("settingsForm"), cfg = (state && state.settings) || {};
+  for (const key of SETTING_KEYS) {
+    if (form.elements[key]) form.elements[key].value = cfg[key] ?? "";
+  }
+  $("settingsDialog").showModal();
+}
+
+$("settingsSave").addEventListener("click", () => {
+  const form = $("settingsForm"), payload = {};
+  for (const key of SETTING_KEYS) payload[key] = Number(form.elements[key].value);
+  $("settingsDialog").close();
+  send("settings", payload);
 });
 
 $("phaseCard").addEventListener("keydown", event => {
