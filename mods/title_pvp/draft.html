@@ -68,6 +68,8 @@ button:disabled{cursor:not-allowed;opacity:.45}
 .ticket label{display:block;font-size:13px;color:#6c6250;margin-bottom:6px}
 .ticket input{width:100%;font-family:var(--f-num);font-size:28px;letter-spacing:.3em;text-transform:uppercase;
   background:rgba(255,252,238,.65);border:1px solid #ad9664;color:var(--ink);padding:12px 14px}
+.ticket select{width:100%;font:15px/1.4 var(--f-body);padding:10px 12px;
+  background:rgba(255,252,238,.65);border:1px solid #ad9664;color:var(--ink)}
 .ticket .joinrow{display:flex;gap:10px;margin-top:14px;align-items:stretch}
 .ticket .joinrow button{flex:0 0 auto;padding:0 22px;border:1px solid var(--ink);background:var(--ink);color:var(--paper);
   font-weight:600}
@@ -251,6 +253,8 @@ button:disabled{cursor:not-allowed;opacity:.45}
 .settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
 .settings-grid label{display:grid;gap:5px;font-size:13px;color:#6c6250}
 .settings-grid input{font:inherit;padding:8px 10px;border:1px solid #ad9664;background:rgba(255,252,238,.7);color:var(--ink)}
+.settings-grid .wide{grid-column:1/-1;display:flex;align-items:center;gap:8px}
+.settings-grid .wide input{width:auto;padding:0}
 .settings .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
 .settings .btn{border:1px solid var(--ink);background:transparent;color:var(--ink);padding:8px 18px}
 .settings .btn.primary{background:var(--ink);color:var(--paper)}
@@ -279,6 +283,8 @@ button:disabled{cursor:not-allowed;opacity:.45}
       <form id="joinForm">
         <label for="code">房间码</label>
         <input id="code" maxlength="24" autocomplete="off" spellcheck="false" placeholder="例如 504D0867" required>
+        <label for="joinMap">创建房间时的地图</label>
+        <select id="joinMap"></select>
         <div class="joinrow"><button type="submit">进入拍卖厅</button><button type="button" id="createRoom">创建新房间</button></div>
       </form>
       <p class="fine">房间码和席位邀请码也会打印在服务端终端。邀请码用于换浏览器后恢复席位；同一个房间码只接纳两名玩家。</p>
@@ -356,6 +362,7 @@ button:disabled{cursor:not-allowed;opacity:.45}
       <label>道具上限<input name="item_slots" type="number" min="0" max="8"></label>
       <label>每轮时限（秒）<input name="seconds" type="number" min="10" max="180"></label>
       <label>随机人数<input name="random_units" type="number" min="1" max="9"></label>
+      <label class="wide"><span>随机模式下地图也随机</span><input name="random_map" type="checkbox"></label>
     </div>
     <p class="meta">仅准备阶段、由房主修改；随机人数用于随机模式。</p>
     <div class="actions">
@@ -502,22 +509,25 @@ function phaseLobby(own, other) {
   const cfg = s.settings || {};
   body += '<p class="meta">对局设置：金币 ' + money(cfg.budget) + " · 单位轮数 " + cfg.rounds +
     " · 角色上限 " + cfg.max_units + " · 道具上限 " + cfg.item_slots +
-    " · 每轮 " + cfg.seconds + "s · 随机 " + cfg.random_units + " 人</p>";
+    " · 每轮 " + cfg.seconds + "s · 随机 " + cfg.random_units + " 人 · 地图随机 " + (cfg.random_map ? "开" : "关") + "</p>";
   if (s.host) {
     body += '<label class="field">地图 <select id="mapSelect"' + (s.random_mode ? " disabled" : "") + '>' +
       s.maps.map(map => '<option value="' + esc(map.key) + '"' + (map.key === s.map ? " selected" : "") + ">" +
         esc(map.name) + "</option>").join("") + "</select></label>";
     body += '<label class="field check"><input type="checkbox" id="randomToggle"' +
-      (s.random_mode ? " checked" : "") + "> 随机模式 · 随机地图，每人 " + cfg.random_units + " 名英雄</label>";
+      (s.random_mode ? " checked" : "") + "> 随机模式 · 每人 " + cfg.random_units + " 名英雄</label>";
     body += '<div class="actions"><button class="btn" data-act="settings-open">设置</button>' +
       '<button class="btn primary" data-act="start"' +
       (joined.length < 2 ? " disabled" : "") + ">" + (s.random_mode ? "随机开局" : "开始竞拍") + "</button></div>";
   } else {
     body += '<p class="meta">' + (s.random_mode
-      ? "房主已开启随机模式：开局时随机地图，双方各 " + cfg.random_units + " 名英雄直接布阵。"
+      ? "房主已开启随机模式：开局时" + (cfg.random_map ? "随机地图，" : "沿用当前地图，") +
+        "双方各 " + cfg.random_units + " 名英雄直接布阵。"
       : "等待房主选择地图并开始。对局开始前房主可随时换图。") + "</p>";
   }
-  phaseShell("准备阶段", s.random_mode ? "随机模式：跳过拍卖，随机地图与英雄。" : "两名玩家入场后，房主选图开局。", body);
+  phaseShell("准备阶段", s.random_mode
+    ? "随机模式：跳过拍卖，" + (cfg.random_map ? "随机地图" : "沿用当前地图") + "与随机英雄。"
+    : "两名玩家入场后，房主选图开局。", body);
 }
 
 function phaseNominate(own, other) {
@@ -780,11 +790,11 @@ async function writeExport() {
   } catch (e) { say(e.message); }
 }
 
-async function enterRoom(code, button) {
+async function enterRoom(code, button, mapKey) {
   say("");
   button.disabled = true;
   try {
-    const result = await call("/join", {code});
+    const result = await call("/join", mapKey ? {code, map: mapKey} : {code});
     token = result.token;
     sessionStorage.setItem("pvp-draft-session", token);
     state = null;
@@ -802,7 +812,18 @@ $("joinForm").onsubmit = event => {
   enterRoom($("code").value.trim(), $("joinForm").querySelector("button"));
 };
 
-$("createRoom").onclick = () => enterRoom("", $("createRoom"));
+$("createRoom").onclick = () => enterRoom("", $("createRoom"), $("joinMap").value);
+
+async function loadCatalog() {
+  try {
+    const response = await fetch("/catalog");
+    if (!response.ok) return;
+    const data = await response.json();
+    $("joinMap").innerHTML = data.maps.map(map =>
+      '<option value="' + esc(map.key) + '">' + esc(map.name) + "</option>").join("");
+  } catch (ignored) {}
+}
+loadCatalog();
 
 $("copyCode").onclick = async () => {
   if (!state?.code) return;
@@ -891,12 +912,14 @@ function openSettings() {
   for (const key of SETTING_KEYS) {
     if (form.elements[key]) form.elements[key].value = cfg[key] ?? "";
   }
+  form.elements.random_map.checked = !!cfg.random_map;
   $("settingsDialog").showModal();
 }
 
 $("settingsSave").addEventListener("click", () => {
   const form = $("settingsForm"), payload = {};
   for (const key of SETTING_KEYS) payload[key] = Number(form.elements[key].value);
+  payload.random_map = form.elements.random_map.checked;
   $("settingsDialog").close();
   send("settings", payload);
 });

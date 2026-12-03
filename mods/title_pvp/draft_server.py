@@ -103,6 +103,7 @@ class Draft:
         self.item_slots = int(rules["draft"].get("item_slots", 0))
         self.rounds = self.max_units * 2
         self.random_units = 5
+        self.random_map = False
         self.items = rules["draft"]["items"]
         self.map = next(iter(rules["maps"]))
         self.phase = "lobby"
@@ -130,7 +131,16 @@ class Draft:
         self.logs = (self.logs + [event])[-40:]
         self.revision += 1
 
-    def join(self, code):
+    def join(self, code, map_key=None):
+        if not code.strip():
+            if map_key is not None and map_key not in self.rules["maps"]:
+                raise ValueError("地图不存在")
+            if 1 in self.tokens:
+                raise ValueError("房间已存在，请输入页面上的房间码加入")
+            self.tokens[1] = secrets.token_hex(24)
+            if map_key:
+                self.map = map_key
+            return self.tokens[1], 1
         supplied = code.upper().encode("utf-8")
         for seat, invite in self.invites.items():
             if secrets.compare_digest(supplied, invite.encode("ascii")):
@@ -265,10 +275,15 @@ class Draft:
         self.item_slots = read("item_slots", 0, 8)
         self.seconds = read("seconds", 10, 180)
         self.random_units = read("random_units", 1, 9)
+        if "random_map" in value:
+            if type(value["random_map"]) is not bool:
+                raise ValueError("random_map 无效")
+            self.random_map = value["random_map"]
         for number in (1, 2):
             self.players[number]["budget"] = self.budget
         self.record(f"房主修改设置 · 金币 {self.budget} · 轮数 {self.rounds} · "
-                    f"角色上限 {self.max_units} · 道具 {self.item_slots} · 随机 {self.random_units}")
+                    f"角色上限 {self.max_units} · 道具 {self.item_slots} · 随机 {self.random_units} · "
+                    f"地图随机 {'开' if self.random_map else '关'}")
 
     def set_random(self, seat, value):
         if seat != 1:
@@ -286,11 +301,16 @@ class Draft:
         if len(heroes) < count * 2:
             raise ValueError("英雄数量不足，无法随机开局")
         picked = random.sample(heroes, count * 2)
-        maps = [key for key, zones in self.rules["maps"].items()
-                if len(zones[0]) >= count and len(zones[1]) >= count]
-        if not maps:
-            raise ValueError(f"没有地图能放下 {count} 个单位")
-        self.map = random.choice(maps)
+        if self.random_map:
+            maps = [key for key, zones in self.rules["maps"].items()
+                    if len(zones[0]) >= count and len(zones[1]) >= count]
+            if not maps:
+                raise ValueError(f"没有地图能放下 {count} 个单位")
+            self.map = random.choice(maps)
+        else:
+            zones = self.rules["maps"][self.map]
+            if len(zones[0]) < count or len(zones[1]) < count:
+                raise ValueError("当前地图部署区放不下随机人数，请换图或调低随机人数")
         for seat in (1, 2):
             keys = picked[(seat - 1) * count:seat * count]
             player = self.players[seat]
@@ -665,7 +685,8 @@ class Draft:
             item_slots=self.item_slots,
             settings=dict(budget=self.budget, rounds=self.rounds, max_units=self.max_units,
                           item_slots=self.item_slots, seconds=self.seconds,
-                          random_units=self.random_units),
+                          random_units=self.random_units,
+                          random_map=self.random_map),
             unit_round=self.unit_round,
             item_round=self.item_round,
             units={key: dict(name=unit["name"], kind=unit["kind"], price=int(unit["price"]),
@@ -765,6 +786,10 @@ def serve(draft, port, listen="127.0.0.1", context=None, export_dir=None, stop=N
         def do_GET(self):
             if self.path == "/":
                 self.reply(200, page, "text/html; charset=utf-8")
+            elif self.path == "/catalog":
+                maps = [{"key": key, "name": arena.get("name", key)}
+                        for key, arena in draft.rules["arenas"].items()]
+                self.reply(200, {"maps": maps})
             elif self.path == "/state":
                 try:
                     with state_lock:
@@ -801,7 +826,9 @@ def serve(draft, port, listen="127.0.0.1", context=None, export_dir=None, stop=N
                 data = json.loads(self.rfile.read(length))
                 if self.path == "/join" and isinstance(data, dict) and isinstance(data.get("code"), str):
                     with state_lock:
-                        token, seat = draft.join(data["code"].strip())
+                        map_key = data.get("map")
+                        token, seat = draft.join(data["code"].strip(),
+                                                 map_key if isinstance(map_key, str) else None)
                     self.reply(200, dict(token=token, seat=seat))
                 elif self.path == "/action":
                     with state_lock:

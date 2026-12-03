@@ -259,6 +259,7 @@ class Draft {
     this.itemSlots = Math.trunc(rules.draft.item_slots ?? 0);
     this.rounds = this.maxUnits * 2;
     this.randomUnits = 5;
+    this.randomMap = false;
     this.items = rules.draft.items;
     this.map = Object.keys(rules.maps)[0];
     this.phase = 'lobby';
@@ -442,8 +443,12 @@ class Draft {
     this.itemSlots = read('item_slots', 0, 8);
     this.seconds = read('seconds', 10, 180);
     this.randomUnits = read('random_units', 1, 9);
+    if ('random_map' in value) {
+      if (typeof value.random_map !== 'boolean') throw new ValueError('random_map 无效');
+      this.randomMap = value.random_map;
+    }
     for (const number of [1, 2]) this.players[number].budget = this.budget;
-    this.record(`房主修改设置 · 金币 ${this.budget} · 轮数 ${this.rounds} · 角色上限 ${this.maxUnits} · 道具 ${this.itemSlots} · 随机 ${this.randomUnits}`);
+    this.record(`房主修改设置 · 金币 ${this.budget} · 轮数 ${this.rounds} · 角色上限 ${this.maxUnits} · 道具 ${this.itemSlots} · 随机 ${this.randomUnits} · 地图随机 ${this.randomMap ? '开' : '关'}`);
   }
 
   setRandom(seat, value) {
@@ -465,12 +470,17 @@ class Draft {
       [heroes[i], heroes[j]] = [heroes[j], heroes[i]];
     }
     const picked = heroes.slice(0, need);
-    const maps = Object.keys(this.rules.maps).filter((key) => {
-      const zones = this.rules.maps[key];
-      return zones[0].length >= count && zones[1].length >= count;
-    });
-    if (!maps.length) throw new ValueError(`没有地图能放下 ${count} 个单位`);
-    this.map = maps[randomInt(maps.length)];
+    const zones = this.rules.maps[this.map];
+    if (this.randomMap) {
+      const maps = Object.keys(this.rules.maps).filter((key) => {
+        const candidate = this.rules.maps[key];
+        return candidate[0].length >= count && candidate[1].length >= count;
+      });
+      if (!maps.length) throw new ValueError(`没有地图能放下 ${count} 个单位`);
+      this.map = maps[randomInt(maps.length)];
+    } else if (zones[0].length < count || zones[1].length < count) {
+      throw new ValueError('当前地图部署区放不下随机人数，请换图或调低随机人数');
+    }
     for (const seat of [1, 2]) {
       const keys = picked.slice((seat - 1) * count, seat * count);
       const player = this.players[seat];
@@ -903,6 +913,7 @@ class Draft {
         item_slots: this.itemSlots,
         seconds: this.seconds,
         random_units: this.randomUnits,
+        random_map: this.randomMap,
       },
       unit_round: this.unitRound,
       item_round: this.itemRound,
@@ -977,8 +988,9 @@ class RoomStore {
     setInterval(() => this.prune(), 10 * 60 * 1000).unref();
   }
 
-  create() {
+  create(mapKey) {
     const room = new Draft(this.catalog, this.seconds);
+    if (mapKey) room.map = mapKey;
     room.touched = Date.now();
     this.rooms.set(room.code, room);
     if (this.rooms.size > 200) {
@@ -1006,10 +1018,13 @@ class RoomStore {
     for (const room of this.rooms.values()) room.tick();
   }
 
-  join(code) {
+  join(code, mapKey) {
     const supplied = String(code ?? '').toUpperCase();
     if (!supplied) {
-      const room = this.create();
+      if (mapKey && !Object.prototype.hasOwnProperty.call(this.catalog.maps, mapKey)) {
+        throw new ValueError('地图不存在');
+      }
+      const room = this.create(mapKey);
       const { token, seat } = room.join('');
       this.tokens.set(token, room);
       return { token, seat };
@@ -1048,6 +1063,12 @@ function createServer(rooms, page) {
       if (req.method === 'GET') {
         if (req.url === '/') {
           reply(res, 200, page, 'text/html; charset=utf-8');
+          return;
+        }
+        if (req.url === '/catalog') {
+          const maps = Object.entries(rooms.catalog.arenas)
+            .map(([key, arena]) => ({ key, name: arena.name ?? key }));
+          reply(res, 200, { maps });
           return;
         }
         if (req.url === '/state') {
@@ -1098,7 +1119,8 @@ function createServer(rooms, page) {
       if (req.url === '/join' && data && typeof data === 'object'
           && !Array.isArray(data) && typeof data.code === 'string') {
         try {
-          const { token, seat } = rooms.join(data.code.trim());
+          const { token, seat } = rooms.join(data.code.trim(),
+            typeof data.map === 'string' ? data.map : null);
           reply(res, 200, { token, seat });
         } catch (error) {
           if (error instanceof ValueError) reply(res, 400, { error: error.message });
