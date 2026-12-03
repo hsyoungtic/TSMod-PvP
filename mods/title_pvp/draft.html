@@ -68,8 +68,8 @@ button:disabled{cursor:not-allowed;opacity:.45}
 .ticket label{display:block;font-size:13px;color:#6c6250;margin-bottom:6px}
 .ticket input{width:100%;font-family:var(--f-num);font-size:28px;letter-spacing:.3em;text-transform:uppercase;
   background:rgba(255,252,238,.65);border:1px solid #ad9664;color:var(--ink);padding:12px 14px}
-.ticket select{width:100%;font:15px/1.4 var(--f-body);padding:10px 12px;
-  background:rgba(255,252,238,.65);border:1px solid #ad9664;color:var(--ink)}
+.ticket .localpick{margin:14px 0 0;font-size:14px}
+.ticket .localpick a{color:#8a5a2b;text-decoration:underline}
 .ticket .joinrow{display:flex;gap:10px;margin-top:14px;align-items:stretch}
 .ticket .joinrow button{flex:0 0 auto;padding:0 22px;border:1px solid var(--ink);background:var(--ink);color:var(--paper);
   font-weight:600}
@@ -283,9 +283,8 @@ button:disabled{cursor:not-allowed;opacity:.45}
       <form id="joinForm">
         <label for="code">房间码</label>
         <input id="code" maxlength="24" autocomplete="off" spellcheck="false" placeholder="例如 504D0867" required>
-        <label for="joinMap">创建房间时的地图</label>
-        <select id="joinMap"></select>
         <div class="joinrow"><button type="submit">进入拍卖厅</button><button type="button" id="createRoom">创建新房间</button></div>
+        <p class="localpick"><a href="http://127.0.0.1:8766/" target="_blank" rel="noopener">不用竞拍？打开本机选图页</a></p>
       </form>
       <p class="fine">房间码和席位邀请码也会打印在服务端终端。邀请码用于换浏览器后恢复席位；同一个房间码只接纳两名玩家。</p>
     </div>
@@ -790,11 +789,11 @@ async function writeExport() {
   } catch (e) { say(e.message); }
 }
 
-async function enterRoom(code, button, mapKey) {
+async function enterRoom(code, button) {
   say("");
   button.disabled = true;
   try {
-    const result = await call("/join", mapKey ? {code, map: mapKey} : {code});
+    const result = await call("/join", {code});
     token = result.token;
     sessionStorage.setItem("pvp-draft-session", token);
     state = null;
@@ -812,18 +811,7 @@ $("joinForm").onsubmit = event => {
   enterRoom($("code").value.trim(), $("joinForm").querySelector("button"));
 };
 
-$("createRoom").onclick = () => enterRoom("", $("createRoom"), $("joinMap").value);
-
-async function loadCatalog() {
-  try {
-    const response = await fetch("/catalog");
-    if (!response.ok) return;
-    const data = await response.json();
-    $("joinMap").innerHTML = data.maps.map(map =>
-      '<option value="' + esc(map.key) + '">' + esc(map.name) + "</option>").join("");
-  } catch (ignored) {}
-}
-loadCatalog();
+$("createRoom").onclick = () => enterRoom("", $("createRoom"));
 
 $("copyCode").onclick = async () => {
   if (!state?.code) return;
