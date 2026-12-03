@@ -18,7 +18,7 @@ from steam_game import (
 from sync_match import Match, serve
 
 HERE = Path(__file__).resolve().parent
-PROTOCOL = 17
+PROTOCOL = 19
 
 
 def all_skills_content(game_dir):

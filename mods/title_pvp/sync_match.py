@@ -161,6 +161,8 @@ class Match:
         )
         self.weather = None
         self.copy_catalog = rules.get("copy_catalog")
+        self.projectile_sequences = frozenset(rules.get("animation_projectile_sequences", ()))
+        self.projectile_parameters = frozenset(rules.get("animation_projectile_parameters", ()))
         self.copy_eligible = rules.get("copy_eligible")
         if self.copy_eligible is not None:
             self.copy_eligible = frozenset(self.copy_eligible)
@@ -488,7 +490,8 @@ class Match:
                     native_ct_revision=self.native_ct_revision,
                     pre_turn_ct=self.pre_turn_ct, pre_turn_ct_revision=self.pre_turn_ct_revision,
                     charges=self.charges, charge_events=self.charge_events,
-                    history=self.history, impact=self.impact, replays=self.replays,
+                    history=self.history, impact=self.impact,
+                    replays=[event for event in self.replays if self.revision - event["revision"] <= 2],
                     remaining=max(0, math.ceil(self.deadline - self.clock()))
                     if self.deadline is not None and self.winner is None else None,
                     reachable=sorted(self.reachable()) if own_turn and not self.moved else [])
@@ -531,12 +534,24 @@ class Match:
         if preview and any(units[key]["hp"] <= 0 for key in preview):
             raise ValueError("原版行动顺序包含已退场单位")
 
-    def record_impact(self, actor, attack, affected, native_seat=None, facing=None, tp_changes=None,
-                      priority_unit=None):
+    def record_impact(self, actor, attack, affected, skill, cell, native_seat=None, facing=None, tp_changes=None,
+                      priority_unit=None, status_rows=None, buff_targets=(), ground=False, changed_units=(),
+                      projectile=None):
+        status_rows = status_rows or {}
+        changed = {key for key, delta in affected.items() if delta} | status_rows.keys() | set(buff_targets)
+        changed.update(changed_units)
+        if priority_unit:
+            changed.add(priority_unit)
         visual = {"revision": self.revision, "actor": actor, "effect": attack["effect"],
                   "sound": attack.get("sound", ""), "units": affected, "native_seat": native_seat,
                   "facing": facing or self.units[actor]["facing"], "tp_units": tp_changes or {},
-                  "priority_unit": priority_unit}
+                  "priority_unit": priority_unit, "skill": skill, "cell": cell,
+                  "source": attack.get("mimic_source"), "ground": ground, "projectile": projectile,
+                  "targets": {key: (self.units[key]["cell"],
+                                    int(bool(affected.get(key) or (tp_changes or {}).get(key)
+                                             or key == priority_unit or key in buff_targets)),
+                                    status_rows.get(key, ""))
+                              for key in sorted(changed)}}
         self.impact = visual
         self.replays = (self.replays + [visual])[-12:]
 
@@ -586,7 +601,7 @@ class Match:
             raise ValueError("作用范围没有可用目标")
         actor["tp"] -= attack["tp"]
         self.record(f'{actor["name"]} · {key} · {cell}')
-        self.record_impact(self.active, attack, affected)
+        self.record_impact(self.active, attack, affected, key, cell)
         living_sides = {unit["seat"] for unit in self.units.values() if unit["hp"] > 0}
         if len(living_sides) <= 1:
             self.winner = next(iter(living_sides), 3)
@@ -806,8 +821,8 @@ class Match:
                 and (not reach["minimum"] <= distance <= reach["maximum"]
                      or not -attack["drop"] <= height <= attack["rise"])):
             raise ValueError("原版招式目标超出射程")
+        attack = dict(attack, mimic_key=key)
         if self.mimic_enabled:
-            attack = dict(attack, mimic_key=key)
             if attack.get("mimic_copy"):
                 source = targets[0]
                 skill = self.mimic_history.get(source)
@@ -1047,6 +1062,14 @@ class Match:
         native_move = attack.get("field_move")
         if bool(move_separator) != bool(native_move) or (native_move and move_outcome not in {"arrived", "trap", "interrupt"}):
             raise ValueError("原版移动结算格式无效")
+        report, projectile_separator, sequence = report.partition("@PJ:")
+        projectile = None
+        # A visual receipt must never prevent an otherwise valid native settlement.
+        if (projectile_separator and sequence.isascii() and sequence.isdecimal() and len(sequence) <= 4
+                and not (attack.get("delayed") or native_move)
+                and int(sequence) in self.projectile_sequences
+                and attack.get("parameter") in self.projectile_parameters):
+            projectile = (int(sequence), self.units[actor]["cell"])
         report, preview = self.split_native_preview(report)
         report, _, charge_receipt = report.partition("@CH:")
         report, mimic_separator, mimic_fields = report.partition("@MC:")
@@ -1141,6 +1164,7 @@ class Match:
             raise ValueError("原版地形反应结果重叠")
         alive = {key for key, unit in self.units.items() if unit["hp"] > 0}
         updated, occupied = {}, set()
+        changed_units = set()
         affected = dict.fromkeys(targets, 0)
         tp_changes = {}
         for entry in units.split(";"):
@@ -1174,6 +1198,7 @@ class Match:
                                 facing=direction if direction in FACINGS else unit["facing"])
             if hp != unit["hp"] or tp != unit["tp"] and key != actor or cell != unit["cell"]:
                 affected[key] = hp - unit["hp"]
+                changed_units.add(key)
             if key != actor and tp != unit["tp"]:
                 tp_changes[key] = int(tp - unit["tp"])
         if updated.keys() != alive:
@@ -1250,6 +1275,21 @@ class Match:
             self.extra_series.add(targets[0])
         elif attack.get("impact") == "BULWARK" and not self.buff_read and updated[targets[0]]["hp"] > 0:
             self.bulwark[targets[0]] = {"cast": self.revision + 1, "turns": attack["buff_turns"]}
+        status_rows = {}
+        buff_targets = set()
+        if not native_move and not attack.get("delayed"):
+            for key, effects in status_snapshot.items():
+                previous = self.statuses.get(key, {})
+                added = []
+                for kind, effect in effects.items():
+                    old = previous.get(kind)
+                    if not old or effect[0] > old[0] or effect[1:] != old[1:]:
+                        added.append(effect[3] if len(effect) == 4 else kind)
+                if added:
+                    status_rows[key] = "".join(sorted(added))
+            for key, durations in buff_snapshot.items():
+                if durations != self.buff_durations.get(key, "0" * len(BUFF_IDS)):
+                    buff_targets.add(key)
         self.apply_native_state(updated, status_snapshot, buff_snapshot, expired_fire, reactions)
         if self.mimic_enabled and not native_move:
             command = attack.get("mimic_key")
@@ -1307,9 +1347,12 @@ class Match:
                 self.actions_left -= 1
             self.record(f"原版结算 · 玩家 {owner}")
             if not attack.get("delayed"):
-                self.record_impact(actor, attack, affected, native_seat=executor,
+                self.record_impact(actor, attack, affected, attack["mimic_key"], target_cell, native_seat=executor,
                                    facing=facing if facing in FACINGS else None, tp_changes=tp_changes,
-                                   priority_unit=priority_unit)
+                                   priority_unit=priority_unit, status_rows=status_rows, buff_targets=buff_targets,
+                                   ground=bool(terrain_cells or melted_cells or any(reactions.values()) or field_kind
+                                               or attack.get("field_template")), changed_units=changed_units,
+                                   projectile=projectile)
         sides = {unit["seat"] for unit in self.units.values() if unit["hp"] > 0}
         if len(sides) <= 1:
             self.winner = next(iter(sides), 3)

@@ -123,18 +123,17 @@ def state_line(session, state, ack, failed, *, native_turn_bar=True):
     ready = ",".join(map(str, state["ready"])) or "-"
     units = ";".join(f"{key},{u['cell']},{u['hp']},{u['max_hp']},{int(u['tp'])},{int(u['skill'])},{u['facing']}"
                      for key, u in state["units"].items())
-    def atom(value):
-        return value if value != "None" and re.fullmatch(r"[A-Za-z0-9_]+", value) else "-"
-
     events = []
     for impact in state.get("replays", ()):
-        if impact["native_seat"] == state["seat"]:
+        if impact["native_seat"] == state["seat"] or state["revision"] - impact["revision"] > 2:
             continue
-        tp_changes = impact.get("tp_units", {})
-        affected = ",".join(f"{key}:{delta}:{tp_changes.get(key, 0)}:{int(key == impact.get('priority_unit'))}"
-                            for key, delta in impact["units"].items()) or "-"
-        events.append(f'{impact["revision"]},{impact["actor"]},{impact["facing"]},'
-                      f'{atom(impact["effect"])},{atom(impact["sound"])},{affected}')
+        affected = ",".join(f"{key}:{cell}:{impact_cue}:{statuses or '-'}"
+                            for key, (cell, impact_cue, statuses) in impact["targets"].items()) or "-"
+        if projectile := impact.get("projectile"):
+            index, origin = projectile
+            affected = f"{index}/{origin}/{affected}"
+        events.append(f'{impact["revision"]},{impact["actor"]},{impact["skill"]},'
+                      f'{impact["cell"]},{impact["source"] or "-"},{int(impact["ground"])},{affected}')
     visual = ";".join(events) or "-"
     turn_preview = ",".join(state["turn_preview"]) or "-"
     frozen = ",".join(state["frozen"]) or "-"

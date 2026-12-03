@@ -19,6 +19,8 @@ py -B -X utf8 mods/title_pvp/tests/verify_skill_contract.py $build
 
 构建目录内的 `SteamHost.cmd`、`SteamGuest.cmd` 和 `SteamLobby.cmd` 可以双击启动。最后一个会询问房间号。把构建目录放在 TSMod 安装目录内，脚本会使用同目录的 PAK，并自动查找 PowerShell 7。
 
+三个 Steam 入口默认启用失焦保活。焦点辅助随房间桥启动和退出，并只匹配本机所选席位的隔离 EXE。跨机复测时可切换到另一个程序，比较切出期间两端的对局修订和回合交接。
+
 使用 GitHub 发布 ZIP 时，将解压得到的 `TSMod-PvP` 目录放在 Steam 打开的《三角战略》安装目录内。ZIP 自带运行时脚本，双方应使用同一份 ZIP。运行需要 64 位 Python 3.11+、PowerShell 7 和 `keystone-engine`，本机验证版本为 `0.9.2`。首次启动若遇到原版 PAK 符号链接权限错误，开启 Windows 开发者模式或以管理员身份运行。
 
 两台电脑登录不同的 Steam 好友账号，并选择同一份新构建。先在客机运行 `start_pvp.ps1 -SteamGuest -Pak <PAK>`，待终端显示等待邀请，再在主机运行 `start_pvp.ps1 -SteamHost -Pak <PAK>`。房主在浏览器确认存档，随后桥创建 Steam 房间。如果浏览器未自动打开，复制终端打印的 `PvP host page` 地址。主机可追加 `-Match <对局 JSON>` 直接使用一份存档，或用 `-MatchDirectory <目录>` 增加列表项。
@@ -66,6 +68,10 @@ pwsh -File .\start_pvp.ps1 -Pak "$build/TitlePvP_P.pak" -Match "$build/demo-tele
 重击在新版隔离大厅中由特拉维斯原版登记，随后由客机碧可蕾塔复制。主机在 rev 65 同步碧可蕾塔的蓄力登记，rev 76 回报自然释放。双方均读回特拉维斯 HP 535→425。复制重击遭异常中断已过房间回归。双端日志见 `build/title_pvp_mimic_oriented/run-20261202-230548-*.log`。
 
 房间测试遍历 158 条原版复制许可。对现有阵容之外的 138 条注入主机历史验证候选，再用其中一条验证登记回报和客机快照。测试还覆盖复制失败、成功登记后只施放一次、原持有人装备减免不随技能复制，以及重击登记后分别释放和中断。测试命令为 `python mods/title_pvp/tests/verify_host_actions.py <构建目录>`。
+
+## 动画研究
+
+使用独立构建选项 `--animation-research` 采样原版序列。指定 `--animation-attack-probe <技能 ID>` 可在隔离客机尝试一次对应的施术者动作。实验步骤、日志字段及逐阶段验收见[动画研究](experiments/animation.md)。
 
 ## 日志与验收
 

@@ -178,6 +178,46 @@ assert(statusTurns("Roland", true, previous) == "I2I000")
 upvalue(statusTurns, "readStatusDuration", originalReadStatus)
 sourcePresent = true
 print("A defeated source leaves Immovable active and keeps an unrecognized live source strict.")
+local revival = {["@Q:"] = -1, ["@L]0:Roland"] = 1, ["@L]1:Roland"] = 707,
+  ["@F1:BATTLE_STATUSEFFECT_AUTO_REVIVE"] = 707, ["@Q]:Roland:Roland"] = 1,
+  ["@A]1:Roland"] = 11783478}
+function GetStatusEffectCount(query) return revival[query] or 0 end
+assert(statusTurns("Roland", true) == "O1O021")
+revival["@Q]:Roland:Roland"], revival["@Q]:Roland:Serenoa"] = 0, 1
+assert(statusTurns("Roland", true) == "O1O011")
+revival["@Q]:Roland:Serenoa"] = 0
+assert(statusTurns("Roland", true) == nil)
+print("The host reports a self-owned Miraculous Light charge with the live engine tag.")
+local selectors = upvalue(originalReadStatus, "statusSlotSelectors")
+local statusRowName = upvalue(originalReadStatus, "statusRowName")
+local rows = upvalue(statusRowName, "statusRows")
+local knownRows = upvalue(statusRowName, "knownStatusRows")
+local rowCodes = upvalue(upvalue(originalReadStatus, "statusAttack"), "statusRowCodes")
+local rowIndex = 32000
+for kind, variants in pairs(rows) do
+  for _, row in ipairs(variants) do
+    rowIndex = rowIndex + 1
+    local index = knownRows[row] and knownRows[row][1] or rowIndex
+    local selector = selectors[kind]
+    local native = {["@Q:"] = -1, ["@L" .. selector .. "0:Roland"] = 1,
+      ["@L" .. selector .. "1:Roland"] = index,
+      ["@F1:BATTLE_STATUSEFFECT_" .. row] = index,
+      ["@A" .. selector .. "1:Roland"] = 11783478,
+      ["@Q" .. selector .. ":Roland:Serenoa"] = 1, ["@" .. kind .. ":Roland"] = 1}
+    function GetStatusEffectCount(query) return native[query] or 0 end
+    if kind == "c" or kind == "d" then
+      assert(statusTurns("Roland", true) == nil, "linked status needs its native origin")
+    else
+      assert(statusTurns("Roland", true) == kind .. "1" .. rowCodes[row] .. "011", row)
+      native["@L" .. selector .. "1:Roland"] = -1
+      assert(statusTurns("Roland", true) == nil, "unknown row must fail")
+      native["@L" .. selector .. "1:Roland"] = index
+      native["@A" .. selector .. "1:Roland"] = -1
+      assert(statusTurns("Roland", true) == nil, "failed attack read must fail")
+    end
+  end
+end
+print("Every standalone native status row tolerates a new attack tag; missing reads and linked Cover stay strict.")
 local beforeCharge, targetCharge = "42c400000000000000000000", "42c800004120000041000000"
 local charge = {Roland = beforeCharge, Serenoa = targetCharge}
 local writes, refreshes, open = 0, 0, false

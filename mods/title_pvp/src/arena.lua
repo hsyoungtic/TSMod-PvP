@@ -56,7 +56,8 @@ if setup and setup.map.level == GetLevelName() then
         TSModPvpRegisterUnit(name, side)
         if setup.steam then
           steamActors[side .. "-" .. slot] = {
-            name = name, displayName = fighter.displayName, nativeSkills = fighter.nativeSkills}
+            name = name, displayName = fighter.displayName, nativeSkills = fighter.nativeSkills,
+            legacyVisuals = fighter.legacyVisuals}
         end
         local friendly = side == (setup.seat or 1)
         local team = friendly and ETeamIdTEAM_A or ETeamIdTEAM_B

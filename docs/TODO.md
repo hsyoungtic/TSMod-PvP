@@ -18,5 +18,6 @@
 
 - [ ] [#7 关闭技能分批接入](https://github.com/hsyoungtic/TSMod-PvP/issues/7)
 - [ ] [#8 跨 Steam 双机真实对战与客机演出](https://github.com/hsyoungtic/TSMod-PvP/issues/8)
+- [ ] [#13 客机战斗投射物可见性与原版时序](https://github.com/hsyoungtic/TSMod-PvP/issues/13)
 
 每批完成后更新 [技能证据](skill-evidence.json) 并重新生成覆盖表。关闭 issue 的流程见 [AGENTS.md](../AGENTS.md) 的「协作与 Issue」，构建、阵容、参数与日志归档规则见 [构建与测试](testing.md)。

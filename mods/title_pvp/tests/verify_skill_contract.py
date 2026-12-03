@@ -361,13 +361,15 @@ class Scenario:
                 assert fields[12] == (self.walls if placed else "-")
                 assert room.field_walls() == (set(self.wall_cells) if placed else set())
                 assert room.frozen == (set(self.wall_cells) if state.outcome else set())
-            if viewer == 2 and state.outcome:
-                if self.ice_wall:
+            if viewer == 2 and state.outcome and room.replays and room.revision - room.replays[-1]["revision"] <= 2:
+                visual = room.replays[-1]
+                assert f",{self.actor},{visual['skill']},{visual['cell']}," in fields[9]
+                if not visual["targets"]:
                     assert fields[9].endswith(",-")
                 else:
-                    target = settled[self.target]
-                    original = self.room.units[self.target]
-                    assert f"{self.target}:{target['hp'] - original['hp']}:{target['tp'] - original['tp']}:{int(self.priority)}" in fields[9]
+                    for target, (cell, _, _) in visual["targets"].items():
+                        assert cell == settled[target]["cell"]
+                        assert f"{target}:{cell}:" in fields[9]
             else:
                 assert fields[9] == "-"
 

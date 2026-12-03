@@ -518,7 +518,7 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
             "radius": int(data["fEffectiveRangeLevel"]), "power": data["fPower"],
             "tp": data["fUseTP"], "weapon_range": data["bDependOnWeaponRange"],
             "magic": "MAGIC" in data["eDamageType"], "effect": data["HitEffect"],
-            "sound": data["HitSE"],
+            "sound": data["HitSE"], "land_sound": data.get("HitSEToLand", ""),
             "heals_hp": data["bHealHP"] and data["fPower"] > 0,
             "overheal": bool(data.get("bOverHeal")),
             "friendly_fire": data["bFriendlyFire"],

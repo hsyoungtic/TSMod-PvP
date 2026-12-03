@@ -12,6 +12,7 @@ from buff_schema import BUFF_IDS
 SETUP = """
 local setup = {steam = "abcdefabcdef", seat = 2}
 local steamActors = {["1-1"] = {name = "Serenoa"}, ["2-1"] = {name = "Roland"}}
+local nativeStatusVisuals = {STOP = {effect = "Stop_Start"}}
 TSModTitlePvPActive = true
 g_GameEnd = 0
 INPUT_MODE_GAME_PLAY, INPUT_MODE_GAME_UI, INPUT_MODE_NO_INPUT = 1, 2, 3
@@ -87,8 +88,105 @@ local function upvalue(fn, expected, replacement)
   error("Missing upvalue " .. expected)
 end
 local activate = upvalue(OnActiveUnitPlayer, "setSpectator")
-local step = upvalue(OnActiveUnitPlayer, "spectateStep")
-local inspect = upvalue(step, "inspectUnit")
+local replay = upvalue(OnActiveUnitPlayer, "replayVisuals")
+do
+  local function forbid() error("instant presentation touched gameplay or waited") end
+  Wait, SetActorMapGridLocation, ChangeStageCameraToActor, ApplyDamage = forbid, forbid, forbid, forbid
+  setup.map = {battlefield = {["9:10"]=true, ["8:10"]=true}}
+  steamActors["1-1"].nativeSkills = {
+    BATTLE_ABILITY_TIME_BREAK={visual={}},
+    BATTLE_ABILITY_POWER_SHOOT={visual={effect="ShotHit", sound="ShotSound", landSound="ShotLand"}}
+  }
+  local effects, sounds = 0, 0
+  function IsValidActor(name) return name == "Serenoa" or name == "Roland" end
+  function SpawnEffect(name, effect)
+    assert(name == "Roland" and effect == (effects == 0 and "Stop_Start" or "ShotHit"))
+    effects = effects + 1
+  end
+  function PlaySE2D(sound, name)
+    assert((sound == "ShotSound" and name == "Roland") or (sound == "ShotLand" and name == "Serenoa"))
+    sounds = sounds + 1
+  end
+  local sample = {revision=20, visual="20,1-1,BATTLE_ABILITY_TIME_BREAK,9:10,-,0,2-1:8:10:0:s",
+    units={["1-1"]={hp=120, cell="9:10"}, ["2-1"]={hp=120, cell="8:10"}}}
+  replay(sample)
+  assert(effects == 0)
+  sample.revision, sample.visual = 21, "21,1-1,BATTLE_ABILITY_TIME_BREAK,9:10,-,0,2-1:8:10:0:s"
+  replay(sample)
+  replay(sample)
+  assert(effects == 1 and sounds == 0)
+  sample.revision, sample.visual = 22, "22,2-1,BATTLE_ABILITY_POWER_SHOOT,8:10,1-1,0,2-1:8:10:1:-"
+  replay(sample)
+  assert(effects == 2 and sounds == 1)
+  sample.revision, sample.visual = 25, "25,1-1,BATTLE_ABILITY_POWER_SHOOT,8:10,-,1,-"
+  replay(sample)
+  assert(effects == 2 and sounds == 2)
+  sample.revision, sample.visual = 29, "26,1-1,BATTLE_ABILITY_POWER_SHOOT,8:10,-,0,2-1:8:10:1:-;29,1-1,BATTLE_ABILITY_POWER_SHOOT,8:10,-,0,2-1:9:10:1:-"
+  replay(sample)
+  assert(effects == 2 and sounds == 2)
+  animationAttackProbe = {skill="BATTLE_ABILITY_POWER_SHOOT", clips={AttackRow="NativeShot"}}
+  steamActors["1-1"].nativeSkills.BATTLE_ABILITY_POWER_SHOOT.parameter = "AttackRow"
+  local clips = 0
+  EFlipbookPlayTypeAutoResetIdle = 2
+  function SetActorAnimationAttack(name, clip, mode, frame)
+    assert(name == "Serenoa" and clip == "NativeShot" and mode == 2 and frame == 0)
+    clips = clips + 1
+  end
+  sample.active = "2-1"
+  sample.revision, sample.visual = 30, "30,1-1,BATTLE_ABILITY_POWER_SHOOT,8:10,-,0,-"
+  replay(sample)
+  assert(clips == 0)
+  sample.active = "1-1"
+  sample.revision, sample.visual = 32, "31,1-1,BATTLE_ABILITY_POWER_SHOOT,8:10,-,0,-"
+  replay(sample)
+  replay(sample)
+  sample.revision, sample.visual = 33, "33,1-1,BATTLE_ABILITY_POWER_SHOOT,8:10,-,0,-"
+  replay(sample)
+  assert(clips == 1 and effects == 2 and sounds == 2)
+  upvalue(replay, "attackClipProbe", {})
+  animationAttackProbe.hit = true
+  animationAttackProbe.hitDelay = 1
+  AnimationType = {Damage=11}
+  local clock, originalClock = 100, os.clock
+  os.clock = function() return clock end
+  local readback, hit = false, false
+  function GetActorAnimationInfo(name)
+    if name == "Serenoa" then
+      readback = true
+      return {AnimationGopId="NativeShot"}
+    end
+    assert(name == "Roland" and hit)
+    return {AnimationType=11}
+  end
+  function SetActorAnimationAttack() return true end
+  function SetActorAnimationEx(name, anim, mode, frame)
+    assert(readback and name == "Roland" and anim == 11 and mode == 2 and frame == 0)
+    assert(not hit)
+    hit = true
+    return true
+  end
+  replay({revision=34, active="1-1", visual="-", units=sample.units})
+  local after = {revision=35, active="1-1", visual="35,1-1,BATTLE_ABILITY_POWER_SHOOT,8:10,-,0,2-1:8:10:1:-",
+    units={["1-1"]=sample.units["1-1"], ["2-1"]={hp=85, cell="8:10"}}}
+  replay(after)
+  assert(readback and not hit)
+  clock = 101
+  replay(after)
+  replay(after)
+  assert(hit and readback and effects == 3 and sounds == 3)
+  os.clock = originalClock
+  animationAttackProbe = nil
+  AnimationType, GetActorAnimationInfo, SetActorAnimationEx = nil, nil, nil
+  steamActors["1-1"].nativeSkills, setup.map = nil, nil
+  Wait = function() end
+  print("Instant cues use the local catalog and skip duplicate, stale and displaced targets.")
+end
+local spectate = upvalue(OnActiveUnitPlayer, "spectateStep")
+local takeEvent = upvalue(OnActiveUnitPlayer, "takeSpectatorEvent")
+local function step(state, readOnly) spectate(state, readOnly, takeEvent()) end
+local inspect = upvalue(spectate, "inspectUnit")
+local cameraResumes = 0
+BattleCameraControl = {Init = function() cameraResumes = cameraResumes + 1 end}
 local readSnapshot = upvalue(inspect, "snapshot")
 local realOpen = io.open
 local function wireSnapshot(active, field, statuses, extraUnits)
@@ -129,7 +227,7 @@ upvalue(inspect, "snapshot", function()
   reads = reads + 1
   return {revision = reads == 1 and 4 or 5}
 end)
-local submit = upvalue(step, "submitOrder")
+local submit = upvalue(spectate, "submitOrder")
 local pending = upvalue(OnActiveUnitPlayer, "waitingForGuestOrder")
 local writes = 0
 upvalue(submit, "writeOrder", function(_, action)
@@ -156,7 +254,14 @@ assert(opened == 1 and closed == 1 and detailFrames == 1 and shown == "Serenoa" 
 assert(mode == INPUT_MODE_GAME_PLAY and cursor and #actions == 0)
 activate(false)
 assert(mode == INPUT_MODE_NO_INPUT and not cursor)
-assert(submit(state, "native_begin", "skill@9:10") and locked and not cursor and mode == INPUT_MODE_NO_INPUT)
+assert(submit(state, "native_begin", "skill@9:10") and not locked and cursor and mode == INPUT_MODE_GAME_PLAY)
+event = "SELECT_FREE_COORDINATE"
+preview = true
+step(state, true)
+assert(not preview and writes == 1)
+event = "MENU_UNIT_DETAIL"
+step(state, true)
+assert(opened == 1 and not detail)
 assert(pending({ack=5}))
 assert(not submit(state, "move", "8:10") and writes == 1)
 assert(pending({ack=6, remote="skill@9:10"}))
@@ -166,13 +271,11 @@ assert(not pending({ack=6, revision=7}))
 assert(submit(state, "undo_move") and not pending({ack=7, failed=true}))
 assert(submit(state, "wait") and pending({ack=8, schedule=0}))
 assert(not pending({ack=8}))
-print("Guest can inspect while browsing and locks the cursor during outstanding orders.")
+print("Guest can inspect and pan while awaiting acknowledgement, with commands discarded.")
 
 local render = upvalue(OnActiveUnitPlayer, "render")
 local order = upvalue(OnActiveUnitPlayer, "order")
 local resumeCamera = upvalue(order, "resumeSelectionCamera")
-local cameraResumes = 0
-BattleCameraControl = {Init = function() cameraResumes = cameraResumes + 1 end}
 resumeCamera()
 resumeCamera()
 assert(cameraResumes == 1)
@@ -273,7 +376,6 @@ upvalue(render, "syncNativeStats", function() return true end)
 upvalue(render, "syncPlacement", function() return true end)
 upvalue(render, "syncExchangedCells", function() return true end)
 upvalue(render, "syncBulwark", function() end)
-upvalue(render, "replayVisuals", function() end)
 state.active, state.frozen, state.iceTest, state.hostActions = "0-0", "9:10", true, true
 local fireReady, fires = false, 0
 function IsBurning(x,y) assert(x==10 and y==12); return fireReady end
@@ -524,6 +626,27 @@ for _, slot in ipairs({{"V", "G", "STEALTH", 2, 701}, {"F", "V", "ABSORB_FIRE", 
   assert(render(state) and writes==2)
 end
 print("Guest aligns the protective rows by exact identity and clears them on host expiry.")
+local readStatus = upvalue(render, "readStatusDuration")
+liveSlots["@L]0:Roland"], liveSlots["@L]1:Roland"] = 1, 707
+liveSlots["@A]1:Roland"] = 11783478
+liveSlots["@Q]:Roland:Serenoa"], liveSlots["@Q]:Roland:Roland"] = 0, 1
+local turns, row, source, actual, origin = readStatus("Roland", "O")
+assert(turns == 1 and actual == 1 and row == "AUTO_REVIVE" and source == "2-1" and origin == "0")
+liveSlots["@Q]:Roland:Serenoa"], liveSlots["@Q]:Roland:Roland"] = 1, 0
+local _, _, otherOwner, _, otherOwnerOrigin = readStatus("Roland", "O")
+assert(otherOwner == "1-1" and otherOwnerOrigin == "0")
+liveSlots["@L]0:Roland"], liveSlots["@A]1:Roland"], liveSlots["@Q]:Roland:Serenoa"] = 0, 0, 0
+state.statuses["2-1"] = wireSnapshot("2-1", "-", "2-1:O:1:2-1:0:O").statuses["2-1"]
+local revivalWrites = 0
+function AddBuffDebuffToUnit(name, command)
+  assert(name == "Roland" and command == "@O1:!Roland")
+  revivalWrites = revivalWrites + 1
+  liveSlots["@L]0:Roland"], liveSlots["@Q]:Roland:Roland"] = 1, 1
+end
+assert(render(state) and render(state) and revivalWrites == 1)
+liveSlots["@L]0:Roland"], liveSlots["@Q]:Roland:Roland"] = 0, 0
+state.statuses["2-1"] = nil
+print("The live Miraculous Light record keeps its one charge and recipient on the wire.")
 statusTurns["@P:Serenoa"] = 0
 state.revision = state.revision + 1
 state.statuses = {
@@ -697,22 +820,29 @@ local nextTurn = {active="1-1", revision=22, winner=0, units={["1-1"]={cell="9:1
 focusTurn(nextTurn, false)
 assert(not cameraActor and not focusedCell)
 focusTurn(nextTurn, true)
-assert(cameraActor=="Serenoa" and focusedCell=="9:10")
+assert(not cameraActor and not focusedCell)
+activate(false)
+focusTurn(nextTurn, true)
+assert(cameraActor=="Serenoa" and not focusedCell)
 cameraActor, focusedCell = nil, nil
 focusTurn(nextTurn, true)
 assert(not cameraActor and not focusedCell)
-activate(false)
 upvalue(OnActiveUnitPlayer, "focusTurn", function() end)
-print("Both views focus the next turn only after readback and retain manual browsing on later snapshots.")
+print("A waiting camera stays in place and the acting camera focuses after readback.")
 
 local frame = 0
 local exitReads = 0
+local visualFrames = {}
+upvalue(OnActiveUnitPlayer, "replayVisuals", function()
+  visualFrames[frame] = true
+end)
 function Wait() frame = frame + 1; assert(frame <= 4) end
 upvalue(OnActiveUnitPlayer, "snapshot", function()
   return {active="2-1", ready="1,2", winner=0, revision=frame>=2 and 5 or 4, ack=frame>=2 and 9 or 8}
 end)
 upvalue(OnActiveUnitPlayer, "render", function()
-  if frame==2 then assert(mode==INPUT_MODE_NO_INPUT and not cursor and locked); return false end
+  assert(mode==INPUT_MODE_NO_INPUT and (frame==0 or locked) and not preview)
+  if frame==2 then return false end
   if frame>=3 and mode==INPUT_MODE_NO_INPUT then
     exitReads = exitReads + 1
     -- Clearing the spectator preview can change the local grid after the first read.
@@ -720,8 +850,11 @@ upvalue(OnActiveUnitPlayer, "render", function()
   end
   return true
 end)
-upvalue(OnActiveUnitPlayer, "spectateStep", function()
-  error("cursor input opened during synchronization")
+upvalue(OnActiveUnitPlayer, "spectateStep", function(current, readOnly, incoming)
+  assert(readOnly and not incoming and frame >= 1)
+  spectate(current, readOnly, incoming)
+  assert(mode == INPUT_MODE_GAME_PLAY and cursor and not locked)
+  event, preview = "SELECT_FREE_COORDINATE", true
 end)
 upvalue(OnActiveUnitPlayer, "order", function()
   if frame==0 then return "move", "8:10" end
@@ -730,6 +863,8 @@ upvalue(OnActiveUnitPlayer, "order", function()
 end)
 local ok, failure = pcall(OnActiveUnitPlayer)
 assert(not ok and failure:find("input-restored",1,true), failure)
+assert(visualFrames[0] and visualFrames[1] and not visualFrames[2] and not visualFrames[3] and visualFrames[4])
+upvalue(OnActiveUnitPlayer, "replayVisuals", replay)
 print("The battle loop stayed in observation while awaiting acknowledgement and local readback.")
 
 local cleared = false
@@ -760,7 +895,8 @@ upvalue(OnActiveUnitPlayer, "snapshot", function()
   return {active="2-1", ready="1,2", winner=0, revision=7, ack=9}
 end)
 upvalue(OnActiveUnitPlayer, "render", function(_, advancingGuestScheduler)
-  assert(advancingGuestScheduler, "guest turn catch-up must defer Cover repair")
+  assert(advancingGuestScheduler and mode == INPUT_MODE_NO_INPUT and locked and not cursor,
+    "guest turn catch-up must lock input and defer Cover repair")
   return true
 end)
 OnActiveUnitPlayer()
@@ -881,11 +1017,16 @@ assert(not syncInventory(inventoryState) and inventory[0] == 0 and inventory[1] 
 print("The guest requires native inventory readback and the active host never rewrites a count.")
 
 -- Keep publishing stale lobby snapshots after submission, as the file bridge may do.
-local frame, dialogs, submissions
+local frame, dialogs, submissions, browsing
 local lobbyFinished = {}
-upvalue(OnActiveUnitPlayer, "clearPlayerTurn", function() end)
+local clearTurn = upvalue(OnActiveUnitPlayer, "clearPlayerTurn", function() end)
 upvalue(OnActiveUnitPlayer, "openBattleMenus", function() end)
-upvalue(OnActiveUnitPlayer, "setSpectator", function() end)
+upvalue(OnActiveUnitPlayer, "spectateStep", function(state, readOnly)
+  assert(state.active == "0-0" and readOnly and frame >= 4 and frame <= 6)
+  spectate(state, readOnly)
+  assert(mode == INPUT_MODE_GAME_PLAY and cursor and not locked)
+  browsing = browsing + 1
+end)
 upvalue(OnActiveUnitPlayer, "waitingForGuestOrder", function() return false end)
 upvalue(OnActiveUnitPlayer, "render", function() return frame > 1 end)
 upvalue(OnActiveUnitPlayer, "snapshot", function()
@@ -913,19 +1054,21 @@ end
 function Wait() end
 for seat = 1, 2 do
   setup.seat = seat
-  frame, dialogs, submissions = 0, 0, 0
+  frame, dialogs, submissions, browsing = 0, 0, 0, 0
   local ok, result = pcall(OnActiveUnitPlayer)
   assert(not ok and result == lobbyFinished, tostring(result))
-  assert(dialogs == 2 and submissions == 2)
+  assert(dialogs == 2 and submissions == 2 and browsing == 3)
 end
 print("Both seats wait for lobby alignment, retry a failed write, and suppress prompts after Ready is sent.")
+upvalue(OnActiveUnitPlayer, "clearPlayerTurn", clearTurn)
 
 local recoveryTick = 0
 local reportedRevision = {61, false, 60, 62, 62}
-local lockedDuringRecovery, readbacks = false, 0
-upvalue(OnActiveUnitPlayer, "setSpectator", function(enabled, browse)
-  lockedDuringRecovery = enabled and not browse
-  if recoveryTick == 2 or recoveryTick == 3 then assert(lockedDuringRecovery) end
+local readbacks = 0
+upvalue(OnActiveUnitPlayer, "spectateStep", function(state, readOnly, incoming)
+  if recoveryTick == 2 or recoveryTick == 3 then assert(not state and readOnly) end
+  spectate(state, readOnly, incoming)
+  assert(mode == INPUT_MODE_GAME_PLAY and cursor and not locked)
 end)
 upvalue(OnActiveUnitPlayer, "snapshot", function()
   recoveryTick = recoveryTick + 1
@@ -937,10 +1080,10 @@ end)
 upvalue(OnActiveUnitPlayer, "render", function(state)
   assert(recoveryTick ~= 2 and recoveryTick ~= 3, "missing and stale snapshots must not reach native readback")
   readbacks = readbacks + 1
-  return state.revision == 62 and readbacks == 3
+  return state.revision == 62 and readbacks >= 3
 end)
 upvalue(OnActiveUnitPlayer, "order", function()
-  assert(recoveryTick == 5 and readbacks == 3 and not lockedDuringRecovery)
+  assert(recoveryTick == 5 and readbacks == 4 and mode == INPUT_MODE_NO_INPUT and not cursor and locked)
   error(lobbyFinished)
 end)
 sys_info = {upvalue(OnActiveUnitPlayer, "steamActors")["2-1"].name, ""}
@@ -973,6 +1116,7 @@ end)
 upvalue(OnActiveUnitPlayer, "snapshot", function() return earlyTurn end)
 function UpdateChargeTime(name, behaviour)
   assert(buffsAligned and name == sys_info[SysInfo.BATTLE_ACTIVE_UNIT] and behaviour == 3)
+  assert(mode == INPUT_MODE_NO_INPUT and not cursor and locked)
   assert(chargeWrites == 1 and recovery.ctTurn == nil)
   earlySteps = earlySteps + 1
 end
@@ -1008,9 +1152,55 @@ assert(not ok and result == lobbyFinished, tostring(result))
 print("A stalled guest handoff times out as a local synchronization error.")
 """
 
+PROJECTILE_SETUP = r"""
+local setup = {map={battlefield={["8:11"]=true, ["9:11"]=true}}}
+local projectileAssets = {net={asset="PROJ_NETLAUNCHER", speed=0}}
+local projectileVariants = {[147]={cueDelay=0.5}}
+local now, launched, impacts = 10, 0, 0
+os.clock = function() return now end
+function GetMapGridPosition(x, y)
+  return {X=x*100, Y=y*100, Z=50}
+end
+function LaunchProjectile(tag, asset, origin, aim, arc, time, speed, persist)
+  assert(tag == "" and asset == "PROJ_NETLAUNCHER" and not persist)
+  assert(origin.X == 800 and aim.X == 900 and aim.Z == 140 and aim.Y == 1100)
+  assert(arc == 25 and time == 0.5 and speed == 1)
+  launched = launched + 1
+end
+function log() end
+"""
+
+PROJECTILE_CHECK = r"""
+local function onImpact(state)
+  assert(state.revision == 41)
+  impacts = impacts + 1
+end
+assert(not projectileReplay.launch({parameter="unknown"}, "8:11", "9:11", 147, 40, onImpact))
+assert(not projectileReplay.launch({parameter="net"}, "8:11", "9:11", 148, 40, onImpact))
+assert(not projectileReplay.launch({parameter="net"}, "8:11", "8:11", 147, 40, onImpact))
+assert(not projectileReplay.launch({parameter="net"}, "8:11", "7:11", 147, 40, onImpact))
+assert(projectileReplay.launch({parameter="net"}, "8:11", "9:11", 147, 40, onImpact))
+assert(launched == 1)
+projectileReplay.update({revision=41})
+assert(impacts == 0)
+now = 10.5
+projectileReplay.update({revision=41})
+projectileReplay.update({revision=41})
+assert(impacts == 1)
+assert(projectileReplay.launch({parameter="net"}, "8:11", "9:11", 147, 40, onImpact))
+now = 11
+projectileReplay.update({revision=43})
+assert(launched == 2 and impacts == 1)
+print("Guest projectile uses validated world cells and fires its deferred impact once.")
+"""
+
+
 if __name__ == "__main__":
     lua = (MOD / "src" / "steam_match.lua").read_text(encoding="utf-8")
     ids = "local nativeBuffIds = {" + ", ".join(f'"{name}"' for name in BUFF_IDS) + "}\n"
     subprocess.run([ROOT / "tools" / "lua51" / "lua51.exe", "-"],
                    input=(ids + "local originalCopyFlags = {BATTLE_ABILITY_POWER_SHOOT=true}\n"
                           + SETUP + lua + CHECK).encode("utf-8"), check=True)
+    projectile = (MOD / "src" / "projectile_replay.lua").read_text(encoding="utf-8")
+    subprocess.run([ROOT / "tools" / "lua51" / "lua51.exe", "-"],
+                   input=(PROJECTILE_SETUP + projectile + PROJECTILE_CHECK).encode("utf-8"), check=True)

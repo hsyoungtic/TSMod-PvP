@@ -33,6 +33,7 @@
 !/docs/testing.md
 !/docs/experiments/
 /docs/experiments/*
+!/docs/experiments/animation.md
 !/docs/experiments/harness-baselines.md
 !/docs/experiments/effects-resources.md
 !/docs/experiments/turn-movement.md

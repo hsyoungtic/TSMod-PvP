@@ -75,7 +75,8 @@ if setup and setup.steam and TSModTitlePvPActive then
   local observed = nil
   local focusedActor
   local lastAnnouncement = false
-  local playedEffect = 0
+  local playedEffect
+  local attackClipProbe = {}
   local freezeAttempts, fireAttempts = {}, {}
   local meltAttempts, appliedMelt = {}, {}
   local verifiedSnowClear = {}
@@ -114,6 +115,11 @@ if setup and setup.steam and TSModTitlePvPActive then
                           INVINCIBLE_TURN_1 = "i",
                           CHANGE_AROUND_UNIT_PARAM = "o", STOP = "s", COVER = "e", COVER_MASTER = "m"}
   local statusSlotByRow = {P = "P", B = "B", S = "S", M = "P", R = "R", I = "I", V = "V", F = "F", A = "A", E = "E", Y = "Y", J = "J", L = "L", H = "H", N = "N", U = "U", O = "O", W = "A", Q = "Q", q = "Q", g = "g", c = "g", i = "i", o = "k", s = "z", e = "c", m = "d"}
+  local statusVisualsByCode = {}
+  for row, cue in pairs(nativeStatusVisuals or {}) do
+    local code = statusRowCodes[row]
+    if code then statusVisualsByCode[code] = cue end
+  end
   local oneTurnStatusRows = {W = true, c = true, q = true, i = true}
   local knownStatusRows = {}
   local statusAttacks = {
@@ -124,9 +130,12 @@ if setup and setup.steam and TSModTitlePvPActive then
     I = {}, V = {}, F = {}, A = {X = "SPARK", Z = "LIGHTNING", a = "ANGRY_SKY"}, E = {}, Y = {}, J = {}, L = {}, H = {}, N = {}, U = {}, O = {}, Q = {}, g = {},
     k = {o = "GUARDIAN"}, z = {}, i = {}, c = {e = "COVER_P001", h = "COVER"}, d = {},
   }
-  local function validStatusAttack(kind, attack)
+  local function validStatusAttack(kind, attack, row)
     local attacks = statusAttacks[kind]
-    return attacks ~= nil and ((attack == "0" and kind ~= "c") or attacks[attack] ~= nil)
+    if not attacks then return false end
+    if attack == "0" then return kind ~= "c" end
+    if attack == "a" then return kind == "A" and row == "W" end
+    return not oneTurnStatusRows[row] and attacks[attack] ~= nil
   end
   local knownStatusAttacks = {}
   local observedStatusSlots = {}
@@ -194,7 +203,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     return "unmapped"
   end
 
-  local function statusAttack(name, kind, selector)
+  local function statusAttack(name, kind, selector, row)
     local index = GetStatusEffectCount("@A" .. selector .. "1:" .. name)
     local number = GetStatusEffectCount("@A" .. selector .. "2:" .. name)
     if index == 0 and number == 0 then return "0" end
@@ -209,9 +218,17 @@ if setup and setup.steam and TSModTitlePvPActive then
           knownStatusAttacks[code] = identity
         end
       end
-      if identity and identity[1] == index and identity[2] == number then return code end
+      if identity and identity[1] == index and identity[2] == number
+          and validStatusAttack(kind, code, statusRowCodes[row]) then return code end
     end
-    return "unmapped(" .. tostring(index) .. "/" .. tostring(number) .. ")"
+    local identity = tostring(index) .. "/" .. tostring(number)
+    if kind ~= "c" and kind ~= "d" and statusSlotByRow[statusRowCodes[row]] == kind
+        and type(index) == "number" and index > 0 and type(number) == "number" and number >= 0 then
+      -- The guest can rebuild a standalone slot from its row, count and source.
+      -- Cover instead needs the attack identity to rebuild its native pair.
+      return "0", identity
+    end
+    return "unmapped(" .. identity .. ")"
   end
 
   local function readStatusDuration(name, kind)
@@ -221,14 +238,15 @@ if setup and setup.steam and TSModTitlePvPActive then
     local actual = GetStatusEffectCount(prefix .. "0" .. actor)
     local turns = actual
     if legacyStatusSlots[kind] then turns = GetStatusEffectCount("@" .. kind .. ":" .. name) end
-    local row, source, attack = "-", "-", "-"
+    local row, source, attack, nativeAttack = "-", "-", "-", nil
     if type(actual) == "number" and actual > 0 then
       row = statusRowName(name, kind, prefix)
       source = statusSource(name, selector)
-      if GetStatusEffectCount("@Q:") == -1 then attack = statusAttack(name, kind, selector) end
+      if GetStatusEffectCount("@Q:") == -1 then attack, nativeAttack = statusAttack(name, kind, selector, row) end
     end
     local sample = "turns=" .. tostring(actual) .. " legacy=" .. tostring(turns) .. " row=" .. row .. " source=" .. source
     if attack ~= "-" then sample = sample .. " attack=" .. attack end
+    if nativeAttack then sample = sample .. " native_attack=" .. nativeAttack end
     local key = name .. ":" .. kind
     local previous = observedStatusSlots[key]
     if previous ~= sample then
@@ -452,12 +470,11 @@ if setup and setup.steam and TSModTitlePvPActive then
         local key, kind, turns, source, origin, row = status:match(
           "^([12]%-[1-9]):([A-Za-z]):([1-9][0-9]?):([0-9%-]+):([0A-Za-z]):?([A-Za-z]?)$")
         if not key or not result.units[key] or result.units[key].hp == 0 or source ~= "-" and not steamActors[source]
-            or not validStatusAttack(kind, origin) or row ~= "" and statusSlotByRow[row] ~= kind
+            or not validStatusAttack(kind, origin, row) or row ~= "" and statusSlotByRow[row] ~= kind
             or (kind ~= "c" and #turns ~= 1) or (kind == "d" and tonumber(turns) > 2)
             or (kind == "c" and (source == "-" or source == key or result.units[source].hp <= 0))
             or countedStatusKinds[kind] and turns ~= "1"
-            or oneTurnStatusRows[row] and (turns ~= "1" or origin ~= "0" and not (row == "W" and origin == "a"))
-            or origin == "a" and row ~= "W"
+            or oneTurnStatusRows[row] and turns ~= "1"
             or row == "" and (not legacyStatusSlots[kind] or source == "-" or origin == "0" or origin == "D" or origin == "M") then return nil end
         result.statuses[key] = result.statuses[key] or {}
         if result.statuses[key][kind] then return nil end
@@ -599,46 +616,135 @@ if setup and setup.steam and TSModTitlePvPActive then
     end
   end
 
+  local function runHitPoseProbe(state)
+    local probe = attackClipProbe.pendingHit
+    if not probe or os.clock() < probe.due then return end
+    attackClipProbe.pendingHit = nil
+    local actor, unit = steamActors[probe.key], state.units[probe.key]
+    if state.winner and state.winner ~= 0 or state.remote or state.revision - probe.mark > 2
+        or not actor or actor.dead or not unit or unit.hp ~= probe.hp or unit.cell ~= probe.cell
+        or not IsValidActor(actor.name) or coordinate(GetActorMapGridLocation(actor.name)) ~= probe.cell then
+      log("Animation research guest phase=hit_pose_skipped committed_rev=" .. probe.mark)
+      return
+    end
+    log("Animation research guest phase=hit_pose_start committed_rev=" .. probe.mark
+      .. " target=" .. probe.key .. " elapsed_ms=" .. math.floor((os.clock() - probe.started) * 1000))
+    local ok, returned = pcall(SetActorAnimationEx, actor.name, AnimationType.Damage,
+      EFlipbookPlayTypeAutoResetIdle, 0)
+    local read, info = false, nil
+    if ok and type(GetActorAnimationInfo) == "function" then read, info = pcall(GetActorAnimationInfo, actor.name) end
+    log("Animation research guest phase=hit_pose_returned committed_rev=" .. probe.mark
+      .. " ok=" .. tostring(ok) .. " returned=" .. tostring(returned)
+      .. " actual_type=" .. tostring(read and type(info) == "table" and info.AnimationType))
+  end
+
   local function replayVisuals(state)
+    if type(state.visual) ~= "string" then return end
+    local prior = attackClipProbe.previous
+    if animationAttackProbe and animationAttackProbe.hit then attackClipProbe.previous = state end
+    if not playedEffect then
+      playedEffect = state.revision
+      return
+    end
+    local function liveActor(current, key, cell)
+      local actor, unit = steamActors[key], current.units[key]
+      if actor and unit and unit.hp > 0 and not actor.dead and IsValidActor(actor.name)
+          and (not cell or unit.cell == cell and coordinate(GetActorMapGridLocation(actor.name)) == cell) then
+        return actor.name
+      end
+    end
     for event in state.visual:gmatch("[^;]+") do
-      local mark, attacker, direction, effect, sound, targets =
-        event:match("^(%d+),([12]%-[1-9]),([a-z]+),([%w_-]+),([%w_-]+),(.+)$")
-      if mark and tonumber(mark) > playedEffect then
-        playedEffect = tonumber(mark)
-        local actor = steamActors[attacker]
-        if observed and actor and not actor.dead then
-          local facing = _G["CHAR_DIR_" .. direction:upper()]
-          if facing then
-            local position = GetActorMapGridLocation(actor.name)
-            SetActorMapGridLocation(actor.name, position, facing, 0, 0)
-          end
-          if not spectator then
-            ChangeStageCameraToActor(actor.name, CAMERA_BLEND_CUBIC, 0.2, 0.2)
-            restoreSelectionCamera = true
-          end
-          log("Steam PvP replay start " .. mark .. " attacker " .. attacker)
-          Wait(0.25)
-          local focused = false
-          for key, delta, tp, priority in targets:gmatch("([12]%-[1-9]):(-?%d+):(-?%d+):([01])") do
-            local defender = steamActors[key]
-            if defender and not defender.dead then
-              if not spectator and not focused and attacker ~= key then
-                focused = true
-                ChangeStageCameraToActor(defender.name, CAMERA_BLEND_CUBIC, 0.2, 0.2)
+      local mark, caster, skill, cell, source, ground, targets =
+        event:match("^(%d+),([12]%-[1-9]),([%w_]+),(%d+:%d+),([%d%-]+),([01]),(.+)$")
+      mark = tonumber(mark)
+      if mark and mark > playedEffect and mark <= state.revision and state.revision - mark <= 2 then
+        playedEffect = mark
+        local actor = steamActors[caster]
+        local command = actor and (actor.nativeSkills or {})[skill]
+        if source ~= "-" then
+          local origin = steamActors[source]
+          command = origin and mimic.eligible(source, skill)
+            and ((origin.nativeSkills or {})[skill] or (originalCopySkills or {})[skill])
+        end
+        local cue = type(command) == "table" and command.visual
+          or source == "-" and actor and (actor.legacyVisuals or {})[skill]
+        local known = type(command) == "table" or cue
+        if known and setup.map.battlefield[cell] then
+          local tryHit = false
+          if animationAttackProbe and skill == animationAttackProbe.skill and not attackClipProbe.tried
+              and setup.seat == 2 and source == "-" and type(command) == "table"
+              and state.active == caster and state.revision - mark <= 1 then
+            local unit = state.units[caster]
+            local name = unit and liveActor(state, caster, unit.cell)
+            local clip = animationAttackProbe.clips[command.parameter]
+            if name and clip and type(SetActorAnimationAttack) == "function"
+                and type(EFlipbookPlayTypeAutoResetIdle) == "number" then
+              attackClipProbe.tried = true
+              log("Animation research guest phase=attack_clip_start committed_rev=" .. mark
+                .. " skill=" .. skill .. " caster=" .. caster .. " clip=" .. clip)
+              local ok, returned = pcall(SetActorAnimationAttack, name, clip, EFlipbookPlayTypeAutoResetIdle, 0)
+              log("Animation research guest phase=attack_clip_returned committed_rev=" .. mark
+                .. " ok=" .. tostring(ok) .. " returned=" .. tostring(returned))
+              if ok and type(GetActorAnimationInfo) == "function" then
+                local read, info = pcall(GetActorAnimationInfo, name)
+                log("Animation research guest phase=attack_clip_readback committed_rev=" .. mark
+                  .. " actual=" .. tostring(read and type(info) == "table" and info.AnimationGopId))
               end
-              if tonumber(delta) ~= 0 or tonumber(tp) ~= 0 or priority == "1" then
-                if effect ~= "-" then SpawnEffect(defender.name, effect, ACTOR_POSITION_FOOT, 0, 0, 0, 1) end
-                if sound ~= "-" then PlaySE2D(sound, defender.name) end
-              end
-              if tonumber(tp) ~= 0 then log("Steam PvP replay TP " .. key .. " " .. tp) end
-              if priority == "1" then log("Steam PvP replay next unit " .. key) end
+              tryHit = ok and returned == true and animationAttackProbe.hit and prior
+                and prior.active == caster and mark > prior.revision and mark - prior.revision <= 2
             end
           end
-          Wait(0.25)
-          log("Steam PvP replay complete " .. mark)
+          local index, launchCell, targetRows = targets:match("^(%d+)/(%d+:%d+)/(.+)$")
+          targets = targetRows or targets
+          local function renderCues(current)
+            local played, sounded = 0, false
+            for target in targets:gmatch("[^,]+") do
+              local key, position, impact, rows = target:match("^([12]%-[1-9]):(%d+:%d+):([01]):([A-Za-z%-]+)$")
+              local name = key and liveActor(current, key, position)
+              if name then
+                local old = tryHit and prior.units[key]
+                if impact == "1" and key ~= caster and old and old.cell == position and current.units[key].hp < old.hp
+                    and type(SetActorAnimationEx) == "function" and type(AnimationType) == "table"
+                    and AnimationType.Damage == 11 then
+                  tryHit = false
+                  local started = os.clock()
+                  attackClipProbe.pendingHit = {key=key, hp=current.units[key].hp, cell=position, mark=mark,
+                    started=started, due=started + (animationAttackProbe.hitDelay or 0)}
+                end
+                local effect = impact == "1" and cue and cue.effect
+                local sound = impact == "1" and cue and cue.sound
+                for code in rows:gmatch("%a") do
+                  local status = statusVisualsByCode[code]
+                  if status then
+                    effect, sound = effect or status.effect, sound or status.sound
+                  end
+                end
+                if effect and pcall(SpawnEffect, name, effect, ACTOR_POSITION_FOOT, 0, 0, 0, 1) then
+                  played = played + 1
+                end
+                if sound and not sounded then sounded = pcall(PlaySE2D, sound, name) end
+              end
+            end
+            if ground == "1" and not sounded and cue and cue.landSound then
+              local name = liveActor(current, caster)
+              if name then sounded = pcall(PlaySE2D, cue.landSound, name) end
+            end
+            log("Steam PvP instant visual rev=" .. mark .. " skill=" .. skill .. " cell=" .. cell
+              .. " effects=" .. played .. " sound=" .. tostring(sounded))
+            if animationResearch then
+              log("Animation research guest phase=cue committed_rev=" .. mark .. " aligned_rev=" .. current.revision
+                .. " skill=" .. skill .. " caster=" .. caster .. " cell=" .. cell .. " targets=" .. targets)
+            end
+          end
+          if not (projectileReplay and setup.seat == 2 and index and type(command) == "table"
+              and projectileReplay.launch(command, launchCell, cell, tonumber(index), mark, renderCues)) then
+            renderCues(state)
+          end
         end
       end
     end
+    runHitPoseProbe(state)
+    if projectileReplay then projectileReplay.update(state) end
   end
 
   local function syncExchangedCells(state, decoyAdapter)
@@ -840,7 +946,6 @@ if setup and setup.steam and TSModTitlePvPActive then
       if BATTLE_STATUS_AT_BAR and not IsOpen(BATTLE_STATUS_AT_BAR) then OpenMenu(BATTLE_STATUS_AT_BAR, "") end
       ResetAtBar()
     end
-    replayVisuals(state)
     local aligned = syncInventory(state)
     if not rain.align(state, true) then return false end
     if state.iceTest and not (state.hostActions and setup.seat == 1) then
@@ -1075,6 +1180,8 @@ if setup and setup.steam and TSModTitlePvPActive then
       if deadline and os.time() >= deadline then return nil end
       local latest = snapshot()
       if not latest or latest.revision ~= state.revision then return nil end
+      if not captureCell and not observeMove then runHitPoseProbe(latest) end
+      if projectileReplay then projectileReplay.update(latest) end
       local cursor = captureCell and cellKey()
       if captureCell and state.iceTest and cursor ~= previousCell then
         log("Steam PvP target cursor actor=" .. state.active .. " rev=" .. state.revision
@@ -1099,7 +1206,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     end
   end
 
-  local function pauseOrder(state, readOnly)
+  local function pauseOrder(state)
     ClearCellInfo()
     local nextState = snapshot() or state
     local lines = {"PvP turn order"}
@@ -1118,8 +1225,7 @@ if setup and setup.steam and TSModTitlePvPActive then
       if #ended > 0 then lines[#lines + 1] = "Completed: " .. table.concat(ended, " → ") end
     end
     SetActionInputMode(INPUT_MODE_GAME_UI)
-    if DoMessageDialogChoice(table.concat(lines, "\n"), "Resume", readOnly and "Back" or "Withdraw") == 1
-        and not readOnly
+    if DoMessageDialogChoice(table.concat(lines, "\n"), "Resume", "Withdraw") == 1
         and DoMessageDialogChoice("Withdraw from this match?", "Withdraw", "Back") == 0 then
       return "withdraw"
     end
@@ -1150,32 +1256,35 @@ if setup and setup.steam and TSModTitlePvPActive then
     SetSysGlobal(SysGlobal.BATTLE_UI_CAN_OPEN_UI_PLAYER, 0)
   end
 
-  local spectatorCursor = false
+  local function resumeSelectionCamera()
+    if restoreSelectionCamera then
+      restoreSelectionCamera = false
+      BattleCameraControl:Init()
+    end
+  end
+
   local function focusTurn(state, aligned)
-    if not aligned or state.winner ~= 0 or state.schedule ~= nil or state.remote
+    if spectator or not aligned or state.winner ~= 0 or state.schedule ~= nil or state.remote
         or state.active == "0-0" or state.active == focusedActor then return end
     local actor = steamActors[state.active]
     local unit = state.units[state.active]
     focusedActor = state.active
     ChangeStageCameraToActor(actor.name, CAMERA_BLEND_CUBIC, 0.2, 0.4)
     restoreSelectionCamera = true
-    if spectatorCursor then
-      local x, y = unit.cell:match("^(%d+):(%d+)$")
-      MoveBattleCursor(tonumber(x), tonumber(y))
-    end
     log("Steam PvP focus turn " .. state.active .. " rev=" .. state.revision .. " cell=" .. unit.cell)
   end
 
-  local function setSpectator(enabled, cursorEnabled)
-    local showCursor = enabled and cursorEnabled ~= false
-    if enabled == spectator and showCursor == spectatorCursor then return end
+  local function setSpectator(enabled)
+    if enabled == spectator then return end
     spectator = enabled
-    spectatorCursor = showCursor
     SetActionInputMode(INPUT_MODE_NO_INPUT)
     SetBattleCursorVisibility(false)
+    SetBattleCursorMoveLock(true)
     PadClear()
-    if showCursor then
-      cancelSelection()
+    cancelSelection()
+    if enabled then
+      focusedActor = nil
+      resumeSelectionCamera()
       SetBattleCursorMoveLock(false)
       SetBattleCursorVisibility(true)
       OnStartControlBattleCursor()
@@ -1183,9 +1292,6 @@ if setup and setup.steam and TSModTitlePvPActive then
       RefreshBattleStatusTargetInfo()
       ClearActiveUnitMoveableInfo()
       SetActionInputMode(INPUT_MODE_GAME_PLAY)
-    else
-      SetBattleCursorMoveLock(true)
-      cancelSelection()
     end
   end
 
@@ -1195,7 +1301,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     local submitted = writeOrder(state, action, target)
     if not submitted then return false end
     guestOrder = {sequence = submitted, action = action, deadline = os.time() + 20}
-    setSpectator(true, false)
+    setSpectator(true)
     return true
   end
 
@@ -1232,8 +1338,23 @@ if setup and setup.steam and TSModTitlePvPActive then
     SetActionInputMode(oldMode)
   end
 
-  local function spectateStep(state, readOnly)
+  local function takeSpectatorEvent()
     local event = PeekMessage()
+    if not event or event == "MENU_UNIT_DETAIL" then return event end
+    -- Release any position reserved by native selection before applying a snapshot.
+    cancelSelection()
+    ClearActiveUnitMoveableInfo()
+    if event == "SELECT_FRIEND_COORDINATE" or event == "SELECT_ENEMY_COORDINATE"
+        or event == "SELECT_SELF_COORDINATE" then
+      RefreshBattleStatusTargetInfo()
+    end
+  end
+
+  local function spectateStep(state, readOnly, event)
+    SetBattleCursorMoveLock(false)
+    SetActionInputMode(INPUT_MODE_GAME_PLAY)
+    -- Modal menus yield until the player closes them. Keep polling while syncing.
+    if readOnly or not state then return end
     if event == "MENU_UNIT_DETAIL" then
       local cell = cellKey()
       for key, unit in pairs(state.units) do
@@ -1243,25 +1364,10 @@ if setup and setup.steam and TSModTitlePvPActive then
           break
         end
       end
-    elseif event == "SELECT_FRIEND_COORDINATE" or event == "SELECT_ENEMY_COORDINATE"
-        or event == "SELECT_SELF_COORDINATE" then
-      cancelSelection()
-      RefreshBattleStatusTargetInfo()
-    elseif event then
-      -- The native cursor can reserve a selection. Only the acting loop may commit one.
-      cancelSelection()
-      ClearActiveUnitMoveableInfo()
     elseif CheckMainMenu() then
-      local action = pauseOrder(state, readOnly)
+      local action = pauseOrder(state)
       if action then submitOrder(state, action) end
       SetActionInputMode(INPUT_MODE_GAME_PLAY)
-    end
-  end
-
-  local function resumeSelectionCamera()
-    if restoreSelectionCamera then
-      restoreSelectionCamera = false
-      BattleCameraControl:Init()
     end
   end
 
@@ -1336,7 +1442,7 @@ if setup and setup.steam and TSModTitlePvPActive then
               source = "expired"
             end
           end
-          if not code or not validStatusAttack(kind, attack) or (source ~= "expired" and not steamActors[source]) then return nil end
+          if not code or not validStatusAttack(kind, attack, code) or (source ~= "expired" and not steamActors[source]) then return nil end
           records[#records + 1] = kind .. remaining .. code .. attack .. (source == "expired" and "00" or source:gsub("-", ""))
         end
       end
@@ -2366,6 +2472,13 @@ if setup and setup.steam and TSModTitlePvPActive then
     restoreSelectionCamera = true
     ReflectAttackerUnitReservedDirection(name)
     local attackFacing = directionName(name) or "none"
+    local function traceAnimation(phase, detail)
+      if not animationResearch or delayed then return end
+      log("Animation research host phase=" .. phase .. " lease_rev=" .. lease.revision
+        .. " skill=" .. key .. " parameter=" .. tostring(command.AttackParam)
+        .. " caster=" .. state.active .. " cell=" .. target .. " facing=" .. attackFacing
+        .. (detail and " " .. detail or ""))
+    end
     SetBattleCursorVisibility(false)
     CloseMenuBattleAll()
     if swap then SwapUnitPosition(name, exchangeTarget) end
@@ -2391,7 +2504,9 @@ if setup and setup.steam and TSModTitlePvPActive then
     else
       if support.stockItem then ConsumeItem(name, command.InfoGopId) end
       log("Steam PvP native sequence start")
+      traceAnimation("sequence_start", "index=" .. tostring(index) .. " command=" .. tostring(command.InfoGopId))
       BeginPlaySequenceForBattle(name, index, command.Category, command.InfoGopId)
+      traceAnimation("sequence_returned")
       log("Steam PvP native sequence returned")
       if support.stockItem and not state.doubleItemPending then
         AddTP(name, -support.doubleTP)
@@ -2435,6 +2550,18 @@ if setup and setup.steam and TSModTitlePvPActive then
         local damage = GetDamageInfo()
         DamageUnitsTrigger(name, damage)
         local misses = GetMissDamageInfo()
+        if animationResearch then
+          local hits, missesSeen = {}, {}
+          for id in pairs(before) do
+            local actor = steamActors[id].name
+            if damage and damage[actor] ~= nil then hits[#hits + 1] = id end
+            if misses and misses[actor] ~= nil then missesSeen[#missesSeen + 1] = id end
+          end
+          table.sort(hits)
+          table.sort(missesSeen)
+          traceAnimation("reaction_targets", "hits=" .. table.concat(hits, ",")
+            .. " misses=" .. table.concat(missesSeen, ","))
+        end
         if fundsBefore and remoteLease then
           local enemy = tostring(3 - fundsOwner)
           for id in pairs(before) do
@@ -2608,13 +2735,20 @@ if setup and setup.steam and TSModTitlePvPActive then
       local previous = table.concat(lease.turns, ";", 2)
       if preview ~= (previous ~= "" and previous or "-") then report = report .. "@AT:" .. preview end
     end
+    if not delayed and projectileReplay and projectileAssets[command.AttackParam] and projectileVariants[index] then
+      report = report .. "@PJ:" .. index
+    end
     local preTurnCharge = not delayed and samplePreTurnCharge(state, after)
     if preTurnCharge then report = report .. "@PC:" .. preTurnCharge end
     log("Steam PvP native result " .. report)
     if bulwarkTarget and after[bulwarkTarget].hp > 0 then
       nativeBulwarkReceipts[bulwarkTarget] = lease.revision + 1
     end
-    local accepted = send(lease, "native_result", report)
+    local accepted, acknowledged = send(lease, "native_result", report)
+    if accepted and acknowledged then
+      traceAnimation("committed", "ack_rev=" .. acknowledged.revision
+        .. " units=" .. table.concat(entries, ";"))
+    end
     if not accepted then
       send(lease, "native_abort")
       message("PvP: native result was not accepted")
@@ -3265,7 +3399,7 @@ if setup and setup.steam and TSModTitlePvPActive then
       TSModPvpInitializePlayerCommand(nativeActor)
       RefreshBattleStatusTargetInfo()
     end
-    spectatorCursor = false
+    spectator = false
     SetSysGlobal(SysGlobal.BATTLE_UI_CAN_OPEN_UI_TURN_COUNT, 1)
     openBattleMenus()
     local started = os.time()
@@ -3322,10 +3456,15 @@ if setup and setup.steam and TSModTitlePvPActive then
         local ready = state.ready:find(tostring(setup.seat), 1, true)
         local waiting = state.winner == 0 and not hostBusy and (pending
           or state.active ~= "0-0" and (not ownSeat or state.schedule ~= nil or state.remote ~= nil)
-          or setup.seat == 2 and state.active == "0-0" and ready ~= nil)
-        local canBrowse = state.active ~= "0-0" and not ownSeat and not pending and state.schedule == nil
-          and state.remote == nil and state.winner == 0
-        setSpectator(waiting or setup.seat == 2 and spectator, canBrowse and not guestHandoff.started)
+          or state.active == "0-0" and (lobbyReadySent or ready ~= nil))
+        local browseEvent
+        if hostBusy or state.winner ~= 0 then
+          setSpectator(false)
+        elseif spectator then
+          SetActionInputMode(INPUT_MODE_NO_INPUT)
+          SetBattleCursorMoveLock(true)
+          browseEvent = takeSpectatorEvent()
+        end
         local takingHandoff = state.hostActions and setup.seat == 1 and state.schedule ~= nil
           and (state.schedule == -1 or engineAdvancedRevision == state.revision)
         -- Local turn advancement can expire Cover independently of the host.
@@ -3337,7 +3476,7 @@ if setup and setup.steam and TSModTitlePvPActive then
           TSModTitlePvPFinish("Steam PvP: battle inventory initialization failed")
           break
         end
-        if setup.seat == 2 and ownSeat and aligned and spectator and not waiting and state.winner == 0 then
+        if aligned and spectator and not waiting and state.winner == 0 then
           -- Cancelling the spectator's native selection can restore its reserved position.
           setSpectator(false)
           aligned = render(state, advancingGuestScheduler)
@@ -3348,8 +3487,8 @@ if setup and setup.steam and TSModTitlePvPActive then
           TSModTitlePvPFinish("Steam PvP: the copied command could not be mirrored")
           break
         end
-        local syncing = setup.seat == 2 and state.active ~= "0-0" and not aligned and state.winner == 0
-        if state.winner == 0 and (advancingGuestScheduler or syncing) then
+        local syncing = not hostBusy and state.active ~= "0-0" and not aligned and state.winner == 0
+        if state.winner == 0 and (advancingGuestScheduler or setup.seat == 2 and syncing) then
           local phase = syncing and "readback" or "scheduler"
           if not guestHandoff.started then
             guestHandoff.started, guestHandoff.revision = os.time(), state.revision
@@ -3367,10 +3506,9 @@ if setup and setup.steam and TSModTitlePvPActive then
           end
           guestHandoff.started, guestHandoff.revision = nil, nil
         end
-        setSpectator(waiting or syncing, canBrowse and not syncing)
         local preTurnAligned = syncGuestPreTurnCharge(state, nativeActor, aligned and not pending)
         refreshGuestNativeBar(state, nativeActor, aligned and not pending)
-        focusTurn(state, aligned and not pending)
+        if aligned and not takingHandoff then replayVisuals(state) end
         if state.winner ~= 0 then
           TSModTitlePvPFinish(state.winner == 3 and "Steam PvP: Draw"
             or state.winner == setup.seat and "Steam PvP: Victory" or "Steam PvP: Defeat")
@@ -3392,26 +3530,22 @@ if setup and setup.steam and TSModTitlePvPActive then
             return
           end
         end
-        if state.active == "0-0" and not ready and not pending and aligned then
-          if lobbyReadySent then
-            if not lastAnnouncement then
-              lastAnnouncement = true
-              log("Steam PvP: waiting for other player")
-            end
-          else
-            SetActionInputMode(INPUT_MODE_GAME_UI)
-            if DoMessageDialogChoice("Steam PvP: Player " .. setup.seat, "Ready", "Exit") ~= 0 then
-              TSModTitlePvPFinish("Steam PvP: Left the lobby")
-              break
-            end
-            lobbyReadySent = submitOrder(state, "ready")
+        setSpectator(waiting or syncing)
+        focusTurn(state, aligned and not pending)
+        if state.active == "0-0" and not ready and not pending and aligned and not spectator then
+          SetActionInputMode(INPUT_MODE_GAME_UI)
+          if DoMessageDialogChoice("Steam PvP: Player " .. setup.seat, "Ready", "Exit") ~= 0 then
+            TSModTitlePvPFinish("Steam PvP: Left the lobby")
+            break
           end
+          lobbyReadySent = submitOrder(state, "ready")
         elseif spectator then
           if not lastAnnouncement then
             lastAnnouncement = true
             log((pending or syncing) and "Steam PvP: waiting for synchronization" or "Steam PvP: waiting for other player")
           end
-          if spectatorCursor then spectateStep(state, pending or syncing) end
+          spectateStep(state, pending or syncing or state.active == "0-0"
+            or state.schedule ~= nil or state.remote ~= nil, browseEvent)
         elseif state.schedule ~= nil then
           if setup.seat == 1 then
             if state.schedule == -1 or engineAdvancedRevision == state.revision then
@@ -3501,7 +3635,8 @@ if setup and setup.steam and TSModTitlePvPActive then
           log("Steam PvP: waiting for other player")
         end
       else
-        if setup.seat == 2 then setSpectator(true, false) end
+        setSpectator(true)
+        spectateStep(nil, true, takeSpectatorEvent())
         if os.difftime(os.time(), lastState) > 20 then
           setSpectator(false)
           TSModTitlePvPFinish("Steam PvP: bridge disconnected")

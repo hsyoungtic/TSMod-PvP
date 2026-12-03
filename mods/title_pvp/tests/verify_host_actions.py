@@ -58,8 +58,9 @@ def verify(folder):
     order(1, "native_result", report)
     assert room.units["1-1"]["hp"] == defender_hp - 51
     assert room.remote_order is None
-    assert "1-1:-51:0:0" in state_line("0123456789ab", room.view(2), 0, 0)
-    assert "1-1:-51:0:0" not in state_line("0123456789ab", room.view(1), 0, 0)
+    assert f",{command.split('@')[0]},9:11,-,0,1-1:9:11:1:-" in state_line(
+        "0123456789ab", room.view(2), 0, 0).split("|")[9]
+    assert state_line("0123456789ab", room.view(1), 0, 0).rstrip().split("|")[9] == "-"
     reject(1, "native_result", report, lease)
     order(2, "wait")
     assert room.schedule == 2
@@ -938,7 +939,8 @@ def verify_mixed_hp_line(folder):
         assert room.units[actor]["tp"] == 1
         assert room.view(2)["impact"]["units"] == changes
         snapshot = state_line("0123456789ab", room.view(2), 0, 0)
-        assert f"{ally}:70:0:0" in snapshot and f"{enemy}:-55:0:0" in snapshot
+        visual = snapshot.split("|")[9]
+        assert all(f"{key}:{room.units[key]['cell']}:1:-" in visual for key in changes)
     print("Both seats can select Div Beam and receive the host's distinct ally healing and enemy damage.")
 
 
@@ -1181,7 +1183,8 @@ def verify_ice_shield_and_revive(folder):
             room.units[actor].update(cell="9:10", tp=5)
             room.units[target].update(cell="9:11", hp=20)
             room.units[attacker]["cell"] = "10:11"
-            source = actor.replace("-", "")
+            owner = target if ability == "AUTO_REVIVE" else actor
+            source = owner.replace("-", "")
             slots = "-".join(f"{code}1{code}0{source}" for code in codes)
             armed = ";".join(f"{key}:{slots if key == target else '-'}" for key in room.units)
             clear = ";".join(f"{key}:-" for key in room.units)
@@ -1197,7 +1200,7 @@ def verify_ice_shield_and_revive(folder):
             room.begin_native(seat, f"BATTLE_ABILITY_{ability}@9:11")
             room.command(1, dict(action="native_result", target=f"north@{result(cost)}@S:X;{armed}", revision=room.revision))
             assert room.units[actor]["tp"] == 5 - cost
-            assert room.statuses[target] == {code: (1, actor, "0", code) for code in codes}
+            assert room.statuses[target] == {code: (1, owner, "0", code) for code in codes}
             room.command(seat, dict(action="wait", revision=room.revision))
             handoff = ";".join(f"{key}:{u['hp']}:{int(u['tp'])}:{u['cell']}:{u['facing']}" for key, u in room.units.items())
             room.command(1, dict(action="engine_next", target=f"{attacker}@{handoff}@S:X;{armed}", revision=room.revision))
@@ -1686,6 +1689,13 @@ def verify_status_class_skills(folder):
                for key in room.units if key != "1-1" and room.units[key]["hp"] > 0)
     assert "z" not in room.statuses.get("1-1", {})
     assert room.active == "1-1"
+    visual = room.replays[-1]
+    assert visual["skill"] == "BATTLE_ABILITY_TIME_BREAK" and visual["cell"] == "9:11"
+    assert visual["targets"] == {key: (unit["cell"], 0, "s") for key, unit in room.units.items() if key != "1-1"}
+    assert state_line("abcdef", room.view(1), 0, False).rstrip().split("|")[9] == "-"
+    guest_visual = state_line("abcdef", room.view(2), 0, False).split("|")[9]
+    for key, (cell, _, _) in visual["targets"].items():
+        assert f"{key}:{cell}:0:s" in guest_visual
     print("Guardian, Time Break and both Cover variants reuse the exact status bridge.")
 
 

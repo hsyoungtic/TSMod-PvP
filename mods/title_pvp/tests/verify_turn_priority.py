@@ -52,8 +52,9 @@ def verify(folder):
             order("native_result", report)
             reject("native_result", report)
             assert room.active == caster and room.actions_left == 0
-            assert f"{target}:0:0:1" in state_line("abcdefabcdef", room.view(2), 0, 0)
-            assert f"{target}:0:0:1" not in state_line("abcdefabcdef", room.view(1), 0, 0)
+            cue = f"{target}:{POSITIONS[target]}:1:-"
+            assert cue in state_line("abcdefabcdef", room.view(2), 0, 0).split("|")[9]
+            assert cue not in state_line("abcdefabcdef", room.view(1), 0, 0).split("|")[9]
 
             expected = list(cycle[cycle.index(caster) + 1:] + cycle * 2)
             expected.remove(target)
@@ -109,7 +110,7 @@ def verify(folder):
     else:
         raise AssertionError("Net Launcher requires host-owned CT")
 
-    for native_next in ("1-1", "1-2"):
+    for native_next, sequence in (("1-1", "147"), ("1-2", "bad")):
         room = Match(rules, setup, 60, original=True, native=True, host_actions=True)
 
         def submit(seat, action, target=None):
@@ -125,7 +126,10 @@ def verify(folder):
         report = "south@" + ";".join(
             f"{key}:{u['hp']}:{u['hp']}:{int(u['tp'])}:{int(u['tp']) - (key == '2-1')}:"
             f"{u['cell']}:{u['facing']}" for key, u in room.units.items())
-        submit(1, "native_result", report)
+        submit(1, "native_result", report + "@PJ:" + sequence)
+        guest_cues = state_line("abcdefabcdef", room.view(2), 0, 0).split("|")[9]
+        expected = sequence == "147" and 147 in room.projectile_sequences
+        assert ("147/9:7/" in guest_cues) == expected
         assert room.units["2-1"]["tp"] == 2
         submit(2, "wait")
         handoff = native_next + "@" + ";".join(

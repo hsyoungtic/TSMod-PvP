@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,7 @@ import build_mod
 import dtparse
 import tspak
 import wbmap
+from animation_research import export_attack_catalog, projectile_catalog
 from buff_schema import BUFF_IDS
 from match_rules import MAX_TEAM_UNITS, validate_match
 from original_combat import combat_catalog
@@ -35,6 +37,10 @@ def battle_target(level):
 def data_table(pak, name):
     base = f"TRIANGLE_STRATEGY/Content/Newera/Data/DataTables/{name}"
     return dtparse.parse_bytes(pak.read(base + ".uasset"), pak.read(base + ".uexp"))[1]
+
+def visual_cue(effect, sound, land_sound=""):
+    return {key: value for key, value in (("effect", effect), ("sound", sound), ("landSound", land_sound))
+            if value and value != "None" and re.fullmatch(r"[A-Za-z0-9_]+", value)}
 
 
 def weapon_upgrades(weapons, trees, initial):
@@ -91,6 +97,11 @@ def prepare_rules(rules):
             data_table(pak, "GOP_Battle_AttackParam"), params, data_table(pak, "GOP_Battle_CorrectParam"),
         ), (data_table(pak, "GOP_Battle_BuffEffectAtk"), data_table(pak, "GOP_Battle_BuffEffect")),
             item_rows=data_table(pak, "GOP_Item_Battle"))
+        status_visuals = {}
+        for key, row in data_table(pak, "GOP_Battle_StatusEffect").items():
+            cue = visual_cue(row["EffectID"]["v"], row["SEID"]["v"])
+            if cue:
+                status_visuals[key.removeprefix("BATTLE_STATUSEFFECT_")] = cue
         rules["maps"] = {}
         rules["battlefield"] = {}
         for name, arena in rules["arenas"].items():
@@ -116,6 +127,7 @@ def prepare_rules(rules):
             rules["maps"][name] = zones
     finally:
         pak.f.close()
+    return status_visuals
 
 
 def lua(value):
@@ -160,6 +172,7 @@ def native_skill(name, move):
             "secondary": move.get("secondary", ""),
             "commandId": move.get("command_id", name),
             "parameter": move["parameter"],
+            "visual": visual_cue(move["effect"], move["sound"], move.get("land_sound", "")),
             "tp": move["tp"], "minimum": move["minimum"], "maximum": move["maximum"],
             "radius": move["radius"], "shape": move["shape"], "target": move["target"]}
 
@@ -172,11 +185,30 @@ def main():
                         help="append an offline scripted skill cast probe")
     parser.add_argument("--inventory-probe", action="store_true",
                         help="check isolated native inventory readback at battle entry")
+    parser.add_argument("--animation-research", action="store_true",
+                        help="include read-only instant sequence tracing and animation metadata")
+    parser.add_argument("--animation-attack-probe", metavar="SKILL",
+                        help="also try one guest attack clip for this skill per battle")
+    parser.add_argument("--animation-hit-probe", action="store_true",
+                        help="also test one surviving target's damage pose after confirmed HP loss")
+    parser.add_argument("--animation-hit-delay-ms", type=int, default=0,
+                        help="isolated delay from attack clip start to the damage pose")
+    parser.add_argument("--animation-projectile-probe", action="store_true",
+                        help="include independent guest projectile playback in the research build")
+    parser.add_argument("--animation-projectile-control", action="store_true",
+                        help="also launch the original cutscene stone once as a diagnostic control")
     parser.add_argument("--grass-arena", action="store_true")
     parser.add_argument("--max-units", type=int, choices=range(1, MAX_TEAM_UNITS + 1),
                         help=f"set a per-team cap (default for saved deployments: {MAX_TEAM_UNITS})")
     parser.add_argument("--keep-stage", action="store_true", help="keep the verified packing inputs")
     options = parser.parse_args()
+    if options.animation_projectile_control and not options.animation_projectile_probe:
+        parser.error("--animation-projectile-control requires --animation-projectile-probe")
+    if options.animation_hit_probe and not options.animation_attack_probe:
+        parser.error("--animation-hit-probe requires --animation-attack-probe")
+    if not 0 <= options.animation_hit_delay_ms <= 5000 or (
+            options.animation_hit_delay_ms and not options.animation_hit_probe):
+        parser.error("--animation-hit-delay-ms requires a hit probe and accepts 0 to 5000")
     effects_probe = options.effects_probe
     skill_probe = options.skill_probe
     out = options.output.resolve()
@@ -193,7 +225,33 @@ def main():
             "positions": [[[12, 12], [13, 12], [14, 13]], [[7, 5], [5, 5], [7, 4]]],
             "zones": [[11, 12, 14, 13], [4, 4, 8, 6]],
         }
-    prepare_rules(rules)
+    status_visuals = prepare_rules(rules)
+    animation_research = options.animation_research or options.animation_attack_probe is not None or (
+        options.animation_projectile_probe)
+    animation_attack_probe = {}
+    pak = tspak.Pak(build_mod.GAME_PAK)
+    try:
+        attacks, sequences, tracks = export_attack_catalog(out if animation_research else None,
+                                                            data_table(pak, "GOP_Battle_AttackParam"),
+                                                            data_table(pak, "AnimationAssetTable"), rules, pak)
+    finally:
+        pak.f.close()
+    projectile_assets, projectile_variants = projectile_catalog(attacks, sequences, tracks)
+    rules["animation_projectile_sequences"] = sorted(projectile_variants)
+    rules["animation_projectile_parameters"] = sorted(projectile_assets)
+    if skill := options.animation_attack_probe:
+        flipbooks = {key: attack["FlipbookId"] for key, attack in attacks.items()
+                     if attack["hasAnimationAsset"]}
+        clips = {}
+        for unit in rules["units"].values():
+            combat = unit["combat"]
+            move = combat["native_moves"].get(skill) or combat.get("item_moves", {}).get(skill)
+            if move and not move.get("delayed") and move["parameter"] in flipbooks:
+                clips[move["parameter"]] = flipbooks[move["parameter"]]
+        if not clips:
+            parser.error(f"no immediate attack clip found for {skill}")
+        animation_attack_probe = {"skill": skill, "clips": clips, "hit": options.animation_hit_probe,
+                                  "hitDelay": options.animation_hit_delay_ms / 1000}
     (out / "deployment.json").write_text(json.dumps(rules, indent=2), encoding="utf-8")
     for name in ("planner.py", "match_rules.py", "match_picker.py", "match_picker.html",
                  "room.py", "battle_link.py", "sync_match.py", "sync_match.html",
@@ -237,6 +295,8 @@ def main():
         combat = unit["combat"]
         native_commands = combat["native_moves"] | combat.get("item_moves", {})
         fighter["nativeSkills"] = {name: native_skill(name, move) for name, move in native_commands.items()}
+        fighter["legacyVisuals"] = {name: visual_cue(move["effect"], move["sound"])
+                                    for name, move in combat["moves"].items() if name not in native_commands}
         fighter["nativeSkills"].update({key: ",".join(reasons)
                                         for key, reasons in combat["native_blocked"].items()
                                         if key not in native_commands})
@@ -252,6 +312,7 @@ def main():
               f"local prices, fighters, maps = {lua(prices)}, {lua(fighters)}, {lua(maps)}\n"
               f"local originalCopyFlags = {lua(dict.fromkeys(rules['copy_eligible'], True))}\n"
               f"local originalCopySkills = {lua(copy_skills)}\n"
+              f"local nativeStatusVisuals = {lua(status_visuals)}\n"
               f"local nativeBuffIds = {lua(list(BUFF_IDS))}\n"
               + (MOD / "src/config.lua").read_text(encoding="utf-8"))
     stage = out / "stage"
@@ -274,6 +335,13 @@ def main():
                                 "field_turret_read_probe.lua", "field_turret_replica.lua"):
                 code += "\n" + (MOD / "src" / source_name).read_text(encoding="utf-8")
             code += "\n" + (MOD / "src/field_move_replay.lua").read_text(encoding="utf-8")
+            code += f"\nlocal animationResearch = {str(animation_research).lower()}\n"
+            code += f"local animationAttackProbe = {lua(animation_attack_probe)}\n"
+            code += f"local projectileAssets = {lua(projectile_assets)}\n"
+            code += f"local projectileVariants = {lua(projectile_variants)}\n"
+            code += f"local projectileProbe = {str(options.animation_projectile_probe).lower()}\n"
+            code += f"local projectileControl = {str(options.animation_projectile_control).lower()}\n"
+            code += "\n" + (MOD / "src/projectile_replay.lua").read_text(encoding="utf-8")
             code += "\n" + (MOD / "src/steam_match.lua").read_text(encoding="utf-8")
             if effects_probe:
                 boards = {name: sorted(board) for name, board in rules["battlefield"].items()}
