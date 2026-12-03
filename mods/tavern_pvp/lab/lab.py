@@ -202,6 +202,36 @@ def copy_runtime(directory):
     return runtime
 
 
+def _documents_dir():
+    """The real Documents folder; Windows may redirect it away from the user profile."""
+    if os.name == "nt":
+        import ctypes
+        buffer = ctypes.create_unicode_buffer(260)
+        if ctypes.windll.shell32.SHGetFolderPathW(None, 0x0005, None, 0, buffer) == 0:
+            return Path(buffer.value)
+    return Path.home() / "Documents"
+
+
+def seed_profile_config(user_dir, suffix):
+    """Seed a fresh isolated profile with the installed game's user config."""
+    candidates = [_documents_dir() / paths.SAVE_TAIL]
+    candidates += [Path(root) for root in paths.save_roots()]
+    source = None
+    for root in candidates:
+        candidate = root / "Config" / "WindowsNoEditor"
+        if (candidate / "GameUserSettings.ini").is_file():
+            source = candidate
+            break
+    if source is None:
+        return
+    target = user_dir / f"Steam_{suffix}" / "Config" / "WindowsNoEditor"
+    target.mkdir(parents=True, exist_ok=True)
+    for entry in source.glob("*.ini"):
+        destination = target / entry.name
+        if not destination.exists():
+            shutil.copy2(entry, destination)
+
+
 def running_game():
     return subprocess.run(
         ["tasklist", "/FI", f"IMAGENAME eq {SHIPPING.name}", "/FO", "CSV", "/NH"],
@@ -252,6 +282,8 @@ def launch(mode, test_pak, fixture, auto, peer=False, optional_host=False, terra
         (runtime / SHIPPING.parent / name).unlink(missing_ok=True)
     user_dir = directory / "profile"
     user_dir.mkdir(exist_ok=True)
+    suffix = "PvPLabPeer" if peer else "PvPLab"
+    seed_profile_config(user_dir, suffix)
     if fixture is not None:
         users = {sav.parent.parent.name for root in paths.save_roots()
                  for sav in Path(root).glob("*/SaveGames/*.sav")}
@@ -331,7 +363,6 @@ def launch(mode, test_pak, fixture, auto, peer=False, optional_host=False, terra
     environment = dict(os.environ, SteamAppId=APP_ID, SteamGameId=APP_ID)
     # The first two switches select an isolated user directory and a separate
     # Saved suffix for the native save-path builder in the Steam executable.
-    suffix = "PvPLabPeer" if peer else "PvPLab"
     arguments = [str(exe), f"-UserDir={user_dir}", "-SaveToUserDir", f"-saveddirsuffix={suffix}",
                  "-windowed", "-ResX=1280", "-ResY=720"]
     if mode == "title-pvp":
