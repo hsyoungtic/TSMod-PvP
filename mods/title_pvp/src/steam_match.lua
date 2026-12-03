@@ -86,7 +86,7 @@ if setup and setup.steam and TSModTitlePvPActive then
   local engineAdvancedRevision = nil
   local executedRemoteRevision = nil
   local nativeTurnBar = false
-  local guestBarRevision
+  local guestBarRevision, guestBarRetryRevision
   local spectator = false
   local restoreSelectionCamera = true
   local guestOrder
@@ -351,6 +351,9 @@ if setup and setup.steam and TSModTitlePvPActive then
     visual = visualWithoutOffer or visual
     local visualWithoutCharge, pendingCharges, chargeEvents = visual:match("^(.-)|CH:([^/]+)/([^|]+)$")
     visual = visualWithoutCharge or visual
+    local visualWithoutPreCT, preCTTurn, preCTRevision, preCTWords =
+      visual:match("^(.-)|PC:(%d+):(%d+):([0-9a-f;]+)$")
+    visual = visualWithoutPreCT or visual
     local visualWithoutCT, ctRevision, chargeWords = visual:match("^(.-)|CT:(%d+):([0-9a-fxy;]+)$")
     visual = visualWithoutCT or visual
     local statusText, inventoryText, objectsText
@@ -380,6 +383,7 @@ if setup and setup.steam and TSModTitlePvPActive then
       hostActions = hostActions == "1", engineOrder = engineOrder == "1", optionalTargets = optionalTargets == " 1",
       remote = remote ~= "-" and remote or nil,
       ctRevision = tonumber(ctRevision), chargeWords = chargeWords,
+      preCTTurn = tonumber(preCTTurn), preCTRevision = tonumber(preCTRevision), preCTWords = preCTWords,
       charges = {}, chargeEvents = chargeEvents,
       battleFunds = hostFunds and {hostFunds, guestFunds} or nil,
       windSync = wind ~= nil, wind = tonumber(wind),
@@ -1655,6 +1659,91 @@ if setup and setup.steam and TSModTitlePvPActive then
     return keys
   end
 
+  local function samplePreTurnCharge(state, units)
+    if setup.seat ~= 1 or not state.hostActions or not state.engineOrder or not units[state.active]
+        or units[state.active].hp == 0 or next(state.charges or {})
+        or type(GetStatusEffectCount) ~= "function" or GetStatusEffectCount("@CT:") ~= -1 then return end
+    local words = {}
+    for index, key in ipairs(chargeRoster(units)) do
+      local word = ordinaryChargeState(steamActors[key].name)
+      if not word then return end
+      words[index] = word
+    end
+    return table.concat(words, ";")
+  end
+
+  local function applyGuestCharge(words, units, revision)
+    local expected, corrections, roster = {}, {}, chargeRoster(units)
+    for word in words:gmatch("[0-9a-fxy]+") do expected[#expected + 1] = word end
+    if #expected ~= #roster then return nil, false end
+    for index, key in ipairs(roster) do
+      local name = steamActors[key].name
+      if expected[index] ~= "x" and expected[index] ~= "y" then
+        local actual = ordinaryChargeState(name)
+        if not actual then
+          log("Steam PvP guest CT baseline unavailable rev=" .. revision .. " unit=" .. key)
+          return nil, true
+        end
+        if actual ~= expected[index] then
+          corrections[#corrections + 1] = {name = name, target = expected[index], baseline = actual}
+        end
+      end
+    end
+    local function restoreCharge()
+      local complete = true
+      for _, entry in ipairs(corrections) do
+        if ordinaryChargeState(entry.name) ~= entry.baseline then
+          local restored = GetStatusEffectCount("@CW:" .. entry.baseline .. ":" .. entry.name) == 0
+            and ordinaryChargeState(entry.name) == entry.baseline
+          if not restored then
+            complete = false
+            log("Steam PvP guest CT rollback failed " .. entry.name)
+          end
+        end
+      end
+      GetStatusEffectCount("@CT!")
+      return complete
+    end
+    for _, entry in ipairs(corrections) do
+      if GetStatusEffectCount("@CW:" .. entry.target .. ":" .. entry.name) ~= 0 then
+        log("Steam PvP guest CT write rejected rev=" .. revision .. " unit=" .. entry.name)
+        return nil, restoreCharge()
+      end
+    end
+    for index, key in ipairs(roster) do
+      if expected[index] ~= "x" and expected[index] ~= "y"
+          and ordinaryChargeState(steamActors[key].name) ~= expected[index] then
+        log("Steam PvP guest CT readback mismatch rev=" .. revision .. " unit=" .. key)
+        return nil, restoreCharge()
+      end
+    end
+    if GetStatusEffectCount("@CT!") ~= 0 then
+      log("Steam PvP guest CT cache unavailable rev=" .. revision)
+      return nil, restoreCharge()
+    end
+    return restoreCharge, #corrections
+  end
+
+  local function syncGuestPreTurnCharge(state, nativeActor, aligned)
+    if setup.seat ~= 2 or not aligned or state.winner ~= 0 or state.remote or state.active == "0-0"
+        or steamActors[state.active].name ~= nativeActor then return end
+    if not state.schedule and state.ctRevision then
+      guestHandoff.ctTurn = state.ctRevision
+    end
+    if not state.preCTRevision or state.preCTTurn ~= guestHandoff.ctTurn or next(state.charges or {})
+        or GetStatusEffectCount("@CT:") ~= -1 then return end
+    if state.preCTRevision ~= guestHandoff.preCTAttempt then
+      local applied, corrected = applyGuestCharge(state.preCTWords, state.units, state.preCTRevision)
+      guestHandoff.preCTAttempt = state.preCTRevision
+      if applied then
+        guestHandoff.preCTApplied = state.preCTRevision
+        log("Steam PvP guest pre-turn CT rev=" .. state.preCTRevision .. " actor=" .. state.active
+          .. " corrected=" .. corrected)
+      end
+    end
+    return guestHandoff.preCTApplied == state.preCTRevision
+  end
+
   local function refreshGuestNativeBar(state, nativeActor, aligned)
     if setup.seat ~= 2 or (not state.ctRevision and not nativeTurnBar) then return end
     local actor = steamActors[state.active]
@@ -1669,52 +1758,13 @@ if setup and setup.steam and TSModTitlePvPActive then
     if IsUpdating(BATTLE_STATUS_AT_BAR) then return end
     guestBarRevision = state.ctRevision
     nativeTurnBar = false
-    local expected, corrections, roster = {}, {}, chargeRoster(state.units)
-    for word in state.chargeWords:gmatch("[0-9a-fxy]+") do expected[#expected + 1] = word end
-    if #expected ~= #roster then hideVanillaTurnBar(); return end
-    for index, key in ipairs(roster) do
-      local name = steamActors[key].name
-      if expected[index] ~= "x" and expected[index] ~= "y" then
-        local actual = ordinaryChargeState(name)
-        if not actual then
-          log("Steam PvP guest CT baseline unavailable rev=" .. state.ctRevision .. " unit=" .. key)
-          hideVanillaTurnBar()
-          return
-        end
-        if actual ~= expected[index] then
-          corrections[#corrections + 1] = {name = name, target = expected[index], baseline = actual}
-        end
+    local restoreCharge, corrected = applyGuestCharge(state.chargeWords, state.units, state.ctRevision)
+    if not restoreCharge then
+      if corrected and guestBarRetryRevision ~= state.ctRevision then
+        guestBarRetryRevision = state.ctRevision
+        guestBarRevision = nil
       end
-    end
-    local function restoreCharge()
-      for _, entry in ipairs(corrections) do
-        if ordinaryChargeState(entry.name) ~= entry.baseline then
-          local restored = GetStatusEffectCount("@CW:" .. entry.baseline .. ":" .. entry.name) == 0
-            and ordinaryChargeState(entry.name) == entry.baseline
-          if not restored then log("Steam PvP guest CT rollback failed " .. entry.name) end
-        end
-      end
-      GetStatusEffectCount("@CT!")
       hideVanillaTurnBar()
-    end
-    for _, entry in ipairs(corrections) do
-      if GetStatusEffectCount("@CW:" .. entry.target .. ":" .. entry.name) ~= 0 then
-        log("Steam PvP guest CT write rejected rev=" .. state.ctRevision .. " unit=" .. entry.name)
-        restoreCharge()
-        return
-      end
-    end
-    for index, key in ipairs(roster) do
-      if expected[index] ~= "x" and expected[index] ~= "y"
-          and ordinaryChargeState(steamActors[key].name) ~= expected[index] then
-        log("Steam PvP guest CT readback mismatch rev=" .. state.ctRevision .. " unit=" .. key)
-        restoreCharge()
-        return
-      end
-    end
-    if GetStatusEffectCount("@CT!") ~= 0 then
-      log("Steam PvP guest CT cache unavailable rev=" .. state.ctRevision)
-      restoreCharge()
       return
     end
     if not IsOpen(BATTLE_STATUS_AT_BAR) then OpenMenu(BATTLE_STATUS_AT_BAR, "") end
@@ -1737,9 +1787,12 @@ if setup and setup.steam and TSModTitlePvPActive then
       end
     end
     nativeTurnBar = matched
-    if not nativeTurnBar then restoreCharge() end
+    if not nativeTurnBar then
+      restoreCharge()
+      hideVanillaTurnBar()
+    end
     log("Steam PvP guest native bar rev=" .. state.ctRevision .. " ct=true queue=" .. tostring(nativeTurnBar)
-      .. " corrected=" .. #corrections .. " local=" .. table.concat(preview, ";")
+      .. " corrected=" .. corrected .. " local=" .. table.concat(preview, ";")
       .. " host=" .. table.concat(state.turns, ";"))
   end
 
@@ -2555,6 +2608,8 @@ if setup and setup.steam and TSModTitlePvPActive then
       local previous = table.concat(lease.turns, ";", 2)
       if preview ~= (previous ~= "" and previous or "-") then report = report .. "@AT:" .. preview end
     end
+    local preTurnCharge = not delayed and samplePreTurnCharge(state, after)
+    if preTurnCharge then report = report .. "@PC:" .. preTurnCharge end
     log("Steam PvP native result " .. report)
     if bulwarkTarget and after[bulwarkTarget].hp > 0 then
       nativeBulwarkReceipts[bulwarkTarget] = lease.revision + 1
@@ -3220,6 +3275,13 @@ if setup and setup.steam and TSModTitlePvPActive then
     local lobbyReadySent = false
     while g_GameEnd == 0 do
       local state = snapshot()
+      if setup.seat == 2 and state then
+        if guestHandoff.latestRevision and state.revision < guestHandoff.latestRevision then
+          state = nil
+        else
+          guestHandoff.latestRevision = state.revision
+        end
+      end
       if state then
         lastState = os.time()
         if inventoryProbe and not checkedInventory then
@@ -3263,7 +3325,7 @@ if setup and setup.steam and TSModTitlePvPActive then
           or setup.seat == 2 and state.active == "0-0" and ready ~= nil)
         local canBrowse = state.active ~= "0-0" and not ownSeat and not pending and state.schedule == nil
           and state.remote == nil and state.winner == 0
-        setSpectator(waiting or setup.seat == 2 and spectator, canBrowse)
+        setSpectator(waiting or setup.seat == 2 and spectator, canBrowse and not guestHandoff.started)
         local takingHandoff = state.hostActions and setup.seat == 1 and state.schedule ~= nil
           and (state.schedule == -1 or engineAdvancedRevision == state.revision)
         -- Local turn advancement can expire Cover independently of the host.
@@ -3286,21 +3348,27 @@ if setup and setup.steam and TSModTitlePvPActive then
           TSModTitlePvPFinish("Steam PvP: the copied command could not be mirrored")
           break
         end
-        local syncing = setup.seat == 2 and ownSeat and not aligned and state.winner == 0
-        if state.winner == 0 and not pending and (advancingGuestScheduler or syncing) then
-          if guestHandoff.revision ~= state.revision then
-            guestHandoff.revision, guestHandoff.started = state.revision, os.time()
+        local syncing = setup.seat == 2 and state.active ~= "0-0" and not aligned and state.winner == 0
+        if state.winner == 0 and (advancingGuestScheduler or syncing) then
+          local phase = syncing and "readback" or "scheduler"
+          if not guestHandoff.started then
+            guestHandoff.started, guestHandoff.revision = os.time(), state.revision
+            log("Steam PvP guest recovery started rev=" .. state.revision .. " phase=" .. phase)
           elseif os.difftime(os.time(), guestHandoff.started) >= 30 then
-            log("Steam PvP guest handoff timed out rev=" .. state.revision .. " active=" .. state.active
-              .. " local=" .. tostring(nativeActor) .. " aligned=" .. tostring(aligned))
+            log("Steam PvP guest handoff timed out rev=" .. state.revision .. " from=" .. guestHandoff.revision
+              .. " active=" .. state.active .. " local=" .. tostring(nativeActor) .. " phase=" .. phase)
             setSpectator(false)
             TSModTitlePvPFinish("Steam PvP: guest handoff synchronization timed out")
             break
           end
-        else
-          guestHandoff.revision = nil
+        elseif guestHandoff.started then
+          if state.winner == 0 then
+            log("Steam PvP guest recovery completed rev=" .. state.revision .. " from=" .. guestHandoff.revision)
+          end
+          guestHandoff.started, guestHandoff.revision = nil, nil
         end
-        setSpectator(waiting or syncing, canBrowse)
+        setSpectator(waiting or syncing, canBrowse and not syncing)
+        local preTurnAligned = syncGuestPreTurnCharge(state, nativeActor, aligned and not pending)
         refreshGuestNativeBar(state, nativeActor, aligned and not pending)
         focusTurn(state, aligned and not pending)
         if state.winner ~= 0 then
@@ -3312,6 +3380,17 @@ if setup and setup.steam and TSModTitlePvPActive then
           setSpectator(false)
           TSModTitlePvPFinish("Steam PvP: command acknowledgement timed out")
           break
+        end
+        if preTurnAligned and state.schedule and state.schedule >= 0 then
+          local latest = snapshot()
+          if latest and latest.revision == state.revision then
+            -- Clear the anchor before the scheduler can call back with the same actor.
+            guestHandoff.ctTurn = nil
+            clearPlayerTurn(nativeActor)
+            UpdateChargeTime(nativeActor, state.schedule)
+            CheckNextActiveUnit(0.2)
+            return
+          end
         end
         if state.active == "0-0" and not ready and not pending and aligned then
           if lobbyReadySent then
@@ -3396,6 +3475,7 @@ if setup and setup.steam and TSModTitlePvPActive then
           lastAnnouncement = false
           local name = steamActors[state.active].name
           if nativeActor ~= name then
+            guestHandoff.ctTurn = nil
             -- Keep the stock clock and next-unit selection without running the
             -- stock turn-end callbacks (auto-attacks, experience, battle end).
             log("Steam PvP scheduler rev=" .. state.revision .. " current=" .. tostring(nativeActor)
@@ -3420,10 +3500,13 @@ if setup and setup.steam and TSModTitlePvPActive then
           lastAnnouncement = true
           log("Steam PvP: waiting for other player")
         end
-      elseif os.difftime(os.time(), lastState) > 20 then
-        setSpectator(false)
-        TSModTitlePvPFinish("Steam PvP: bridge disconnected")
-        break
+      else
+        if setup.seat == 2 then setSpectator(true, false) end
+        if os.difftime(os.time(), lastState) > 20 then
+          setSpectator(false)
+          TSModTitlePvPFinish("Steam PvP: bridge disconnected")
+          break
+        end
       end
       if not spectator then
         SetBattleCursorVisibility(false)

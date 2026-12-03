@@ -247,7 +247,8 @@ def launch(mode, test_pak, fixture, auto, peer=False, optional_host=False, terra
 
     trace = directory / "trace.txt"
     trace.write_text("", encoding="ascii")
-    for name in ("TSMod_PvP_trace.txt", "TSMod_TitlePvP.log", "TSMod_TitlePvP.online"):
+    for name in ("TSMod_PvP_trace.txt", "TSMod_TitlePvP.log", "TSMod_TitlePvP.online",
+                 "TSMod_TitlePvP.match-options", "TSMod_TitlePvP.match-choice"):
         (runtime / SHIPPING.parent / name).unlink(missing_ok=True)
     user_dir = directory / "profile"
     user_dir.mkdir(exist_ok=True)

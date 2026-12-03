@@ -661,7 +661,14 @@ def verify_native_preview(folder):
         for key, unit in room.units.items()) + "@ice"
     reject(2, "native_result", report + "@AT:1-2")
     reject(1, "native_result", report + "@AT:1-3")
-    command(1, "native_result", report + "@AT:1-2")
+    turn_revision = room.native_ct_revision
+    pre_ct = ";".join([ct_word] * (len(room.units) - 1))
+    reject(1, "native_result", report + "@PC:" + ct_word)
+    reject(1, "native_result", report + "@PC:x;" + pre_ct.split(";", 1)[1])
+    command(1, "native_result", report + "@AT:1-2@PC:" + pre_ct)
+    pre_revision = room.pre_turn_ct_revision
+    assert f"|PC:{turn_revision}:{pre_revision}:{pre_ct}" in state_line("abcdefabcdef", room.view(2), 0, 0)
+    assert not room.native_ct and room.view(2)["pre_turn_ct"] == pre_ct
     assert room.native_preview == ("1-2",)
     assert room.turn_preview() == []
     handoff = "1-2@" + ";".join(
@@ -670,6 +677,7 @@ def verify_native_preview(folder):
     command(1, "engine_next", handoff)
     assert room.turn_preview() == ["1-2"]
     assert not room.view(2)["native_ct"]
+    assert not room.view(2)["pre_turn_ct"]
     print("Native preview authority, duplicate units, wire snapshot, and stale preview clearing verified.")
 
 

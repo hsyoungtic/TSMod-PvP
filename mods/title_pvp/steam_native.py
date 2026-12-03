@@ -2,11 +2,14 @@
 import ctypes as c
 import os
 from pathlib import Path
+import re
 import time
 
 APP_ID = 1850510
 CHANNEL = 49
 MAX_PAYLOAD = 50_000
+LOBBY_JOIN_REQUESTED = 333
+RICH_PRESENCE_JOIN_REQUESTED = 337
 P, I, U32, U64, B = c.c_void_p, c.c_int, c.c_uint32, c.c_uint64, c.c_bool
 DLL = Path("Engine/Binaries/ThirdParty/Steamworks/Steamv151/Win64/steam_api64.dll")
 
@@ -27,6 +30,18 @@ class LobbyEntered(c.Structure):
     _fields_ = [("lobby", U64), ("permissions", U32), ("locked", B), ("response", U32)]
 
 
+class CallbackMessage(c.Structure):
+    _fields_ = [("user", I), ("callback", I), ("data", P), ("size", I)]
+
+
+class LobbyJoinRequested(c.Structure):
+    _fields_ = [("lobby", U64), ("friend", U64)]
+
+
+class RichPresenceJoinRequested(c.Structure):
+    _fields_ = [("friend", U64), ("connect", c.c_char * 256)]
+
+
 def find_dll():
     for path in (*Path.cwd().parents, Path.cwd(), *Path(__file__).resolve().parents):
         if (path / DLL).is_file():
@@ -45,6 +60,8 @@ class Steam:
         self.lobby = 0
         self.peer_ids = set()
         self.initialized = False
+        self.join_requests = []
+        self.friend_join = False
 
     def bind(self, name, returns, *args):
         function = getattr(self.dll, "SteamAPI_" + name)
@@ -73,6 +90,8 @@ class Steam:
             raise
 
     def __exit__(self, *_):
+        if self.friend_join:
+            self.set_friend_join(False)
         if self.lobby:
             for peer in self.peer_ids:
                 self.bind("ISteamNetworkingMessages_CloseSessionWithUser", B, P, P)(
@@ -98,6 +117,45 @@ class Steam:
             time.sleep(0.05)
         raise RuntimeError("Steam lobby request timed out")
 
+    def listen_for_invites(self):
+        self.bind("ManualDispatch_Init", None)()
+        pipe = self.bind("GetHSteamPipe", I)()
+        if not pipe:
+            raise RuntimeError("Steam callback pipe unavailable")
+        frame = self.bind("ManualDispatch_RunFrame", None, I)
+        next_callback = self.bind("ManualDispatch_GetNextCallback", B, I, c.POINTER(CallbackMessage))
+        release = self.bind("ManualDispatch_FreeLastCallback", None, I)
+
+        def dispatch():
+            frame(pipe)
+            event = CallbackMessage()
+            while next_callback(pipe, c.byref(event)):
+                try:
+                    if not self.lobby and event.data:
+                        lobby = 0
+                        if event.callback == LOBBY_JOIN_REQUESTED and event.size == c.sizeof(LobbyJoinRequested):
+                            lobby = LobbyJoinRequested.from_address(event.data).lobby
+                        elif (event.callback == RICH_PRESENCE_JOIN_REQUESTED
+                              and event.size == c.sizeof(RichPresenceJoinRequested)):
+                            connect = RichPresenceJoinRequested.from_address(event.data).connect
+                            match = re.fullmatch(rb"\+connect_lobby ([1-9][0-9]{0,19})", connect)
+                            if match:
+                                lobby = int(match[1])
+                        if 0 < lobby < 2**64:
+                            self.join_requests.append(lobby)
+                finally:
+                    release(pipe)
+
+        self.callbacks = dispatch
+
+    def wait_for_invite(self):
+        self.listen_for_invites()
+        print("Waiting for Steam Join Game or a lobby invitation.", flush=True)
+        while not self.join_requests:
+            self.callbacks()
+            time.sleep(0.05)
+        return self.join_requests.pop(0)
+
     def create(self):
         handle = self.bind("ISteamMatchmaking_CreateLobby", U64, P, I, I)(self.mm, 1, 2)
         event = self.call_result(handle, LobbyCreated(), 513)
@@ -109,6 +167,40 @@ class Steam:
         ):
             raise RuntimeError("Could not mark the Steam lobby")
         return self.lobby
+
+    def invite(self, friend):
+        send = self.bind("ISteamMatchmaking_InviteUserToLobby", B, P, U64, U64)
+        if not send(self.mm, self.lobby, friend):
+            raise RuntimeError("Steam rejected the lobby invitation")
+
+    def friends(self):
+        interface = self.bind("SteamFriends_v017", P)()
+        if not interface:
+            return []
+        immediate = 4
+        count = self.bind("ISteamFriends_GetFriendCount", I, P, I)(interface, immediate)
+        by_index = self.bind("ISteamFriends_GetFriendByIndex", U64, P, I, I)
+        name = self.bind("ISteamFriends_GetFriendPersonaName", c.c_char_p, P, U64)
+        friends = []
+        for index in range(count):
+            friend = by_index(interface, index, immediate)
+            if friend:
+                display = name(interface, friend)
+                friends.append({"id": str(friend), "name": display.decode("utf-8", "replace") if display else str(friend)})
+        return sorted(friends, key=lambda friend: friend["name"].casefold())
+
+    def set_friend_join(self, available):
+        if self.friend_join == available:
+            return True
+        friends = self.bind("SteamFriends_v017", P)()
+        if not friends:
+            return False
+        connect = f"+connect_lobby {self.lobby}".encode("ascii") if available else None
+        set_presence = self.bind("ISteamFriends_SetRichPresence", B, P, c.c_char_p, c.c_char_p)
+        if not set_presence(friends, b"connect", connect):
+            return False
+        self.friend_join = available
+        return True
 
     def join(self, lobby):
         handle = self.bind("ISteamMatchmaking_JoinLobby", U64, P, U64)(self.mm, lobby)

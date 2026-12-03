@@ -1,16 +1,28 @@
 """File IPC between the Steam bridge and Lua in an isolated game runtime."""
+import json
+from pathlib import Path
 import re
+import secrets
 import time
 
 from field_objects import encode_objects
+from match_picker import MatchPicker
 from match_rules import MAX_NATIVE_REPORT_LENGTH, game_profile
 
 EXE = "TRIANGLE_STRATEGY-Win64-Shipping.exe"
 PROFILE = "TSMod_TitlePvP.online"
+MATCH_OPTIONS = "TSMod_TitlePvP.match-options"
+MAX_MATCH_CHOICES = 64
 STATE = "TSMod_TitlePvP.steam-state"
 COMMAND = "TSMod_TitlePvP.steam-command"
 REPORT_ACTIONS = {"native_result", "engine_next"}
 MAX_COMMAND_TARGET_LENGTH = 512
+ALL_SKILLS_MATCH_OPTIONS = dict(
+    native=True, host_actions=True, optional_targets=True, ice_test=True,
+    status_bridge=True, buff_read=True, terrain_bridge=True, field_objects=True,
+    field_bridges=True, inventory_bridge=True, overheal_bridge=True,
+    wind_sync=True, rain_sync=True,
+)
 ORDER = re.compile(
     r"([0-9a-f]{12}) ([1-9][0-9]{0,7}) ([0-9]{1,8}) "
     r"(ready|move|undo_move|move_wait|cast|native_begin|native_result|native_abort|native_reject|engine_next|wait|withdraw) "
@@ -26,10 +38,70 @@ def read_order(file):
     return None
 
 
-def atomic(path, value):
+def atomic(path, value, encoding="ascii"):
     temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(value, encoding="ascii")
+    temporary.write_text(value, encoding=encoding)
     temporary.replace(path)
+
+
+def choose_game_match(game_dir, initial, make_match, *, picker, rules, directory=None, guest_dir=None, pump=None):
+    if directory is not None and not directory.is_dir():
+        raise ValueError(f"Match directory does not exist: {directory}")
+    paths = [initial.resolve()]
+    for folder in (Path(__file__).with_name("matches"), directory):
+        if folder is not None:
+            paths.extend(path.resolve() for path in sorted(folder.glob("*.json"), key=lambda p: p.name.casefold()))
+    choices, rows = {}, []
+    for path in dict.fromkeys(paths):
+        try:
+            setup = json.loads(path.read_text(encoding="utf-8-sig"))
+            match = make_match(setup)
+        except (OSError, ValueError) as error:
+            if path == paths[0]:
+                raise
+            print(f"Skipping {path.name}: {error}", flush=True)
+            continue
+        ident = str(len(choices) + 1)
+        label = "默认对局" if path == Path(__file__).with_name("demo-teleport.json").resolve() else path.stem
+        label = re.sub(r"[\x00-\x1f<>]", " ", label).strip()[:40] or ident
+        choices[ident] = (setup, match)
+        teams = [[rules["units"][slot["unit"]]["name"] for slot in team] for team in setup["teams"]]
+        rows.append({"id": ident, "label": label, "map": rules["arenas"][setup["map"]]["name"], "teams": teams})
+        if len(choices) == MAX_MATCH_CHOICES:
+            break
+    (game_dir / PROFILE).unlink(missing_ok=True)
+    if guest_dir is not None:
+        (guest_dir / PROFILE).unlink(missing_ok=True)
+        atomic(guest_dir / MATCH_OPTIONS, "waiting\n")
+    try:
+        atomic(game_dir / MATCH_OPTIONS, "browser\n")
+        picker.update(phase="choose", rows=rows)
+        picker.show()
+        while True:
+            action = picker.take_action()
+            if action is not None:
+                return choices[action[1]]
+            if pump is not None:
+                pump()
+            time.sleep(0.05)
+    except BaseException:
+        (game_dir / MATCH_OPTIONS).unlink(missing_ok=True)
+        if guest_dir is not None:
+            (guest_dir / MATCH_OPTIONS).unlink(missing_ok=True)
+        raise
+
+
+def verify_all_skills_runtime(game_dir, *, peer):
+    from field_bridge_section import verify_battle_bridge
+    from terrain_lab import isolated_path
+
+    executable = game_dir / EXE
+    expected_role = "title-pvp-peer" if peer else "title-pvp"
+    if isolated_path(executable) != expected_role:
+        raise ValueError(f"--game-dir must point to the {expected_role} isolated Win64 directory")
+    verify_battle_bridge(executable, optional_targeting=not peer, turn_preview=True,
+                         status_bridge=True, buff_read=True, field_objects=peer,
+                         inventory_bridge=True, overheal_bridge=peer)
 
 
 def state_line(session, state, ack, failed, *, native_turn_bar=True):
@@ -105,6 +177,8 @@ def state_line(session, state, ack, failed, *, native_turn_bar=True):
         visual += "|" + encode_objects(objects)
     if native_turn_bar and state.get("native_ct"):
         visual += f"|CT:{state['native_ct_revision']}:{state['native_ct']}"
+    if native_turn_bar and state.get("pre_turn_ct"):
+        visual += f"|PC:{state['native_ct_revision']}:{state['pre_turn_ct_revision']}:{state['pre_turn_ct']}"
     if state.get("charges") or state.get("charge_events"):
         charges = ";".join(":".join(map(str, (key, *charge)))
                            for key, charge in sorted(state["charges"].items()))
@@ -144,6 +218,7 @@ class GameBridge:
             (path / name).unlink(missing_ok=True)
         mode = "steam-native" if native else "steam"
         atomic(path / PROFILE, f"{mode} {self.session} {seat} " + game_profile(rules, setup))
+        (path / MATCH_OPTIONS).unlink(missing_ok=True)
 
     def pump(self):
         try:
@@ -166,7 +241,7 @@ class GameBridge:
             try:
                 state = self.backend.view(self.number)
                 value = state_line(self.session, state, self.ack, self.failed, native_turn_bar=self.native_turn_bar)
-                if value != self.last:
+                if value != self.last or not (self.path / STATE).is_file():
                     atomic(self.path / STATE, value)
                     self.last = value
             except OSError:
@@ -175,9 +250,6 @@ class GameBridge:
 def main():
     """Run the same in-game file bridge for two isolated local instances."""
     import argparse
-    import json
-    from pathlib import Path
-    import secrets
 
     from sync_match import Match
 
@@ -186,6 +258,8 @@ def main():
     parser.add_argument("host", type=Path)
     parser.add_argument("guest", type=Path)
     parser.add_argument("--native-attack", action="store_true")
+    parser.add_argument("--choose-match", action="store_true", help="select a saved match on the local host page")
+    parser.add_argument("--match-directory", type=Path, help="include additional saved match JSON files")
     parser.add_argument("--engine-order", action="store_true")
     parser.add_argument("--host-actions", action="store_true")
     parser.add_argument("--optional-targets", action="store_true")
@@ -336,18 +410,41 @@ def main():
     except (OSError, ValueError) as error:
         parser.error(str(error))
     rules = json.loads(Path(__file__).with_name("deployment.json").read_bytes())
+
+    def make_match(setup):
+        return Match(rules, setup, 240 if args.lab_timers else 60, original=True, native=args.native_attack,
+                     engine_order=args.engine_order, ice_test=args.ice_test, host_actions=args.host_actions,
+                     optional_targets=args.optional_targets, handoff_seconds=120 if args.lab_timers else 20,
+                     native_seconds=120 if args.lab_timers else 45, terrain_bridge=args.terrain_bridge,
+                     overheal_bridge=args.overheal_bridge, status_bridge=args.status_bridge, buff_read=args.buff_read,
+                     inventory_bridge=args.inventory_bridge, field_objects=args.field_objects,
+                     field_bridges=args.field_bridges, wind_sync=args.wind_sync, rain_sync=args.rain_sync)
+
+    if args.choose_match or args.match_directory is not None:
+        try:
+            with MatchPicker() as picker:
+                setup, match = choose_game_match(args.host, args.match, make_match, picker=picker, rules=rules,
+                                                 directory=args.match_directory, guest_dir=args.guest)
+                bridges = game_bridges(args, rules, setup, match)
+                picker.update(phase="ready")
+                run_game_bridges(match, bridges)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        return
     setup = json.loads(args.match.read_bytes())
-    match = Match(rules, setup, 240 if args.lab_timers else 60, original=True, native=args.native_attack,
-                  engine_order=args.engine_order, ice_test=args.ice_test, host_actions=args.host_actions,
-                  optional_targets=args.optional_targets, handoff_seconds=120 if args.lab_timers else 20,
-                  native_seconds=120 if args.lab_timers else 45, terrain_bridge=args.terrain_bridge,
-                  overheal_bridge=args.overheal_bridge, status_bridge=args.status_bridge, buff_read=args.buff_read,
-                  inventory_bridge=args.inventory_bridge, field_objects=args.field_objects,
-                  field_bridges=args.field_bridges, wind_sync=args.wind_sync, rain_sync=args.rain_sync)
+    match = make_match(setup)
+    bridges = game_bridges(args, rules, setup, match)
+    run_game_bridges(match, bridges)
+
+
+def game_bridges(args, rules, setup, match):
     lobby = secrets.randbits(48)
-    bridges = [GameBridge(path, rules, setup, lobby, seat, match, native=args.native_attack,
+    return [GameBridge(path, rules, setup, lobby, seat, match, native=args.native_attack,
                           native_turn_bar=seat == 2 and args.native_turn_bar)
                for seat, path in enumerate((args.host, args.guest), 1)]
+
+
+def run_game_bridges(match, bridges):
     print("Both game profiles ready. Choose Play PvP in each window.", flush=True)
     try:
         while True:

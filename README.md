@@ -24,7 +24,18 @@ $build = 'build/title_pvp_engine_v1_0_0'
 pwsh -File .\start_pvp.ps1 -AllSkills -Pak "$build/TitlePvP_P.pak"
 ```
 
-两端各从标题菜单进入「自定义对战」并点 Ready。使用自定义阵容时，在启动命令末尾加上 `-Match <对局 JSON 路径>`。对局结束后可在启动终端按 Ctrl+C 停止文件桥与失焦保活。 [构建、启动参数与日志](docs/testing.md)
+房主在自动打开的本地浏览器页滚动选择对局存档，可搜索地图、存档或角色，并预览双方阵容。每份存档包含地图、双方阵容、站位和朝向。确认后两端从「自定义对战」加载同一份存档并各点 Ready。可用 `-MatchDirectory <目录>` 加入自定义 JSON 存档，或用 `-Match <对局 JSON 路径>` 直接指定存档。 [构建、启动参数与日志](docs/testing.md)
+
+## Steam 跨机全技能
+
+两台电脑登录不同 Steam 账号并使用同一份新构建。客机运行第一条命令，主机运行第二条命令。
+
+```powershell
+pwsh -File .\start_pvp.ps1 -SteamGuest -Pak "$build/TitlePvP_P.pak"
+pwsh -File .\start_pvp.ps1 -SteamHost -Pak "$build/TitlePvP_P.pak"
+```
+
+房主在本地浏览器页选档，建房后从同一页选择 Steam 好友并发送邀请。客机在 Steam 聊天中接受，也可以用 `-SteamLobby <房间 ID>` 直连。Steam 建房、邀请请求和加入回调的本地处理已有验证，邀请投递和跨机对局待双账号验证。 [跨机启动与测试](docs/testing.md#steam-跨机全技能)
 
 ## 项目文档
 

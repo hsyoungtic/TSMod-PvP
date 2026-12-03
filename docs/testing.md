@@ -15,6 +15,18 @@ py -B -X utf8 mods/title_pvp/tests/verify_skill_contract.py $build
 
 每次使用新的输出目录。构建先验证两份 `GOP_Text_Common`，再核对 PAK 路径和 SHA-256，成功后清理 `stage`。手动检查暂存时用 `--keep-stage` 构建，再运行 `py tools/verify_stage.py $build`。`--effects-probe` 用于离线诊断。
 
+## Steam 跨机全技能
+
+构建目录内的 `SteamHost.cmd`、`SteamGuest.cmd` 和 `SteamLobby.cmd` 可以双击启动。最后一个会询问房间号。把构建目录放在 TSMod 安装目录内，脚本会使用同目录的 PAK，并自动查找 PowerShell 7。
+
+使用 GitHub 发布 ZIP 时，将解压得到的 `TSMod-PvP` 目录放在 Steam 打开的《三角战略》安装目录内。ZIP 自带运行时脚本，双方应使用同一份 ZIP。运行需要 64 位 Python 3.11+、PowerShell 7 和 `keystone-engine`，本机验证版本为 `0.9.2`。首次启动若遇到原版 PAK 符号链接权限错误，开启 Windows 开发者模式或以管理员身份运行。
+
+两台电脑登录不同的 Steam 好友账号，并选择同一份新构建。先在客机运行 `start_pvp.ps1 -SteamGuest -Pak <PAK>`，待终端显示等待邀请，再在主机运行 `start_pvp.ps1 -SteamHost -Pak <PAK>`。房主在浏览器确认存档，随后桥创建 Steam 房间。如果浏览器未自动打开，复制终端打印的 `PvP host page` 地址。主机可追加 `-Match <对局 JSON>` 直接使用一份存档，或用 `-MatchDirectory <目录>` 增加列表项。
+
+建房后，在主机页面选择好友并点击「邀请好友」，客机在 Steam 聊天中接受。页面状态反馈 Steam 是否接受发送请求。也可以复制房间号给客机，用 `start_pvp.ps1 -SteamLobby <房间 ID> -Pak <PAK>` 直连。客机看到 `Game profile ready` 后进入「自定义对战」，加载主机所选存档并与主机各点 Ready。双账号邀请送达和加入待实机验证。
+
+自动回归命令为 `py -X utf8 mods/title_pvp/tests/verify_steam_all_skills.py $build` 和 `py mods/title_pvp/tests/verify_field_bridge_section.py`。前者验证打包桥的邀请接受回调、同构建检查和 Ready，后者验证原版隔离 EXE 的主客桥及 Windows 映射。Steam 客户端已实测初始化回调与建房。跨机验收需要记录好友邀请的实际投递、加载、Ready、双方各一次技能结算与行动者交接，并比对两端的 `TSMod_TitlePvP.log`。
+
 ## 双端本地回环
 
 先启动 Steam，关闭正式游戏和上一轮隔离窗口，确认上一轮文件桥已退出。显式指定同一构建的 PAK 和本次阵容。
@@ -23,7 +35,11 @@ py -B -X utf8 mods/title_pvp/tests/verify_skill_contract.py $build
 pwsh -File .\start_pvp.ps1 -Pak "$build/TitlePvP_P.pak" -Match "$build/demo-teleport.json"
 ```
 
-两端从「自定义对战」加载后各点 Ready。文件桥在当前终端运行，`Ctrl+C` 结束桥和焦点辅助。`-NoBridge` 仅启动两个游戏窗口。省略 `-Pak` 时优先使用最新的默认启用原版行动条的兼容包，其次查 `title_pvp_ready_handoff`，最后取最新的可用标题 PvP 包。省略 `-Match` 时使用构建目录的 `demo-teleport.json`。
+省略 `-Match` 时，房主在浏览器滚动列表中选择地图和存档。可按名称、地图或角色搜索，在右侧查看双方阵容后确认。列表包含构建自带存档，支持通过 `-MatchDirectory <目录>` 加入自定义对局 JSON。每项保留地图、阵容、部署格和朝向，同一地图可以有多项。追加 `-ChooseMatch` 会把显式指定的存档作为列表首项。客机进入「自定义对战」时直接读取主机确认的存档。先进入游戏菜单时可以选「重新检查」。两端加载后各点 Ready。
+
+文件桥在当前终端运行，`Ctrl+C` 结束桥和焦点辅助。`-NoBridge` 仅启动两个游戏窗口。省略 `-Pak` 时优先使用最新的默认启用原版行动条的兼容包，其次查 `title_pvp_ready_handoff`，最后取最新的可用标题 PvP 包。
+
+`py -X utf8 mods/title_pvp/tests/verify_title_match_picker.py $build` 验证页面请求、选档锁定、无效存档、邀请操作门控和 Steam 配置传输。主客标题加载、相同关卡及不等人数阵容使用 Lua 桩和房间模拟验证。
 
 常规兼容包默认启用原版行动条和冰墙。按需使用 `-NoNativeTurnBar` 或 `-NoIceWalls`。使用新构建运行 `start_pvp.ps1 -AllSkills` 可在同一场本地双端启用状态、增减益、地形、全部场地对象、梅迪娜库存和溢出治疗。可用 `-FieldBridges -StatusBridge -BuffRead` 单独启用场地与两套效果桥，或用 `-SkillBridge -StatusBridge` 启用地形与两套效果桥。专项阵容见[实验索引](experiments/README.md)。跨机器 Steam 的独立启动及通信探针见[早期双端启动与 Steam 对照](experiments/harness-baselines.md#早期双端启动与-steam-对照)。
 
@@ -56,3 +72,4 @@ pwsh -File .\start_pvp.ps1 -Pak "$build/TitlePvP_P.pak" -Match "$build/demo-tele
 - 两端 `TSMod_TitlePvP.log` 位于 `build/pvp_lab` 下对应 `title-pvp`、`title-pvp-peer` 的 `runtime/TRIANGLE_STRATEGY/Binaries/Win64`。房间拒绝先查桥终端，再对照原版确认、结算、客机读回与交接。可运行 `py mods/tavern_pvp/lab/lab.py status title-pvp`，客机附加 `--peer`。
 - 新原版接口先用最小阵容做隔离双端验证。复用已验证接口的技能先跑专项自动回归，再按机制和兼容参数合批。单独核对移动和攻击预测的选择、取消、空格跳过和换人。
 - 实测先归档日志，再在[技能证据](skill-evidence.json)登记构建哈希、阵容、参数、日志及逐招证据。被已验证主线替代的批次可记 `superseded_by`。旧包或隔离档清理前，核对批次引用并保留独有日志、存档和哈希。原版大 PAK 在隔离目录中使用硬链接，切勿直接写入。
+- 本机已清理的历史构建可在 `build/_historical_evidence/<原构建目录>/` 查找日志和阵容，原 PAK 的 SHA-256 见同一归档目录下的 `SHA256SUMS.txt`。

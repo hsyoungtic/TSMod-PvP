@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PvP 对局存档</title>
+<style>
+:root {
+  color-scheme: dark;
+  --surface: #1c282b;
+  --line: #42514d;
+  --text: #f3ead4;
+  --muted: #bec9c1;
+  --gold: #edd08e;
+  --active: #28443e;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: linear-gradient(140deg, #1d3130, #111a1d 60%);
+  color: var(--text);
+  font: 16px/1.5 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+main { max-width: 1030px; margin: auto; padding: 40px clamp(16px, 5vw, 48px) }
+h1, h2, h3, p { margin: 0 }
+h1, h2 { font-family: Georgia, "Noto Serif SC", "Microsoft YaHei", serif }
+h1 { font-size: clamp(26px, 4vw, 38px); padding-bottom: 16px; border-bottom: 1px solid var(--line) }
+h2 { font-size: 24px; overflow-wrap: anywhere }
+.picker { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 18px; margin-top: 20px }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; min-width: 0 }
+.records { display: flex; flex-direction: column; min-height: 0; height: clamp(310px, 65vh, 585px) }
+.search { padding: 12px; border-bottom: 1px solid var(--line) }
+.search input, select {
+  width: 100%; padding: 9px 12px; color: var(--text); background: #111a1d;
+  border: 1px solid var(--line); border-radius: 5px;
+}
+input, select, button { font: inherit }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px }
+.records ul { margin: 0; padding: 6px; list-style: none; overflow-y: auto; scrollbar-color: #8c997f var(--surface) }
+.entry {
+  width: 100%; display: grid; gap: 2px; text-align: left; padding: 9px 12px;
+  border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text);
+  overflow-wrap: anywhere; cursor: pointer;
+}
+.entry:hover { background: #263634 }
+.entry[aria-pressed=true] { border-color: #a48d62; background: var(--active) }
+.entry span, .muted, #notice { color: var(--muted); font-size: .9rem }
+.detail { padding: clamp(15px, 3vw, 26px); display: flex; flex-direction: column; align-items: flex-start; gap: 14px }
+.teams { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
+.team { background: #141f22; border-radius: 5px; padding: 12px; overflow-wrap: anywhere }
+.team h3 { margin-bottom: 6px; font-size: 1rem; color: var(--gold) }
+.team ul { margin: 0; padding-left: 1.25em }
+.action {
+  background: var(--gold); color: #242214; border: 1px solid var(--gold); border-radius: 5px;
+  padding: 8px 16px; font-weight: 650; cursor: pointer;
+}
+.action:hover { background: #f6dba1 }
+.action:disabled { opacity: .48; cursor: default }
+.action:focus-visible { outline-color: #252319 }
+.detail .action { margin-top: auto }
+.room { margin-top: 20px; padding: 20px; display: grid; gap: 16px; max-width: 630px }
+.room-form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.room-form select { flex: 1 1 220px }
+#lobby { user-select: all; font: 1rem Consolas, monospace; overflow-wrap: anywhere }
+#notice { margin-top: 16px; min-height: 1.5em }
+#no-results { padding: 12px }
+@media (max-width: 630px) {
+  main { padding-top: 24px }
+  .picker { grid-template-columns: 1fr }
+  .records { height: min(45vh, 370px); min-height: 210px }
+}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="heading">选择对局存档</h1>
+  <div id="picker" class="picker" hidden>
+    <section class="panel records" aria-label="对局存档">
+      <div class="search"><input id="filter" type="search" placeholder="搜索存档、地图或角色" aria-label="搜索存档、地图或角色"></div>
+      <ul id="records"></ul>
+      <p id="no-results" class="muted" hidden>没有匹配的存档。</p>
+    </section>
+    <section id="detail" class="panel detail" aria-label="阵容预览">
+      <h2 id="label"></h2>
+      <p id="map" class="muted"></p>
+      <div id="teams" class="teams"></div>
+      <button id="confirm" class="action" type="button">使用此存档</button>
+    </section>
+  </div>
+  <section id="room" class="panel room" aria-label="Steam 房间" hidden>
+    <div class="room-form">
+      <label for="lobby">房间号</label>
+      <output id="lobby"></output>
+      <button id="copy" class="action" type="button">复制</button>
+    </div>
+    <div class="room-form">
+      <select id="friends" aria-label="Steam 好友"></select>
+      <button id="invite" class="action" type="button">邀请好友</button>
+    </div>
+    <p id="invite-status" class="muted" role="status"></p>
+  </section>
+  <p id="notice" role="status">正在加载对局存档……</p>
+</main>
+<script>
+const el = id => document.getElementById(id);
+let phase, rows = [], visible = [], selected, submitting = false;
+let displayedFriends = "";
+
+function roster(card) {
+  el("detail").hidden = !card;
+  if (!card) return;
+  el("label").textContent = card.label;
+  el("map").textContent = card.map + " · " + card.teams.map(team => team.length).join("v");
+  el("teams").replaceChildren(...card.teams.map((team, index) => {
+    const section = document.createElement("section");
+    section.className = "team";
+    const heading = document.createElement("h3");
+    heading.textContent = ["主队", "客队"][index];
+    const list = document.createElement("ul");
+    for (const name of team) {
+      const item = document.createElement("li");
+      item.textContent = name;
+      list.append(item);
+    }
+    section.append(heading, list);
+    return section;
+  }));
+}
+
+function selectRow(card) {
+  selected = card;
+  for (const button of el("records").querySelectorAll("button"))
+    button.setAttribute("aria-pressed", String(card?.id === button.value));
+  roster(card);
+}
+
+function renderList() {
+  const query = el("filter").value.trim().toLocaleLowerCase();
+  visible = rows.filter(row => [row.label, row.map, ...row.teams.flat()]
+    .some(text => text.toLocaleLowerCase().includes(query)));
+  el("records").replaceChildren(...visible.map(row => {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.className = "entry";
+    button.type = "button";
+    button.value = row.id;
+    const title = document.createElement("strong");
+    title.textContent = row.label;
+    const summary = document.createElement("span");
+    summary.textContent = row.map + " · " + row.teams.map(team => team.length).join("v");
+    button.append(title, summary);
+    button.addEventListener("click", () => selectRow(row));
+    item.append(button);
+    return item;
+  }));
+  el("no-results").hidden = visible.length > 0;
+  selectRow(visible.find(row => row.id === selected?.id) || visible[0]);
+}
+
+function render(state) {
+  if (state.phase !== phase) {
+    phase = state.phase;
+    el("picker").hidden = phase !== "choose";
+    el("room").hidden = phase !== "room";
+    el("heading").textContent = {
+      starting: "对局存档", choose: "选择对局存档", loading: "正在加载对局",
+      room: "Steam 房间", ready: "对局已准备好",
+    }[phase];
+    el("notice").textContent = {
+      starting: "正在加载对局存档……", choose: "", loading: "正在准备房间……",
+      room: "好友先用 -SteamGuest 启动。连接后，两端进入「自定义对战」。",
+      ready: "回游戏进入「自定义对战」，两端各点 Ready。",
+    }[phase];
+    if (phase === "choose") {
+      rows = state.rows;
+      renderList();
+    }
+  }
+  if (phase !== "room") return;
+  el("lobby").textContent = state.lobby;
+  const friends = JSON.stringify(state.friends);
+  if (displayedFriends !== friends) {
+    displayedFriends = friends;
+    el("friends").replaceChildren(new Option(state.friends.length ? "选择 Steam 好友" : "无可选 Steam 好友", ""),
+      ...state.friends.map(friend => new Option(friend.name, friend.id)));
+  }
+  el("friends").disabled = !state.open || state.inviting || !state.friends.length;
+  el("invite").disabled = submitting || el("friends").disabled || !el("friends").value;
+  el("invite-status").textContent = !state.open ? "客席已占用。" :
+    state.inviting ? "正在请求 Steam 发送邀请……" : state.invite_result;
+}
+
+async function state() {
+  const response = await fetch("state", {cache: "no-store"});
+  if (!response.ok) throw new Error();
+  render(await response.json());
+}
+
+async function refresh() {
+  try { await state(); }
+  catch { el("notice").textContent = "无法连接本地 PvP 页，请检查启动终端。"; }
+  setTimeout(refresh, 800);
+}
+
+async function submit(kind, value) {
+  if (submitting) return;
+  submitting = true;
+  const button = el(kind === "select" ? "confirm" : "invite");
+  button.disabled = true;
+  try {
+    const response = await fetch("action", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({kind, value}),
+    });
+    if (!response.ok) throw new Error();
+  } catch {
+    el("notice").textContent = "操作未提交，请检查房间状态后重试。";
+  } finally {
+    submitting = false;
+    button.disabled = false;
+    try { await state(); } catch {}
+  }
+}
+
+el("filter").addEventListener("input", renderList);
+el("records").addEventListener("keydown", event => {
+  if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+  const index = visible.findIndex(row => row.id === event.target.value);
+  if (index < 0) return;
+  event.preventDefault();
+  const next = index + (event.key === "ArrowDown" ? 1 : -1);
+  if (!visible[next]) return;
+  selectRow(visible[next]);
+  el("records").querySelectorAll("button")[next].focus();
+});
+el("confirm").onclick = () => { if (selected) submit("select", selected.id); };
+el("friends").onchange = () => { el("invite").disabled = !el("friends").value; };
+el("invite").onclick = () => { if (el("friends").value) submit("invite", el("friends").value); };
+el("copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(el("lobby").textContent);
+    el("copy").textContent = "已复制";
+  } catch {
+    el("copy").textContent = "请手动复制";
+  }
+};
+refresh();
+</script>
+</body>
+</html>

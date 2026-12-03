@@ -1,8 +1,9 @@
 """Steam lobby and reliable Steam messages for the authoritative PvP prototype."""
 import argparse
+from contextlib import nullcontext
 from concurrent.futures import Future
 import json
-from hashlib import sha256
+from hashlib import file_digest, sha256
 from pathlib import Path
 from queue import Empty, Full, Queue
 import secrets
@@ -10,11 +11,24 @@ from threading import Event, Lock, Thread
 import time
 
 from steam_native import Steam, find_dll
-from steam_game import EXE, GameBridge
+from steam_game import (
+    ALL_SKILLS_MATCH_OPTIONS, EXE, MATCH_OPTIONS, PROFILE, GameBridge, MatchPicker, atomic,
+    choose_game_match, verify_all_skills_runtime,
+)
 from sync_match import Match, serve
 
 HERE = Path(__file__).resolve().parent
-PROTOCOL = 16
+PROTOCOL = 17
+
+
+def all_skills_content(game_dir):
+    installed = game_dir.resolve().parents[1] / "Content" / "Paks" / "TSMod_P.pak"
+    with installed.open("rb") as stream:
+        digest = file_digest(stream, "sha256").hexdigest()
+    with (HERE / "TitlePvP_P.pak").open("rb") as stream:
+        if digest != file_digest(stream, "sha256").hexdigest():
+            raise ValueError("The installed TSMod PAK differs from this bridge's build")
+    return {"pak": digest, "catalog": sha256((HERE / "deployment.json").read_bytes()).hexdigest()}
 
 
 def packet(lobby, request, kind, **fields):
@@ -38,6 +52,8 @@ class Host:
         self.match, self.lobby = match, lobby
         self.peer = None
         self.setup_data = setup_data
+        self.content = (setup_data or {}).get("all_skills")
+        self.runtime_ready = self.content is None
         self.lock = Lock()
 
     def handle(self, sender, raw):
@@ -52,8 +68,15 @@ class Host:
             return packet(self.lobby, request, "pong")
         if self.peer == sender and kind == "setup" and self.setup_data is not None:
             return packet(self.lobby, request, "response", state=self.setup_data)
+        if self.peer == sender and kind == "runtime_ready" and self.content is not None:
+            if data.get("action") != self.content:
+                return packet(self.lobby, request, "response", error="Steam 全技能构建校验失败")
+            self.runtime_ready = True
+            return packet(self.lobby, request, "response", state={"ready": True})
         if self.peer != sender or kind not in ("view", "command"):
             return None
+        if not self.runtime_ready:
+            return packet(self.lobby, request, "response", error="客机尚未完成全技能运行时校验")
         with self.lock:
             try:
                 if kind == "command":
@@ -210,8 +233,15 @@ def main():
         command.add_argument("--port", type=int, default=8766)
         command.add_argument("--game-dir", type=Path, help="use the game UI in this isolated Win64 directory")
         command.add_argument("--probe", action="store_true", help="test Steam only, without opening the match UI")
+        command.add_argument("--all-skills", action="store_true", help="use the complete isolated game profile")
         command.add_argument("match" if mode == "host" else "lobby", type=Path if mode == "host" else int,
-                             nargs="?" if mode == "host" else None)
+                             nargs="?")
+    commands.choices["host"].add_argument("--invite-friend", type=int, help="send a Steam invitation to this SteamID64")
+    commands.choices["host"].add_argument("--choose-match", action="store_true",
+                                          help="select a saved match on the local host page")
+    commands.choices["host"].add_argument("--match-directory", type=Path,
+                                          help="include additional saved match JSON files")
+    commands.choices["join"].add_argument("--invite", action="store_true", help="wait for a Steam lobby invitation")
     commands.choices["host"].add_argument("--native-attack", action="store_true")
     commands.choices["host"].add_argument("--engine-order", action="store_true")
     commands.choices["host"].add_argument("--host-actions", action="store_true")
@@ -221,13 +251,22 @@ def main():
     commands.choices["host"].add_argument("--effects-test", "--ice-test", dest="ice_test", action="store_true")
     args = parser.parse_args()
     rules_path = HERE / "deployment.json"
+    content = None
+    if args.all_skills:
+        if args.probe or not args.game_dir:
+            parser.error("--all-skills requires an isolated game runtime")
+        try:
+            verify_all_skills_runtime(args.game_dir, peer=args.mode == "join")
+            content = all_skills_content(args.game_dir)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
     if getattr(args, "native_attack", False) and (args.probe or not args.game_dir):
         parser.error("--native-attack requires a game runtime")
     if args.mode == "host" and (args.engine_order or args.ice_test or args.host_actions) and not args.native_attack:
         parser.error("experimental options require --native-attack")
     if args.mode == "host" and args.status_bridge and (not args.host_actions or not args.game_dir):
         parser.error("--status-bridge requires --host-actions and --game-dir")
-    native_turn_bar = (args.mode == "host" and args.host_actions
+    native_turn_bar = args.all_skills or (args.mode == "host" and args.host_actions
                        and has_native_turn_bar(args.game_dir, optional_targeting=args.optional_targets,
                                                status_bridge=args.status_bridge))
     if args.mode == "host" and args.status_bridge and not native_turn_bar:
@@ -249,29 +288,79 @@ def main():
         parser.error("--game-dir is for battle mode, not --probe")
     if args.mode == "host" and not args.probe and args.match is None:
         parser.error("host requires an exported match JSON unless --probe is specified")
-    if args.mode == "join" and not 0 < args.lobby < 2**64:
-        parser.error("invalid Steam lobby ID")
+    if args.mode == "join":
+        if args.invite == (args.lobby is not None):
+            parser.error("specify either a Steam lobby ID or --invite")
+        if args.lobby is not None and not 0 < args.lobby < 2**64:
+            parser.error("invalid Steam lobby ID")
+    if args.mode == "host" and args.invite_friend is not None and not 0 < args.invite_friend < 2**64:
+        parser.error("invalid Steam friend ID")
+    choose_match = args.mode == "host" and (args.choose_match or args.match_directory is not None)
+    if choose_match and (args.probe or not args.game_dir):
+        parser.error("the saved-match list requires an isolated game runtime")
     try:
-        with Steam(args.dll or find_dll()) as steam:
+        page = MatchPicker() if args.mode == "host" and args.game_dir else nullcontext()
+        with Steam(args.dll or find_dll()) as steam, page as picker:
             if args.mode == "host":
                 setup_data = None
                 if args.probe:
                     match = None
                 else:
                     rules = json.loads(rules_path.read_bytes())
-                    setup = json.loads(args.match.read_text(encoding="utf-8"))
-                    match = Match(rules, setup, 60, original=bool(args.game_dir), native=args.native_attack,
-                                  engine_order=args.engine_order, ice_test=args.ice_test, host_actions=args.host_actions,
-                                  optional_targets=args.optional_targets, status_bridge=args.status_bridge)
+                    options = ALL_SKILLS_MATCH_OPTIONS if args.all_skills else dict(
+                        native=args.native_attack, engine_order=args.engine_order, ice_test=args.ice_test,
+                        host_actions=args.host_actions, optional_targets=args.optional_targets,
+                        status_bridge=args.status_bridge,
+                    )
+
+                    def make_match(setup):
+                        return Match(rules, setup, 60, original=bool(args.game_dir), **options)
+
+                    if choose_match:
+                        setup, match = choose_game_match(args.game_dir, args.match, make_match,
+                                                         picker=picker, rules=rules, directory=args.match_directory,
+                                                         pump=steam.callbacks)
+                    else:
+                        setup = json.loads(args.match.read_bytes())
+                        match = make_match(setup)
                     if args.game_dir:
                         setup_data = {"match": setup, "catalog": sha256(rules_path.read_bytes()).hexdigest(),
-                                      "native_attack": args.native_attack, "native_turn_bar": native_turn_bar,
-                                      "status_bridge": args.status_bridge}
+                                      "native_attack": options["native"], "native_turn_bar": native_turn_bar,
+                                      "status_bridge": options["status_bridge"], "all_skills": content}
                 print(f"Steam lobby ID: {steam.create()}", flush=True)
+                if args.game_dir:
+                    if steam.set_friend_join(True):
+                        print("Steam friends can use Join Game while the room is open.", flush=True)
+                    else:
+                        print("Steam Join Game was not advertised. Use an invitation or the lobby ID.", flush=True)
+                if args.invite_friend is not None:
+                    steam.invite(args.invite_friend)
+                    print("Steam friend invitation sent.", flush=True)
                 host = Host(match, steam.lobby, setup_data)
+                room_open = True
 
                 def pump():
-                    steam.peers()
+                    nonlocal room_open
+                    peers = steam.peers()
+                    if not host.runtime_ready and host.peer not in peers:
+                        host.peer = None
+                    if args.game_dir:
+                        open_now = not peers and host.peer is None
+                        if room_open != open_now:
+                            room_open = open_now
+                            steam.set_friend_join(open_now)
+                            picker.update(open=open_now)
+                        action = picker.take_action()
+                        if action is not None:
+                            message = "房间当前没有空位。"
+                            if open_now:
+                                try:
+                                    steam.invite(int(action[1]))
+                                    message = "Steam 已接受邀请请求。请让好友检查聊天窗口。"
+                                except RuntimeError as error:
+                                    message = "Steam 未接受邀请。可将房间号发给好友。"
+                                    print(error, flush=True)
+                            picker.update(inviting=False, invite_result=message)
                     for sender, raw in steam.receive():
                         if args.probe and (decode(steam.lobby, raw) or {}).get("kind") != "ping":
                             continue
@@ -289,7 +378,11 @@ def main():
                         time.sleep(0.025)
                 elif args.game_dir:
                     bridge = GameBridge(args.game_dir, rules, setup, steam.lobby, 1, match,
-                                        native=args.native_attack, native_turn_bar=False)
+                                        native=options["native"], native_turn_bar=False)
+                    picker.update(phase="room", lobby=str(steam.lobby), open=True, friends=steam.friends(),
+                                  inviting=False, invite_result="")
+                    if not choose_match:
+                        picker.show()
                     print("Game profile ready. Choose Play PvP in the game.", flush=True)
                     while True:
                         pump()
@@ -299,7 +392,11 @@ def main():
                 else:
                     run_ui(LocalSeat(1, match=match), args.port, pump, host.lock)
             else:
-                remote = Guest(steam, steam.join(args.lobby))
+                if args.game_dir:
+                    (args.game_dir / PROFILE).unlink(missing_ok=True)
+                    atomic(args.game_dir / MATCH_OPTIONS, "waiting\n")
+                lobby = steam.wait_for_invite() if args.invite else args.lobby
+                remote = Guest(steam, steam.join(lobby))
                 remote.handshake()
                 if not args.probe:
                     def pump():
@@ -310,9 +407,11 @@ def main():
                             setup_data = remote.request("setup")
                             if setup_data["catalog"] != sha256(rules_path.read_bytes()).hexdigest():
                                 raise ValueError("The Steam host has a different deployment catalog")
+                            if setup_data.get("all_skills") != content:
+                                raise ValueError("Both players must use the same Steam all-skills profile and build")
                             rules = json.loads(rules_path.read_bytes())
                             status_bridge = setup_data.get("status_bridge") is True
-                            guest_turn_bar = (setup_data.get("native_turn_bar") is True and
+                            guest_turn_bar = args.all_skills or (setup_data.get("native_turn_bar") is True and
                                               has_native_turn_bar(args.game_dir, peer=True, status_bridge=status_bridge))
                             if status_bridge and not guest_turn_bar:
                                 from status_write_lab import verify_status_write_bridge
@@ -321,6 +420,8 @@ def main():
                                                 2, LocalSeat(2, rpc=remote.request),
                                                 native=bool(setup_data.get("native_attack")),
                                                 native_turn_bar=guest_turn_bar)
+                            if content is not None:
+                                remote.request("runtime_ready", content)
                             print("Game profile ready. Choose Play PvP in the game.", flush=True)
                             while not stop.is_set():
                                 target.pump()

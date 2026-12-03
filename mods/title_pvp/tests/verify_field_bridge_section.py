@@ -135,7 +135,12 @@ def verify_combination(peer, turn_preview):
         options = dict(optional_targeting=not peer, turn_preview=turn_preview, status_bridge=True,
                        buff_read=True, field_objects=peer, inventory_bridge=True, overheal_bridge=peer)
         section.patch_lab_copy(exe, **options)
-        section.verify_battle_bridge(exe, **options)
+        if turn_preview:
+            from steam_game import verify_all_skills_runtime
+            verify_all_skills_runtime(exe.parent, peer=peer)
+            expect_rejected(lambda: verify_all_skills_runtime(exe.parent, peer=not peer))
+        else:
+            section.verify_battle_bridge(exe, **options)
         verify_mapping(exe, section.start(True) + 0x600, combined=True, turn_preview=turn_preview)
 
 

@@ -14,6 +14,7 @@
 | `src/steam_match.lua` | 当前联网 Lua。选择、等回执、应用快照、旁观、主机远程施法、原版回合交接和回报。 |
 | `sync_match.py` | 房间 `Match`、同一实现上的 HTTP 同步战斗原型。维护席位、动作所有权、快照和超时。其 `cast` 路径可用近似公式。目标开发走 `--native-attack --host-actions`。 |
 | `steam_game.py` | `GameBridge` 在各端用文件连 Lua 与房间。脚本本身可不经 Steam 联网层，以同一房间驱动两个隔离实例。 |
+| `match_picker.py`、`match_picker.html` | 房主滚动选档和好友邀请页。临时 HTTP 地址只绑定回环。页面提交候选编号或好友 ID，桥在主线程锁定存档和调用 Steam。 |
 | `steam_pvp.py`、`steam_native.py` | Steam Lobby 和 SteamNetworkingMessages 的桥接。房间只在主机进程。无 `--game-dir` 会进入浏览器模式。 |
 | `optional_host.py` | 独立的原版 Lua 绑定跳板补丁。仅用于固定哈希的隔离主机 EXE，给 Teleport 提供原版玩家两次确认路径。 |
 | `src/effects_probe.lua`、`mods/tavern_pvp/lab/` | 诊断与隔离运行时。探针须 `--effects-probe` 构建、离线 PvP 并在 Win64 置 `TSMod_TitlePvP.effects-probe` 内容 `trace`。 |
@@ -33,6 +34,7 @@
 - 主机原版 `OnEndActiveUnitTurn` 推进 CT。房间等待 `engine_next`，主机在新回调中先执行 `OnPreStartActiveUnitCommandSelect`，再读取当时的 HP、TP、格位和朝向。完整回报的 TP 直接用于双端快照，兼容的仅单位 ID 交接继续由房间按基础值计算回复。原版跳过或行动前阵亡的单位由主机继续推进，主机在交接中完成原版跳过或额外触发，再回报下一名可行动单位。行为值为移动位 1 加行动位 2，首回合调度为 -1。交接期间至多剩一方存活时，主机可回报 `0-0@<rows>`，房间据此结束对局。Heavy Smash 与 `PENETRATE_ARROW_II` 在实验模式登记蓄力，释放后的结果随交接回报。
 - 主机原版引擎负责 CT 调度与行动顺序。隔离行动预览实验通过既有 `engine_next` 和 `native_result` 的末尾可选 `@AT:` 回报最多五个后续阵容键，允许同一单位重复。房间把当前活动者和后续条目放入既有 `turn_preview`，客机在暂停菜单查看。`@AT:-` 清空后续条目，缺少该段的交接也清空旧条目。
 - 原版行动条在现有交接的 `@CT:` 中按存活阵容键顺序携带 CT、同分结余和延迟的原始浮点位。房间保存该交接版本和数据，在原版技能结算后清除上一份 CT。兼容客机的文件桥将 CT 附在快照末尾。客机原版活动者与主机一致时，客机按此批量对齐并读回，再刷新原版条并比对前六项。客机行动回合的原版显示和跨阵营同分已通过双端验证。旁观时可通过暂停菜单查看只读顺序。
+- 普通技能结算可附带推进前的 `@PC:`，字段排列与 `@CT:` 相同。客机先读回状态和增益。只有本地行动者和来源交接版本均对齐时，才写入推进前的 CT。若客机也收到同回合的待交接快照，则按主机的移动和行动标志推进一次本地时钟，等待主机确认下一行动者。已经收到交接、错过来源版本、读回失败或涉及特殊时钟时，沿用原有交接路径。
 
 ### 其人之道
 
@@ -72,7 +74,9 @@ Lua 主机适配器读取原版冰墙机关，为棋局中的墙段分配稳定 
 
 `steam_native.py` 为 Windows x64 Steamworks flat ABI，App ID 1850510，默认 DLL 为 `Engine/Binaries/ThirdParty/Steamworks/Steamv151/Win64/steam_api64.dll`。接口使用 Matchmaking v009、NetworkingMessages v002、Utils v010、User v021，发送通道 49、标志 `8|32`，上限 50000 字节。为两人创建好友 Lobby，标记 `tsmod-pvp=1`，使用 Steam 64 位十进制 Lobby ID。只有同一 Lobby 中的对端会被接收，首个通过 PING 的合格 Steam 身份绑定客机。跨机器要求两个不同 Steam 账号；相同账号的双端验证走 `steam_game.py`。标题没有 Steam 输入房间码的组件，外部 Python CLI 负责加入。
 
-UTF-8 JSON envelope 包含 `protocol=16`、十进制字符串 `lobby`、请求 ID `request`、`kind`。有 `ping/pong`、`setup`、`view`、`command` 和 `response`。setup 结果为 `match/catalog/native_attack`，catalog 是生成的 `deployment.json` 文件 SHA-256。command 的 action 字段是带 `revision/action/target` 的对象。主机以完整当前 view 或 error 回应。guest RPC 当前请求超时 4 秒，无持久重连或房主迁移。确认手段为原版对局日志、房间状态和真实 Steam 测试，连接/握手可用不等同跨机器完整对局已验证。
+UTF-8 JSON envelope 包含 `protocol=17`、十进制字符串 `lobby`、请求 ID `request`、`kind`。`setup` 下发阵容、目录 SHA-256、原生模式和全技能构建校验。全技能入口分别验证主客隔离 EXE 和已安装 PAK，客机比对主机的 PAK 与目录 SHA-256 之后以 `runtime_ready` 确认。确认后才处理该客机的 `view` 和 `command`。command 的 action 字段是带 `revision/action/target` 的对象。主机以完整当前 view 或 error 回应。客机 RPC 请求超时 4 秒。
+
+主机在好友房间有空位时通过 Steam Friends v017 发布 `connect` 富状态。客机处理「加入游戏」对应的 `GameRichPresenceJoinRequested_t`，也处理接受邀请后的 `GameLobbyJoinRequested_t`。两种回调和手工输入房间 ID 共用房间标记、主机身份和握手校验。Steam 建房已验证，好友界面和双账号跨机战斗待验证。 [跨机验证](testing.md#steam-跨机全技能)
 
 ## Lua/Python 文件协议
 
@@ -110,6 +114,10 @@ Steam 消息版本与这里的本地 ASCII 格式各自独立。规划新增回�
 生成的房间最大 HP 包含已装备武器的永久固定 HP 修正。大厅的原版首回合回报与安娜 490、修艾特 487 的目录上限一致。被动回复沿用主机的回合交接回报。
 
 ## 客机接收与输入
+
+房间接受结算后，文件桥持续读取最新快照。客机状态文件丢失时，即使房间版本未变也会补写。客机拒绝早于已见版本的快照。快照缺失或原版读回未完成时，客机锁定输入并等待下一次快照，对照实际读值补齐差异。状态对齐后才进入行动者交接，已对齐的行动者可以直接恢复输入。原版行动条遇到暂时无法读取或写入的普通 CT 时，同一交接版本可重试一次。部分写入须先回滚并读回，才能重试。
+
+回合恢复日志记录起始版本、最新版本和卡在状态读回还是原版调度。持续 30 秒无法恢复时，客机报同步错误。同一次恢复收到更新的快照时沿用起始时间。主机原版动作只执行一次，房间提交后的恢复沿用权威快照。
 
 `submitOrder` 将 guest 指令写入文件后进入观察模式，允许镜头/光标和本地引擎所在格的单位详情，但只读观察时无下一条提交。等 ACK、主机远程动作/回合交接结束，再从引擎读回 HP、TP、格位和四向朝向。位置对换先拿有效空部署格做临时放置，使用 `SetActorMapGridLocation` 完成两格，再读回以免以旧格开始下一步。此修复已自动验证。客机详情在快照版本变化时关闭，之后可重新检查。未收到回执 20 秒会退出该场，旧命令不会被静默重发。此输入门控用于当前主机权威路径。旧的本端原版攻击租约 `send` 仍用同步返回。
 

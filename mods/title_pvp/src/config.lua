@@ -94,12 +94,17 @@ local function parseLaunchProfile(text)
   return parseRequest(text)
 end
 
-local function readLine(name)
+local function readText(name, limit)
   local file = io.open(name, "rb")
   if not file then return nil end
-  local data = file:read(513)
+  local data = file:read(limit + 1)
   file:close()
-  return data and #data <= 512 and data:match("^([^\r\n]+)[\r\n]*$")
+  if data and #data <= limit then return data end
+end
+
+local function readLine(name)
+  local data = readText(name, 512)
+  return data and data:match("^([^\r\n]+)[\r\n]*$")
 end
 
 local function log(message)
@@ -115,9 +120,13 @@ local function readLaunch()
   end
 end
 
-local function writeLaunch(text)
-  local file = io.open(requestFile, "wb")
+local function writeLine(name, text)
+  local file = io.open(name, "wb")
   if not file then return false end
   local wrote = file:write(text)
   return file:close() and wrote ~= nil
+end
+
+local function writeLaunch(text)
+  return writeLine(requestFile, text)
 end

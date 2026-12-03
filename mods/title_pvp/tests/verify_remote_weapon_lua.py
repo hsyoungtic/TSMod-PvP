@@ -238,8 +238,38 @@ assert(open and writes == 4 and refreshes == 5)
 barState.ctRevision, barState.chargeWords = 39, "y;" .. targetCharge
 refreshBar(barState, "Roland", true)
 assert(open and writes == 4 and refreshes == 6)
+barState.ctRevision = 41
+local failures = 0
+function GetStatusEffectCount(query)
+  if query == "@CT:Roland" and failures == 0 then
+    failures = failures + 1
+    return -2
+  end
+  return oldGetCount(query)
+end
+charge.Roland = beforeCharge
+refreshBar(barState, "Roland", true)
+assert(not open and writes == 4 and refreshes == 6)
+refreshBar(barState, "Roland", true)
+refreshBar(barState, "Roland", true)
+assert(open and writes == 5 and refreshes == 7 and charge.Roland == targetCharge)
+local syncPreTurn = upvalue(OnActiveUnitPlayer, "syncGuestPreTurnCharge")
+barState.winner, barState.schedule = 0, nil
+syncPreTurn(barState, "Roland", true)
+local preTurn = {active = "2-1", winner = 0, schedule = 3, units = alive,
+  preCTTurn = 40, preCTRevision = 42, preCTWords = targetCharge .. ";" .. targetCharge}
+charge.Roland = beforeCharge
+assert(not syncPreTurn(preTurn, "Roland", true) and writes == 5)
+preTurn.preCTTurn = 41
+assert(not syncPreTurn(preTurn, "Roland", false) and writes == 5)
+assert(not syncPreTurn(preTurn, "Serenoa", true) and writes == 5)
+preTurn.charges = {["1-1"] = {}}
+assert(not syncPreTurn(preTurn, "Roland", true) and writes == 5)
+preTurn.charges = {}
+assert(syncPreTurn(preTurn, "Roland", true) and charge.Roland == targetCharge and writes == 6)
+assert(syncPreTurn(preTurn, "Roland", true) and writes == 6)
 setup.seat = 1
-print("Guest CT skips registered charges and special clocks, retries stale queues, and rolls back persistent mismatches.")
+print("Guest CT skips special clocks, retries transient readback, and rolls back persistent queue mismatches.")
 
 local lease = {hostActions = true, statusBridge = true, winner = 0, revision = 38}
 upvalue(GetAIType, "snapshot", function() return lease end)

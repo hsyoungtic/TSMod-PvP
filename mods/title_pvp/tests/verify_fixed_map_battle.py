@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 MOD = Path(__file__).resolve().parents[1]
 ROOT = MOD.parents[1]
@@ -114,6 +115,19 @@ def verify(folder):
         correct = receipt(2, {"2-1": "10:7", "2-2": "9:7"})
         order(2, "native_result", correct, accepted=False)
         order(1, "native_result", correct)
+        guest_client = clients[2]
+        guest_state = runtimes[2] / STATE
+        committed_revision = room.revision
+        with patch("steam_game.time.time", return_value=100):
+            guest_client.next_snapshot = 0
+            guest_client.pump()
+            committed_snapshot = guest_state.read_bytes()
+            guest_state.unlink()
+            guest_client.next_snapshot = 0
+            guest_client.pump()
+        assert guest_state.read_bytes() == committed_snapshot
+        assert room.revision == committed_revision and room.units["2-1"]["tp"] == 2
+        print("A lost guest file is republished at the same revision without repeating the committed swap.")
         assert (room.units["2-1"]["cell"], room.units["2-2"]["cell"]) == ("10:7", "9:7")
 
         order(2, "wait")

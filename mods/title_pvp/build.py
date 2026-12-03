@@ -15,10 +15,18 @@ import dtparse
 import tspak
 import wbmap
 from buff_schema import BUFF_IDS
-from match_rules import MAX_TEAM_UNITS
+from match_rules import MAX_TEAM_UNITS, validate_match
 from original_combat import combat_catalog
 
 PREFIX = "Newera_Handling/"
+
+
+def write_steam_launchers(out):
+    template = (MOD / "steam_launch.cmd.in").read_text(encoding="ascii")
+    for role in ("SteamHost", "SteamGuest", "SteamLobby"):
+        (out / f"{role}.cmd").write_text(template.replace("@ROLE@", role), encoding="ascii", newline="\r\n")
+
+
 def battle_target(level):
     chapter = level.split("_battle_", 1)[0]
     return f"Scenario/Story/{chapter}/{level}"
@@ -187,7 +195,8 @@ def main():
         }
     prepare_rules(rules)
     (out / "deployment.json").write_text(json.dumps(rules, indent=2), encoding="utf-8")
-    for name in ("planner.py", "match_rules.py", "room.py", "battle_link.py", "sync_match.py", "sync_match.html",
+    for name in ("planner.py", "match_rules.py", "match_picker.py", "match_picker.html",
+                 "room.py", "battle_link.py", "sync_match.py", "sync_match.html",
                  "draft_server.py", "draft.html",
                  "steam_native.py", "steam_pvp.py", "steam_game.py", "optional_host.py", "terrain_lab.py",
                  "overheal_lab.py", "status_duration_lab.py", "status_write_lab.py", "buff_read_lab.py",
@@ -196,7 +205,28 @@ def main():
                  "turret_replica_lab.py",
                  "trap_read_lab.py", "trap_write_lab.py", "trap_direction_lab.py", "turret_read_lab.py"):
         (out / name).write_bytes((MOD / name).read_bytes())
-    (out / "demo-teleport.json").write_bytes((MOD / "tests/teleport-match.json").read_bytes())
+    demo = (MOD / "tests/teleport-match.json").read_bytes()
+    if rules["max_units"] == 1:
+        duel = json.loads(demo)
+        duel["teams"] = [team[:1] for team in duel["teams"]]
+        demo = json.dumps(duel, indent=2).encode("utf-8")
+    (out / "demo-teleport.json").write_bytes(demo)
+    presets = {
+        "场地混战": "demo-combined-fields-hall.json",
+        "海港对峙": "demo-effects.json",
+        "街区交锋": "demo-field-interfaces.json",
+        "矿山火线": "demo-area-fire.json",
+    }
+    if "grass" in rules["arenas"]:
+        presets["草地法术战"] = "demo-special-fire.json"
+    (out / "matches").mkdir()
+    for label, fixture in presets.items():
+        data = (ROOT / "docs" / "test-fixtures" / fixture).read_bytes()
+        setup = json.loads(data)
+        if any(len(team) > rules["max_units"] for team in setup["teams"]):
+            continue
+        validate_match(rules, setup)
+        (out / "matches" / f"{label}.json").write_bytes(data)
     valid = {name: [dict.fromkeys(cells, True) for cells in zones] for name, zones in rules["maps"].items()}
     fighters = {}
     for key, unit in rules["units"].items():
@@ -211,7 +241,7 @@ def main():
                                         for key, reasons in combat["native_blocked"].items()
                                         if key not in native_commands})
         fighters[key] = fighter
-    maps = {key: {field: arena[field] for field in ("level", "directions", "positions")}
+    maps = {key: {field: arena[field] for field in ("name", "level", "directions", "positions")}
             for key, arena in rules["arenas"].items()}
     for key, arena in maps.items():
         arena["battlefield"] = dict.fromkeys(rules["battlefield"][key], True)
@@ -279,6 +309,7 @@ def main():
     if not staged or staged != packed:
         raise SystemExit(f"Packed files differ from {stage}. Packing inputs were retained.")
     print(f"Verified {len(staged)} packed files")
+    write_steam_launchers(out)
     if not options.keep_stage:
         shutil.rmtree(stage)
 

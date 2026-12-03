@@ -7,12 +7,16 @@
     pwsh -File .\start_pvp.ps1 -Pak build\title_pvp_xxx\TitlePvP_P.pak
     pwsh -File .\start_pvp.ps1 -Pak build\title_pvp_xxx\TitlePvP_P.pak -Match docs\test-fixtures\demo-status.json -StatusBridge
     pwsh -File .\start_pvp.ps1 -AllSkills
+    pwsh -File .\start_pvp.ps1 -SteamHost
+    pwsh -File .\start_pvp.ps1 -SteamGuest
     pwsh -File .\start_pvp.ps1 -NoBridge
 #>
 [CmdletBinding()]
 param(
     [string]$Pak,
     [string]$Match,
+    [switch]$ChooseMatch,
+    [string]$MatchDirectory,
     [switch]$StatusBridge,
     [switch]$BuffRead,
     [switch]$SkillBridge,
@@ -24,11 +28,34 @@ param(
     [switch]$NativeTurnBar,
     [switch]$NoNativeTurnBar,
     [switch]$StockAiTargeting,
+    [switch]$SteamHost,
+    [switch]$SteamGuest,
+    [UInt64]$SteamLobby,
+    [UInt64]$SteamInviteFriend,
     [switch]$NoBridge
 )
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
+if ($PSBoundParameters.ContainsKey('SteamLobby') -and -not $SteamLobby) { throw 'Steam 房间 ID 必须大于零' }
+$steamPeer = $SteamGuest -or $SteamLobby -ne 0
+$steamMode = $SteamHost -or $steamPeer
+if (($SteamHost -and $steamPeer) -or ($SteamGuest -and $SteamLobby)) {
+    throw '请选择 -SteamHost、-SteamGuest 或 -SteamLobby 中的一种'
+}
+if ($SteamInviteFriend -and -not $SteamHost) { throw '-SteamInviteFriend 仅用于 Steam 主机' }
+if (($ChooseMatch -or $MatchDirectory) -and ($steamPeer -or $NoBridge)) {
+    throw '-ChooseMatch 和 -MatchDirectory 仅用于主机房间桥'
+}
+$showMatchMenu = -not ($steamPeer -or $NoBridge) -and ($ChooseMatch -or $MatchDirectory -or -not $Match)
+if ($steamMode) {
+    if ($NoBridge -or $StockAiTargeting -or $NoNativeTurnBar) {
+        throw 'Steam 跨机入口要求全技能桥、AI 选格和原版行动条'
+    }
+    if ($steamPeer -and $Match) { throw 'Steam 对局阵容由主机指定' }
+    $AllSkills = $true
+    $NativeTurnBar = $true
+}
 if ($AllSkills) {
     $FieldBridges = $true
     $StatusBridge = $true
@@ -47,6 +74,13 @@ if (-not $Pak) {
             $module = Join-Path $_.FullName 'field_bridge_section.py'
             (Test-Path -LiteralPath $module) -and
                 (Select-String -LiteralPath $module -Pattern '^ALL_SKILLS_SUPPORTED = True$' -Quiet)
+        }
+        if ($steamMode) {
+            $latest = $latest | Where-Object {
+                $module = Join-Path $_.FullName 'steam_pvp.py'
+                (Test-Path -LiteralPath $module) -and
+                    (Select-String -LiteralPath $module -SimpleMatch '"--all-skills"' -Quiet)
+            }
         }
         if (-not $latest) { throw '未找到支持组合技能的构建，请先重新构建' }
     }
@@ -103,8 +137,33 @@ $bridgePath = Join-Path $buildDir 'steam_game.py'
 if (-not (Test-Path -LiteralPath $bridgePath)) {
     throw "构建目录缺少 steam_game.py：$buildDir"
 }
-if (-not $Match) { $Match = Join-Path $buildDir 'demo-teleport.json' }
-$matchPath = (Resolve-Path -LiteralPath $Match).Path
+if ($steamMode) {
+    $steamPath = Join-Path $buildDir 'steam_pvp.py'
+    if (-not (Test-Path -LiteralPath $steamPath) -or
+            -not (Select-String -LiteralPath $steamPath -SimpleMatch '"--all-skills"' -Quiet)) {
+        throw '构建缺少跨机全技能入口，请重新构建'
+    }
+}
+if ($showMatchMenu) {
+    $matchBridgePath = if ($SteamHost) { $steamPath } else { $bridgePath }
+    if (-not (Select-String -LiteralPath $matchBridgePath -SimpleMatch '"--choose-match"' -Quiet)) {
+        if ($ChooseMatch -or $MatchDirectory) { throw '构建缺少对局存档选择，请重新构建' }
+        $showMatchMenu = $false
+    }
+}
+$matchMenuOptions = @()
+if ($showMatchMenu) { $matchMenuOptions += '--choose-match' }
+if ($MatchDirectory) {
+    $matchDirectoryPath = (Resolve-Path -LiteralPath $MatchDirectory).Path
+    if (-not (Test-Path -LiteralPath $matchDirectoryPath -PathType Container)) {
+        throw '-MatchDirectory 必须是目录'
+    }
+    $matchMenuOptions += '--match-directory', $matchDirectoryPath
+}
+if (-not $steamPeer) {
+    if (-not $Match) { $Match = Join-Path $buildDir 'demo-teleport.json' }
+    $matchPath = (Resolve-Path -LiteralPath $Match).Path
+}
 
 $running = Get-Process 'TRIANGLE_STRATEGY-Win64-Shipping' -ErrorAction SilentlyContinue
 if ($running) {
@@ -114,8 +173,10 @@ if ($running) {
 # 上一个启动脚本的残留桥会和新桥抢同一组 IPC 文件，必须先清理。
 $staleBridges = Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
     Where-Object {
-        $_.CommandLine -like '*steam_game.py*' -and
-        $_.CommandLine -like "*$hostBin*" -and $_.CommandLine -like "*$guestBin*"
+        ($_.CommandLine -like '*steam_game.py*' -and
+            $_.CommandLine -like "*$hostBin*" -and $_.CommandLine -like "*$guestBin*") -or
+        ($_.CommandLine -like '*steam_pvp.py*' -and
+            ($_.CommandLine -like "*$hostBin*" -or $_.CommandLine -like "*$guestBin*"))
     }
 foreach ($bridge in $staleBridges) {
     Write-Host "清理遗留文件桥进程 $($bridge.ProcessId)..." -ForegroundColor DarkYellow
@@ -129,7 +190,8 @@ if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($gamePak)) {
     throw '无法定位原版游戏 PAK，请检查 tools/local_paths.json 或设置 TS_PAKS_DIR'
 }
 $gamePak = $gamePak.Trim()
-foreach ($runtime in @($hostRoot, $guestRoot)) {
+$runtimes = if ($SteamHost) { @($hostRoot) } elseif ($steamPeer) { @($guestRoot) } else { @($hostRoot, $guestRoot) }
+foreach ($runtime in $runtimes) {
     $paks = Join-Path $runtime 'TRIANGLE_STRATEGY/Content/Paks'
     New-Item -ItemType Directory -Force -Path $paks | Out-Null
     $link = Join-Path $paks (Split-Path $gamePak -Leaf)
@@ -142,10 +204,10 @@ foreach ($runtime in @($hostRoot, $guestRoot)) {
     }
 }
 
-Write-Host '[1/3] 启动主机隔离运行时（首次会复制游戏资源，需要等待）...' -ForegroundColor Cyan
 $hostOptions = @()
 $guestOptions = @('--peer')
 $bridgeOptions = @('--native-attack', '--host-actions', '--lab-timers')
+$bridgeOptions += $matchMenuOptions
 if (-not $StockAiTargeting) {
     $hostOptions += '--optional-host'
     $bridgeOptions += '--optional-targets'
@@ -200,6 +262,26 @@ if ($NativeTurnBar) {
 } elseif ($defaultBar) {
     $guestOptions += '--no-turn-preview'
 }
+if ($steamMode) {
+    if ($SteamHost) {
+        $runtimeOptions = $hostOptions
+        $steamOptions = @('host', $matchPath, '--game-dir', $hostBin, '--all-skills')
+        $steamOptions += $matchMenuOptions
+        if ($SteamInviteFriend) { $steamOptions += '--invite-friend', "$SteamInviteFriend" }
+    } else {
+        $runtimeOptions = $guestOptions
+        $steamOptions = @('join', '--game-dir', $guestBin, '--all-skills')
+        if ($SteamGuest) { $steamOptions += '--invite' } else { $steamOptions += "$SteamLobby" }
+    }
+    Write-Host '启动 Steam 全技能隔离运行时，请保持本窗口运行。' -ForegroundColor Cyan
+    py mods/tavern_pvp/lab/lab.py launch title-pvp --test-pak $pakPath @runtimeOptions
+    if ($LASTEXITCODE -ne 0) { throw 'Steam 隔离运行时启动失败' }
+    py $steamPath @steamOptions
+    if ($LASTEXITCODE -ne 0) { throw "Steam 房间桥退出，代码 $LASTEXITCODE" }
+    return
+}
+
+Write-Host '[1/3] 启动主机隔离运行时（首次会复制游戏资源，需要等待）...' -ForegroundColor Cyan
 py mods/tavern_pvp/lab/lab.py launch title-pvp --test-pak $pakPath @hostOptions
 if ($LASTEXITCODE -ne 0) { throw '主机启动失败' }
 
@@ -207,7 +289,13 @@ Write-Host '[2/3] 启动客机隔离运行时...' -ForegroundColor Cyan
 py mods/tavern_pvp/lab/lab.py launch title-pvp --test-pak $pakPath @guestOptions
 if ($LASTEXITCODE -ne 0) { throw '客机启动失败' }
 
-Write-Host '[3/3] 启动文件桥。两个窗口进入：自定义对战 -> Load Steam match -> 各点 Ready' -ForegroundColor Cyan
+if ($showMatchMenu -and (Test-Path -LiteralPath (Join-Path $buildDir 'match_picker.html'))) {
+    Write-Host '[3/3] 在浏览器的 PvP 页面选择对局存档，再从两端进入「自定义对战」。' -ForegroundColor Cyan
+} elseif ($showMatchMenu) {
+    Write-Host '[3/3] 主机从「自定义对战」选择存档，客机随后加载同一份配置。' -ForegroundColor Cyan
+} else {
+    Write-Host '[3/3] 启动文件桥。两个窗口进入：自定义对战 -> Load Steam match -> 各点 Ready' -ForegroundColor Cyan
+}
 Write-Host '文件桥保持本窗口运行，Ctrl+C 结束。' -ForegroundColor Yellow
 if ($NoBridge) { return }
 

@@ -8,20 +8,39 @@ if TSModTitlePvPInventoryOpen and type(GetStatusEffectCount) == "function" then
 end
 writeLaunch("")
 
-local function chooseMatch()
+local matchOptionsFile = "TSMod_TitlePvP.match-options"
+local function readSteamMatch()
   local steam = readLine("TSMod_TitlePvP.online")
   local parsed = steam and parseLaunchProfile(steam)
-  if not parsed or not parsed.steam then steam = nil end
+  if parsed and parsed.steam then
+    return steam
+  end
+end
+
+local function waitForSteamMatch(options)
+  local steam = readSteamMatch()
+  local message = options:match("^browser") and "请在浏览器的 PvP 页面选择存档后，返回此处。" or "等待主机确认对局存档并同步房间。"
+  while not steam do
+    if DoMessageDialogChoice(message, "重新检查", "返回") ~= 0 then return nil end
+    steam = readSteamMatch()
+  end
+  return steam
+end
+
+local function chooseMatch()
+  local steam = readSteamMatch()
+  local options = not steam and readLine(matchOptionsFile)
   local localSetup = readLine(profileFile)
   if not localSetup or not parseRequest(localSetup) then localSetup = nil end
 
-  if steam and localSetup then
+  if (steam or options) and localSetup then
     local choice = DoMessageDialogChoice("Choose a PvP match", "Load Steam match", "Load deployment planner")
-    if choice == 0 then return steam end
     if choice == 1 then return localSetup end
-    return nil
+    if choice ~= 0 then return nil end
   end
-  if steam or localSetup then return steam or localSetup end
+  if steam then return steam end
+  if options then return waitForSteamMatch(options) end
+  if localSetup then return localSetup end
   DoMessageDialogChoice("Start the Steam room or export a match from the deployment planner.", "Return", "Return")
 end
 

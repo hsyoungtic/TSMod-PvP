@@ -108,6 +108,8 @@ class Match:
         self.native_preview = ()
         self.native_ct = ""
         self.native_ct_revision = 0
+        self.pre_turn_ct = ""
+        self.pre_turn_ct_revision = 0
         self.charges = {}
         self.charge_events = []
         self.acted = False
@@ -272,6 +274,18 @@ class Match:
         self.deadline = self.clock() + self.handoff_seconds
         self.record("等待主机引擎确定行动单位")
 
+    def validate_native_ct(self, ct, units, charges=(), preview=()):
+        rows = ct.split(";")
+        roster = sorted(key for key, unit in units.items() if unit["hp"] > 0)
+        if not self.host_actions or len(rows) != len(roster):
+            raise ValueError("原版集气回报无效")
+        for key, row in zip(roster, rows):
+            if (row == "x" and key in charges) or (row == "y" and preview):
+                continue
+            if (not re.fullmatch(r"[0-9a-f]{24}", row)
+                    or any(int(row[index:index + 8], 16) >= 0x7f800000 for index in (0, 8, 16))):
+                raise ValueError("原版集气回报无效")
+
     def accept_engine_turn(self, target):
         if not isinstance(target, str) or len(target) > MAX_NATIVE_REPORT_LENGTH:
             raise ValueError("主机引擎返回了无效行动单位")
@@ -334,16 +348,7 @@ class Match:
         self.validate_native_preview(preview, resolved)
         charges, charge_events = self.read_charge_receipt(charge_receipt, resolved, handoff=True)
         if ct_separator:
-            rows = ct.split(";")
-            roster = sorted(key for key, unit in resolved.items() if unit["hp"] > 0)
-            if not self.host_actions or len(rows) != len(roster):
-                raise ValueError("原版集气回报无效")
-            for key, row in zip(roster, rows):
-                if (row == "x" and key in charges) or (row == "y" and preview):
-                    continue
-                if (not re.fullmatch(r"[0-9a-f]{24}", row)
-                        or any(int(row[index:index + 8], 16) >= 0x7f800000 for index in (0, 8, 16))):
-                    raise ValueError("原版集气回报无效")
+            self.validate_native_ct(ct, resolved, charges, preview)
         status_snapshot = self.read_status_receipt(statuses, resolved)
         buff_snapshot = self.read_buff_receipt(buffs, resolved)
         remaining_water = (self.puddles | self.snow_melt.keys() | reactions["W"]) - reactions["D"]
@@ -359,6 +364,7 @@ class Match:
         self.native_preview = preview or ()
         self.native_ct = ct
         self.native_ct_revision = self.revision + 1
+        self.pre_turn_ct = ""
         if self.field_objects is not None:
             self.field_objects = objects
         for key in updated:
@@ -480,6 +486,7 @@ class Match:
                     battle_funds=list(self.battle_funds.values()) if self.battle_funds is not None else None,
                     turn_preview=self.turn_preview(), native_ct=self.native_ct,
                     native_ct_revision=self.native_ct_revision,
+                    pre_turn_ct=self.pre_turn_ct, pre_turn_ct_revision=self.pre_turn_ct_revision,
                     charges=self.charges, charge_events=self.charge_events,
                     history=self.history, impact=self.impact, replays=self.replays,
                     remaining=max(0, math.ceil(self.deadline - self.clock()))
@@ -1035,6 +1042,7 @@ class Match:
             raise ValueError("原版结算格式无效")
         if len(report) > MAX_NATIVE_REPORT_LENGTH:
             raise ValueError("原版结算格式无效")
+        report, ct_separator, ct = report.partition("@PC:")
         report, move_separator, move_outcome = report.partition("@MV:")
         native_move = attack.get("field_move")
         if bool(move_separator) != bool(native_move) or (native_move and move_outcome not in {"arrived", "trap", "interrupt"}):
@@ -1215,6 +1223,10 @@ class Match:
             if source := attack.get("mimic_source"):
                 registration += (source,)
         charges, charge_events = self.read_charge_receipt(charge_receipt, self.units | updated, registration=registration)
+        if ct_separator:
+            if charges or not self.engine_order or not updated[actor]["hp"]:
+                raise ValueError("当前结算无法同步普通集气")
+            self.validate_native_ct(ct, self.units | updated)
         if attack.get("secondary") == "move" and updated[targets[0]]["hp"] > 0 and updated[targets[0]]["cell"] != destination:
             raise ValueError("原版结算的落点与已提交的第二落点不一致")
         if attack.get("self_landing") and updated[actor]["hp"] > 0 and updated[actor]["cell"] != target_cell:
@@ -1256,6 +1268,8 @@ class Match:
         if preview is not None:
             self.native_preview = preview
         self.native_ct = ""
+        self.pre_turn_ct = ct
+        self.pre_turn_ct_revision = self.revision + 1
         if self.field_objects is not None:
             self.field_objects = objects
         if cost:

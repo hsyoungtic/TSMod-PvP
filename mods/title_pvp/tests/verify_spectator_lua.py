@@ -892,7 +892,7 @@ upvalue(OnActiveUnitPlayer, "snapshot", function()
   frame = frame + 1
   assert(frame <= 7)
   return {active="0-0", ready=frame >= 6 and tostring(setup.seat) or "",
-    winner=frame == 7 and setup.seat or 0}
+    winner=frame == 7 and setup.seat or 0, revision=20 + frame}
 end)
 upvalue(OnActiveUnitPlayer, "submitOrder", function(_, action)
   assert(action == "ready" and (frame == 2 or frame == 3))
@@ -920,11 +920,79 @@ for seat = 1, 2 do
 end
 print("Both seats wait for lobby alignment, retry a failed write, and suppress prompts after Ready is sent.")
 
+local recoveryTick = 0
+local reportedRevision = {61, false, 60, 62, 62}
+local lockedDuringRecovery, readbacks = false, 0
+upvalue(OnActiveUnitPlayer, "setSpectator", function(enabled, browse)
+  lockedDuringRecovery = enabled and not browse
+  if recoveryTick == 2 or recoveryTick == 3 then assert(lockedDuringRecovery) end
+end)
+upvalue(OnActiveUnitPlayer, "snapshot", function()
+  recoveryTick = recoveryTick + 1
+  local rev = reportedRevision[recoveryTick]
+  if rev then
+    return {active=recoveryTick == 1 and "1-1" or "2-1", ready="12", winner=0, revision=rev}
+  end
+end)
+upvalue(OnActiveUnitPlayer, "render", function(state)
+  assert(recoveryTick ~= 2 and recoveryTick ~= 3, "missing and stale snapshots must not reach native readback")
+  readbacks = readbacks + 1
+  return state.revision == 62 and readbacks == 3
+end)
+upvalue(OnActiveUnitPlayer, "order", function()
+  assert(recoveryTick == 5 and readbacks == 3 and not lockedDuringRecovery)
+  error(lobbyFinished)
+end)
+sys_info = {upvalue(OnActiveUnitPlayer, "steamActors")["2-1"].name, ""}
+function Wait() assert(recoveryTick < 5) end
+function UpdateChargeTime() error("recovery must not advance an already aligned actor") end
+local recoveryOK, recoveryResult = pcall(OnActiveUnitPlayer)
+assert(not recoveryOK and recoveryResult == lobbyFinished, tostring(recoveryResult))
+print("Guest skips a missing and a stale snapshot and only restores input after readback succeeds.")
+
+local earlyTurn = {
+  active="2-1", ready="12", winner=0, revision=71, schedule=3,
+  preCTTurn=70, preCTRevision=71, preCTWords="test", units={}
+}
+local syncPreTurn = upvalue(OnActiveUnitPlayer, "syncGuestPreTurnCharge")
+local recovery = upvalue(syncPreTurn, "guestHandoff")
+local chargeWrites, earlySteps = 0, 0
+recovery.ctTurn = 70
+upvalue(syncPreTurn, "applyGuestCharge", function()
+  chargeWrites = chargeWrites + 1
+  return function() end, 1
+end)
+function GetStatusEffectCount(query)
+  assert(query == "@CT:")
+  return -1
+end
+local buffsAligned = false
+upvalue(OnActiveUnitPlayer, "render", function()
+  return buffsAligned
+end)
+upvalue(OnActiveUnitPlayer, "snapshot", function() return earlyTurn end)
+function UpdateChargeTime(name, behaviour)
+  assert(buffsAligned and name == sys_info[SysInfo.BATTLE_ACTIVE_UNIT] and behaviour == 3)
+  assert(chargeWrites == 1 and recovery.ctTurn == nil)
+  earlySteps = earlySteps + 1
+end
+function CheckNextActiveUnit(delay) assert(delay == 0.2 and earlySteps == 1) end
+function Wait()
+  assert(chargeWrites == 0 and earlySteps == 0)
+  buffsAligned = true
+end
+OnActiveUnitPlayer()
+assert(earlySteps == 1)
+function Wait() error(lobbyFinished) end
+local earlyOK, earlyResult = pcall(OnActiveUnitPlayer)
+assert(not earlyOK and earlyResult == lobbyFinished and earlySteps == 1)
+print("An anchored ordinary turn waits for buffs, applies the pre-turn CT, and advances once with the host behaviour.")
+
 local realTime = os.time
 local now = 100
 os.time = function() return now end
 upvalue(OnActiveUnitPlayer, "snapshot", function()
-  return {active="2-1", ready="12", winner=0, revision=80}
+  return {active="2-1", ready="12", winner=0, revision=80 + now - 100}
 end)
 upvalue(OnActiveUnitPlayer, "render", function() return false end)
 upvalue(OnActiveUnitPlayer, "order", function() error("guest input opened before handoff") end)
