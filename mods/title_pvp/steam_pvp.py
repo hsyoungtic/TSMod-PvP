@@ -7,10 +7,11 @@ from hashlib import file_digest, sha256
 from pathlib import Path
 from queue import Empty, Full, Queue
 import secrets
+import sys
 from threading import Event, Lock, Thread
 import time
 
-from steam_native import Steam, find_dll
+from steam_native import DLL, Steam, find_dll
 from steam_game import (
     ALL_SKILLS_MATCH_OPTIONS, EXE, MATCH_OPTIONS, PROFILE, GameBridge, MatchPicker, atomic,
     choose_game_match, verify_all_skills_runtime,
@@ -19,6 +20,24 @@ from sync_match import Match, serve
 
 HERE = Path(__file__).resolve().parent
 PROTOCOL = 19
+
+
+def resolve_dll(explicit):
+    """Prefer the given DLL, then the working tree, then the installed game."""
+    if explicit:
+        return explicit
+    try:
+        return find_dll()
+    except RuntimeError:
+        pass
+    tools = HERE.parents[1] / "tools"
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    import paths
+    candidate = Path(paths.game_pak()).resolve().parents[3] / DLL
+    if candidate.is_file():
+        return candidate
+    raise RuntimeError("Steamworks DLL not found. Pass --dll or start from the game folder.")
 
 
 def all_skills_content(game_dir):
@@ -300,7 +319,7 @@ def main():
         parser.error("the saved-match list requires an isolated game runtime")
     try:
         page = MatchPicker() if args.mode == "host" and args.game_dir else nullcontext()
-        with Steam(args.dll or find_dll()) as steam, page as picker:
+        with Steam(resolve_dll(args.dll)) as steam, page as picker:
             if args.mode == "host":
                 setup_data = None
                 if args.probe:
