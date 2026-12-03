@@ -1,0 +1,13 @@
+{
+  "name": "title-pvp-draft",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Two-seat sealed-bid draft hall for TSMod Title PvP",
+  "engines": {
+    "node": ">=20 <21"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}

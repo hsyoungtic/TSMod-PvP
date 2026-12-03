@@ -262,13 +262,13 @@ button:disabled{cursor:not-allowed;opacity:.45}
     <div class="ticket">
       <div class="seal">入场<br>凭证</div>
       <h2>凭房间码入场</h2>
-      <p class="lede">两名玩家各开一个浏览器标签页，先后输入同一个房间码。先到者执掌地图与开始按钮。</p>
+      <p class="lede">房主点「创建新房间」，把页面上的房间码发给朋友；朋友输入房间码进入。</p>
       <form id="joinForm">
         <label for="code">房间码</label>
         <input id="code" maxlength="24" autocomplete="off" spellcheck="false" placeholder="例如 504D0867" required>
-        <div class="joinrow"><button type="submit">进入拍卖厅</button></div>
+        <div class="joinrow"><button type="submit">进入拍卖厅</button><button type="button" id="createRoom">创建新房间</button></div>
       </form>
-      <p class="fine">房间码和席位邀请码由启动服务的终端打印。邀请码用于换浏览器后恢复席位；同一个房间码只接纳两名玩家。</p>
+      <p class="fine">房间码和席位邀请码也会打印在服务端终端。邀请码用于换浏览器后恢复席位；同一个房间码只接纳两名玩家。</p>
     </div>
   </section>
 
@@ -473,7 +473,7 @@ function phaseLobby(own, other) {
     body += '<div class="actions"><button class="btn primary" data-act="start"' +
       (joined.length < 2 ? " disabled" : "") + ">开始竞拍</button></div>";
   } else {
-    body += '<p class="meta">等待房主翻开地图并开始。房主可以选择城堡大厅、港口、街道或矿场。</p>';
+    body += '<p class="meta">等待房主选择地图并开始。对局开始前房主可随时换图。</p>';
   }
   phaseShell("准备阶段", "两名玩家入场后，房主选图开局。", body);
 }
@@ -727,13 +727,11 @@ async function writeExport() {
   } catch (e) { say(e.message); }
 }
 
-$("joinForm").onsubmit = async event => {
-  event.preventDefault();
+async function enterRoom(code, button) {
   say("");
-  const button = $("joinForm").querySelector("button");
   button.disabled = true;
   try {
-    const result = await call("/join", {code: $("code").value.trim()});
+    const result = await call("/join", {code});
     token = result.token;
     sessionStorage.setItem("pvp-draft-session", token);
     state = null;
@@ -744,7 +742,14 @@ $("joinForm").onsubmit = async event => {
     say(e.message);
     $("join").hidden = false;
   } finally { button.disabled = false; }
+}
+
+$("joinForm").onsubmit = event => {
+  event.preventDefault();
+  enterRoom($("code").value.trim(), $("joinForm").querySelector("button"));
 };
+
+$("createRoom").onclick = () => enterRoom("", $("createRoom"));
 
 $("copyCode").onclick = async () => {
   if (!state?.code) return;
