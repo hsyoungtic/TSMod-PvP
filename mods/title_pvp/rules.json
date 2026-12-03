@@ -379,6 +379,350 @@
           20
         ]
       ]
+    },
+    "field2": {
+      "name": "边境草原",
+      "level": "ms18b_x39_battle_01",
+      "asset": "C0/C0_EX_Field/C0_EX_Field2_WB",
+      "terrain": [
+        "GRASS",
+        "SOIL"
+      ],
+      "directions": [
+        "EAST",
+        "WEST"
+      ],
+      "positions": [
+        [
+          [
+            1,
+            7
+          ],
+          [
+            2,
+            7
+          ],
+          [
+            3,
+            7
+          ]
+        ],
+        [
+          [
+            23,
+            7
+          ],
+          [
+            22,
+            7
+          ],
+          [
+            21,
+            7
+          ]
+        ]
+      ],
+      "zones": [
+        [
+          0,
+          5,
+          5,
+          9
+        ],
+        [
+          19,
+          5,
+          24,
+          9
+        ]
+      ]
+    },
+    "ruins": {
+      "name": "古代遗迹",
+      "level": "ms09_x14_battle_01",
+      "asset": "A1/A1_EX_Ruins/A1_EX_Ruins_WB",
+      "terrain": [
+        "SOIL",
+        "FLOORING"
+      ],
+      "directions": [
+        "EAST",
+        "WEST"
+      ],
+      "positions": [
+        [
+          [
+            1,
+            11
+          ],
+          [
+            2,
+            11
+          ],
+          [
+            3,
+            11
+          ]
+        ],
+        [
+          [
+            19,
+            11
+          ],
+          [
+            18,
+            11
+          ],
+          [
+            17,
+            11
+          ]
+        ]
+      ],
+      "zones": [
+        [
+          0,
+          8,
+          5,
+          12
+        ],
+        [
+          15,
+          8,
+          20,
+          12
+        ]
+      ]
+    },
+    "border": {
+      "name": "荒原边境",
+      "level": "ms09_x15_battle_01",
+      "asset": "C0/C0_EX_Border/C0_EX_Border_WB",
+      "terrain": [
+        "SOIL",
+        "GRASS"
+      ],
+      "directions": [
+        "EAST",
+        "WEST"
+      ],
+      "positions": [
+        [
+          [
+            1,
+            7
+          ],
+          [
+            2,
+            7
+          ],
+          [
+            3,
+            7
+          ]
+        ],
+        [
+          [
+            13,
+            7
+          ],
+          [
+            14,
+            7
+          ],
+          [
+            12,
+            7
+          ]
+        ]
+      ],
+      "zones": [
+        [
+          0,
+          5,
+          4,
+          9
+        ],
+        [
+          11,
+          5,
+          15,
+          9
+        ]
+      ]
+    },
+    "fortress": {
+      "name": "王城要塞",
+      "level": "ms18r_x40_battle_01",
+      "asset": "B0/B0_EX_Fortress/B0_EX_Fortress40_WB",
+      "terrain": [
+        "SOIL",
+        "GRASS",
+        "STONE"
+      ],
+      "directions": [
+        "EAST",
+        "WEST"
+      ],
+      "positions": [
+        [
+          [
+            1,
+            13
+          ],
+          [
+            2,
+            13
+          ],
+          [
+            3,
+            13
+          ]
+        ],
+        [
+          [
+            19,
+            13
+          ],
+          [
+            18,
+            13
+          ],
+          [
+            17,
+            13
+          ]
+        ]
+      ],
+      "zones": [
+        [
+          0,
+          11,
+          8,
+          15
+        ],
+        [
+          12,
+          11,
+          20,
+          15
+        ]
+      ]
+    },
+    "salt": {
+      "name": "盐湖战场",
+      "level": "ms19s_x46_battle_01",
+      "asset": "C0/C0_EX_Saltlake/C0_EX_Saltlake_WB",
+      "terrain": [
+        "SOIL",
+        "BRIDGE",
+        "STONE"
+      ],
+      "directions": [
+        "EAST",
+        "WEST"
+      ],
+      "positions": [
+        [
+          [
+            1,
+            18
+          ],
+          [
+            2,
+            18
+          ],
+          [
+            3,
+            18
+          ]
+        ],
+        [
+          [
+            23,
+            18
+          ],
+          [
+            22,
+            18
+          ],
+          [
+            21,
+            18
+          ]
+        ]
+      ],
+      "zones": [
+        [
+          0,
+          17,
+          6,
+          19
+        ],
+        [
+          18,
+          17,
+          24,
+          19
+        ]
+      ]
+    },
+    "street_c": {
+      "name": "王都街区",
+      "level": "ms03_x04_battle_01",
+      "asset": "C0/C0_EX_Street/C0_EX_Street_WB",
+      "terrain": [
+        "STONE",
+        "FLOORING"
+      ],
+      "directions": [
+        "EAST",
+        "WEST"
+      ],
+      "positions": [
+        [
+          [
+            1,
+            5
+          ],
+          [
+            2,
+            5
+          ],
+          [
+            3,
+            5
+          ]
+        ],
+        [
+          [
+            19,
+            5
+          ],
+          [
+            18,
+            5
+          ],
+          [
+            17,
+            5
+          ]
+        ]
+      ],
+      "zones": [
+        [
+          0,
+          3,
+          4,
+          7
+        ],
+        [
+          16,
+          3,
+          20,
+          7
+        ]
+      ]
     }
   }
 }
