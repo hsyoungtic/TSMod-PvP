@@ -222,15 +222,19 @@ def main():
     parser.add_argument("--finish-match", action="store_true", help="continue combat to a natural result")
     parser.add_argument("--until-guest", metavar="REGEX",
                         help="continue until the guest log matches this pattern")
+    parser.add_argument("--until-host", metavar="REGEX",
+                        help="continue until the host log matches this pattern")
     parser.add_argument("--enter-seconds", type=float, default=150.0)
     parser.add_argument("--manual-enter", action="store_true", help="wait for the operator to enter both battles")
     parser.add_argument("--timeout", type=float, default=240.0)
     args = parser.parse_args()
-    if args.until_guest:
+    for seat, pattern in (("host", args.until_host), ("guest", args.until_guest)):
+        if not pattern:
+            continue
         try:
-            re.compile(args.until_guest)
+            re.compile(pattern)
         except re.error as error:
-            parser.error(f"--until-guest: {error}")
+            parser.error(f"--until-{seat}: {error}")
 
     pak = args.pak.resolve()
     lab_out = pak.parent / f"steam-probe-{time.time_ns()}" / "pvp_lab"
@@ -303,7 +307,11 @@ def main():
                     and count(guest_log, patterns) >= len(args.guest_cast))
             rejected = any(count(log, [r"PvP steam probe (reject|skipped) "]) for log in (host_log, guest_log))
             ended = all(count(log, [r"Steam PvP: (Victory|Defeat|Draw)"]) for log in (host_log, guest_log))
-            completed = count(guest_log, [args.until_guest]) > 0 if args.until_guest else (ended if args.finish_match else done)
+            if args.until_host or args.until_guest:
+                completed = all(not pattern or count(log, [pattern]) > 0 for log, pattern in (
+                    (host_log, args.until_host), (guest_log, args.until_guest)))
+            else:
+                completed = ended if args.finish_match else done
             if rejected:
                 print("a scripted cast was rejected or skipped")
                 break

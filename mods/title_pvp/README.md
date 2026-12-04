@@ -27,7 +27,7 @@ py mods/title_pvp/build.py build/title_pvp_next
 py tools/verify_stage.py build/title_pvp_stage_check
 ```
 
-每次使用新的输出目录。正常生成 11 个打包文件，输出目录包含 `deployment.json`、Python 启动器和样例阵容。
+每次使用新的输出目录。输出目录包含 PAK、`deployment.json`、Python 启动器和样例阵容。
 
 ## 配置与文档
 

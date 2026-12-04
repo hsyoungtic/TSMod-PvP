@@ -55,7 +55,14 @@ if setup and TSModTitlePvPActive and setup.steam
       for line in tostring(data):gmatch("[^\r\n]+") do
         if line == "finish" then finishMatch = true end
         local key, skill, target = line:match("^cast%s+(%d+%-%d+)%s+([%w_]+)%s+([%d:%-]+)%s*$")
-        local direction, charged, poisoned, buffed, destination
+        local direction, charged, poisoned, buffed, destination, via, trap
+        if not key then
+          key, skill, target, via = line:match("^cast%s+(%d+%-%d+)%s+([%w_]+)%s+([%d:%-]+)%s+via%s+(%d+:%d+)%s*$")
+        end
+        if not key then
+          key, skill, target, via = line:match("^cast%s+(%d+%-%d+)%s+([%w_]+)%s+([%d:%-]+)%s+via%-trap%s+(%d+:%d+)%s*$")
+          trap = key ~= nil
+        end
         if not key then
           key, skill, target = line:match("^cast%s+(%d+%-%d+)%s+([%w_]+)%s+charged%-([12]%-[1-9])%s*$")
           charged = key ~= nil
@@ -82,7 +89,7 @@ if setup and TSModTitlePvPActive and setup.steam
         end
         if key then
           plan[#plan + 1] = {key = key, skill = skill, target = target, direction = direction, charged = charged,
-            destination = destination, poisoned = poisoned, buffed = buffed, line = line}
+            destination = destination, poisoned = poisoned, buffed = buffed, via = via, trap = trap, line = line}
         end
       end
     end
@@ -141,7 +148,7 @@ if setup and TSModTitlePvPActive and setup.steam
       end
       return nil
     end
-    if tonumber(support.maximum) == 0 then return state.units[state.active].cell end
+    if tonumber(support.maximum) == 0 then return entry.via or state.units[state.active].cell end
     if entry.target:find("-", 1, true) then
       local unit = state.units[entry.target]
       return unit and unit.hp > 0 and unit.cell or nil
@@ -149,10 +156,10 @@ if setup and TSModTitlePvPActive and setup.steam
     return entry.target
   end
 
-  local function inRange(state, target, support)
+  local function inRange(state, target, support, origin)
     local minimum = tonumber(support.minimum) or 0
     local maximum = tonumber(support.maximum) or 1
-    local distance = manhattan(state.units[state.active].cell, target)
+    local distance = manhattan(origin or state.units[state.active].cell, target)
     return minimum <= distance and distance <= maximum
   end
 
@@ -168,7 +175,7 @@ if setup and TSModTitlePvPActive and setup.steam
   local function cast(api, state, name, entry, support, target)
     local direction = support.fieldTemplate == "BATTLE_TRAP_SPRING" and (entry.direction or "0")
     local destination = direction and "d" .. direction or entry.destination
-    if setup.seat == 2 and state.hostActions then
+    if setup.seat == 2 and state.hostActions and not state.previewCell then
       log("PvP steam probe order " .. entry.line .. " active=" .. tostring(state.active))
       return api.submitOrder(state, "native_begin", entry.skill .. "@" .. target .. (destination and "@" .. destination or ""))
     end
@@ -213,6 +220,7 @@ if setup and TSModTitlePvPActive and setup.steam
         .. tostring(selected and selected.AttackParam))
       return false
     end
+    if state.previewCell then return api.confirmedMoveCast(state, entry.skill, reserved, destination) end
     OnStartLastAction()
     log("PvP steam probe native " .. entry.line .. " sequence="
       .. tostring(GetBattleSequenceIndex(support.parameter)))
@@ -336,6 +344,37 @@ if setup and TSModTitlePvPActive and setup.steam
     end
     local cost = support.stockItem and (state.doubleItemPending and 0 or support.doubleTP) or support.tpCost
     if cost and state.units[state.active].tp < cost then
+      return "wait", facing(api, name)
+    end
+    if entry.via then
+      if state.moved or not inRange(state, target, support, entry.via) then return "wait", facing(api, name) end
+      if entry.trap then
+        local trapPresent = false
+        for _, object in pairs(state.fieldObjects or {}) do
+          if object.kind == "trap" and object.cell == entry.via then trapPresent = true end
+        end
+        if not trapPresent then return "wait", facing(api, name) end
+      end
+      used[index] = true
+      local x, y = entry.via:match("^(%d+):(%d+)$")
+      local function preview(choose)
+        AttachBattleCursorToActiveUnit()
+        OnStartUnitAction()
+        ClearActiveUnitMoveableInfo()
+        UpdateMoveCellInfo()
+        ChangeBattleUnitMoveMode()
+        SetBattleCursorMoveLock(false)
+        MoveBattleCursor(tonumber(x), tonumber(y))
+        Wait(0.4)
+        return api.withMovePreview(state, name, entry.via, choose)
+      end
+      preview(function() return "cancel_move_preview" end)
+      local action, payload = preview(function() return cast(api, state, name, entry, support, target) end)
+      if action == "move_cast" then
+        log("PvP steam probe combined order " .. payload)
+        return action, payload
+      end
+      log("PvP steam probe reject " .. entry.line .. " movement preview")
       return "wait", facing(api, name)
     end
     if not inRange(state, target, support) then

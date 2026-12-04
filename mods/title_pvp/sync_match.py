@@ -163,6 +163,7 @@ class Match:
         self.copy_catalog = rules.get("copy_catalog")
         self.projectile_sequences = frozenset(rules.get("animation_projectile_sequences", ()))
         self.projectile_parameters = frozenset(rules.get("animation_projectile_parameters", ()))
+        self.attack_clip_parameters = frozenset(rules.get("animation_attack_parameters", ()))
         self.copy_eligible = rules.get("copy_eligible")
         if self.copy_eligible is not None:
             self.copy_eligible = frozenset(self.copy_eligible)
@@ -276,17 +277,18 @@ class Match:
         self.deadline = self.clock() + self.handoff_seconds
         self.record("等待主机引擎确定行动单位")
 
-    def validate_native_ct(self, ct, units, charges=(), preview=()):
+    def read_native_ct(self, ct, units, charges=(), preview=()):
         rows = ct.split(";")
         roster = sorted(key for key, unit in units.items() if unit["hp"] > 0)
         if not self.host_actions or len(rows) != len(roster):
-            raise ValueError("原版集气回报无效")
+            return ""
         for key, row in zip(roster, rows):
             if (row == "x" and key in charges) or (row == "y" and preview):
                 continue
             if (not re.fullmatch(r"[0-9a-f]{24}", row)
                     or any(int(row[index:index + 8], 16) >= 0x7f800000 for index in (0, 8, 16))):
-                raise ValueError("原版集气回报无效")
+                return ""
+        return ct
 
     def accept_engine_turn(self, target):
         if not isinstance(target, str) or len(target) > MAX_NATIVE_REPORT_LENGTH:
@@ -347,10 +349,10 @@ class Match:
             raise ValueError("终局交接仍有双方存活单位")
         if len(sides) > 1 and (actor not in resolved or resolved[actor]["hp"] <= 0):
             raise ValueError("主机引擎返回了无效行动单位")
-        self.validate_native_preview(preview, resolved)
+        preview = self.live_native_preview(preview, resolved)
         charges, charge_events = self.read_charge_receipt(charge_receipt, resolved, handoff=True)
         if ct_separator:
-            self.validate_native_ct(ct, resolved, charges, preview)
+            ct = self.read_native_ct(ct, resolved, charges, preview)
         status_snapshot = self.read_status_receipt(statuses, resolved)
         buff_snapshot = self.read_buff_receipt(buffs, resolved)
         remaining_water = (self.puddles | self.snow_melt.keys() | reactions["W"]) - reactions["D"]
@@ -390,10 +392,7 @@ class Match:
                 self.record("主机引擎未返回行动单位，本局结束")
                 return
             if self.native_pending:
-                self.native_pending = None
-                self.remote_order = None
-                self.winner = 3
-                self.record("原版攻击执行未返回，本局结束")
+                self.abort_native("执行超时")
                 return
             self.record("行动超时，自动待机")
             self.finish_turn()
@@ -526,17 +525,18 @@ class Match:
             return report, None
         keys = () if fields == "-" else tuple(fields.split(";"))
         if not self.host_actions or len(keys) > 5 or any(key not in self.units for key in keys):
-            raise ValueError("原版行动顺序回报格式无效")
+            return base, ()
         return base, keys
 
     @staticmethod
-    def validate_native_preview(preview, units):
+    def live_native_preview(preview, units):
         if preview and any(units[key]["hp"] <= 0 for key in preview):
-            raise ValueError("原版行动顺序包含已退场单位")
+            return ()
+        return preview
 
     def record_impact(self, actor, attack, affected, skill, cell, native_seat=None, facing=None, tp_changes=None,
                       priority_unit=None, status_rows=None, buff_targets=(), ground=False, changed_units=(),
-                      projectile=None):
+                      projectile=None, attack_clip=None):
         status_rows = status_rows or {}
         changed = {key for key, delta in affected.items() if delta} | status_rows.keys() | set(buff_targets)
         changed.update(changed_units)
@@ -547,6 +547,7 @@ class Match:
                   "facing": facing or self.units[actor]["facing"], "tp_units": tp_changes or {},
                   "priority_unit": priority_unit, "skill": skill, "cell": cell,
                   "source": attack.get("mimic_source"), "ground": ground, "projectile": projectile,
+                  "attack_clip": attack_clip,
                   "targets": {key: (self.units[key]["cell"],
                                     int(bool(affected.get(key) or (tp_changes or {}).get(key)
                                              or key == priority_unit or key in buff_targets)),
@@ -642,7 +643,7 @@ class Match:
                         maximum=original.get("mimic_maximum", original["maximum"]))
         return None
 
-    def begin_native(self, seat, order):
+    def begin_native(self, seat, order, *, replay_on_host=False):
         if self.actions_left <= 0:
             raise ValueError("本回合的攻击指令已用完")
         key, _, cell = order.partition("@")
@@ -695,7 +696,7 @@ class Match:
         if attack.get("secondary") == "move":
             if not self.optional_targets or not separator or destination not in self.board:
                 raise ValueError("此技能需要有效的第二落点")
-            if (destination in self.blocking_field_cells()
+            if not self.host_actions and (destination in self.blocking_field_cells()
                     or any(u["hp"] > 0 and u["cell"] == destination for u in self.units.values())):
                 raise ValueError("第二落点已有单位")
         elif attack.get("field_template") == "BATTLE_TRAP_SPRING":
@@ -722,11 +723,11 @@ class Match:
         if mixed_hp_line and not self.host_actions:
             raise ValueError("双阵营招式需要主机执行原版技能")
         self_landing = attack.get("self_landing")
-        if (self.host_actions and seat == 2 and not (swap or decoy_swap)
+        if (self.host_actions and (seat == 2 or replay_on_host) and not (swap or decoy_swap)
                 and (attack.get("optional_move", "NONE") != "NONE" or attack.get("impact_move"))):
             if not ((self_landing or attack.get("impact_move")) and self.optional_targets):
                 raise ValueError("此位移技能需要原版选格实验模式")
-        if self_landing and (cell in self.blocking_field_cells()
+        if not self.host_actions and self_landing and (cell in self.blocking_field_cells()
                 or any(unit["hp"] > 0 and unit["cell"] == cell for unit in self.units.values())):
             raise ValueError("位移落点已有单位")
         if self.engine_order and not self.host_actions and attack.get("impact") in {"TURN_ORDER", "EXTRA_SERIES"}:
@@ -750,14 +751,6 @@ class Match:
         if decoy_swap and not any(obj.kind == "decoy" and obj.cell == cell and obj.source == self.active
                                  for obj in self.field_objects.values()):
             raise ValueError("诱饵换位需要选中施术者的诱饵")
-        attacks_wall = (self.field_objects is not None and cell in self.field_walls()
-                        and attack["target"] == "FOR_ENEMY" and attack["impact"] == "DAMAGE")
-        attacks_decoy = (attack["target"] in {"FOR_ENEMY", "FOR_ALL"} and attack["impact"] == "DAMAGE"
-                         and any(obj.kind == "decoy" and obj.cell == cell and obj.source[0] != str(seat)
-                                 for obj in (self.field_objects or {}).values()))
-        attacks_turret = (attack["target"] in {"FOR_ENEMY", "FOR_ALL"} and attack["impact"] == "DAMAGE"
-                          and any(obj.kind == "turret" and obj.cell == cell
-                                  for obj in (self.field_objects or {}).values()))
         if terrain in {"ice_tomb", "ice_line", "fire_line"} and not self.terrain_bridge:
             raise ValueError("此招式需要隔离地形桥")
         if attack.get("delayed") and terrain and not self.terrain_bridge:
@@ -801,8 +794,11 @@ class Match:
                                    else abs(tx - cx) + abs(ty - cy) <= radius):
                 targets.append(unit_id)
         simple_shape = attack["shape"] in {"POINT", "CIRCLE"}
-        if (simple_shape and attack["target"] != "NONE" and not targets
-                and not (attacks_wall or attacks_decoy or attacks_turret or decoy_swap)
+        needs_recipient = (attack.get("mimic_copy") or attack.get("secondary") == "move"
+                           or attack.get("impact") in {"SWAP_POSITION", "TURN_ORDER", "EXTRA_SERIES", "BULWARK"})
+        if needs_recipient and not targets:
+            raise ValueError("技能结算缺少可同步的目标单位")
+        if (not self.host_actions and simple_shape and attack["target"] != "NONE" and not targets
                 and terrain in {None, "", "fire_point"}):
             raise ValueError("原版招式范围内没有目标")
         if key == "BATTLE_ABILITY_ANGRY_SKY" and not targets:
@@ -812,15 +808,13 @@ class Match:
                 raise ValueError("此技能只能对自身施加")
         elif attack.get("impact") in {"EXTRA_SERIES", "BULWARK"} and self.active in targets:
             raise ValueError("此技能暂时只支持施加给队友")
-        a, b = self.xy(actor["cell"]), self.xy(cell)
-        distance = sum(abs(x - y) for x, y in zip(a, b))
-        height = self.board[cell] - self.board[actor["cell"]]
-        reach = stats["native_moves"].get("basic", attack) if attack["weapon_range"] else attack
-        if ((simple_shape or terrain in {"fire_front5", "ice_line", "fire_line", "ice_wall"})
-                and not (self.host_actions and attack.get("native_range"))
-                and (not reach["minimum"] <= distance <= reach["maximum"]
-                     or not -attack["drop"] <= height <= attack["rise"])):
-            raise ValueError("原版招式目标超出射程")
+        if not self.host_actions and (simple_shape or terrain in {"fire_front5", "ice_line", "fire_line", "ice_wall"}):
+            ax, ay = self.xy(actor["cell"])
+            distance = abs(ax - cx) + abs(ay - cy)
+            height = self.board[cell] - self.board[actor["cell"]]
+            reach = stats["native_moves"].get("basic", attack) if attack["weapon_range"] else attack
+            if not reach["minimum"] <= distance <= reach["maximum"] or not -attack["drop"] <= height <= attack["rise"]:
+                raise ValueError("原版招式目标超出射程")
         attack = dict(attack, mimic_key=key)
         if self.mimic_enabled:
             if attack.get("mimic_copy"):
@@ -829,7 +823,7 @@ class Match:
                 attack["mimic_offer"] = (source, skill if self.can_copy(source, skill) else None)
         remaining = max(0, self.deadline - self.clock())
         self.native_pending = (seat, self.active, targets, attack, remaining, cell, destination)
-        if self.host_actions and seat == 2:
+        if self.host_actions and (seat == 2 or replay_on_host):
             self.remote_order = {"skill": key, "cell": cell}
             if destination:
                 self.remote_order["destination"] = destination
@@ -1042,26 +1036,36 @@ class Match:
             raise ValueError("原版天气回报无效")
         return report, int(weather) if separator else None
 
+    def abort_native(self, reason):
+        seat, actor, _, attack, _, cell, _ = self.native_pending
+        skill = attack.get("mimic_key", "field_move")
+        self.native_pending = None
+        self.remote_order = None
+        self.winner = 3
+        self.record(f"原版行动{reason}，本局结束 · 玩家 {seat} · {actor} {skill} {cell}")
+
     def finish_native(self, seat, report):
         owner, actor, targets, attack, remaining, target_cell, destination = self.native_pending
         executor = 1 if self.host_actions else owner
         if seat != executor:
             raise ValueError("只有原版执行端可提交原版结果")
         if report is None:
-            self.native_pending = None
-            self.remote_order = None
-            self.winner = 3
-            self.record("原版行动结果无法同步，本局结束")
+            self.abort_native("结果无法同步")
             return
         if not isinstance(report, str):
             raise ValueError("原版结算格式无效")
         if len(report) > MAX_NATIVE_REPORT_LENGTH:
             raise ValueError("原版结算格式无效")
         report, ct_separator, ct = report.partition("@PC:")
+        report, _, parameter = report.partition("@AC:")
         report, move_separator, move_outcome = report.partition("@MV:")
         native_move = attack.get("field_move")
         if bool(move_separator) != bool(native_move) or (native_move and move_outcome not in {"arrived", "trap", "interrupt"}):
             raise ValueError("原版移动结算格式无效")
+        attack_clip = None
+        if (parameter in self.attack_clip_parameters and not
+                (native_move or attack.get("delayed") or attack.get("mimic_source"))):
+            attack_clip = (parameter, self.units[actor]["cell"])
         report, projectile_separator, sequence = report.partition("@PJ:")
         projectile = None
         # A visual receipt must never prevent an otherwise valid native settlement.
@@ -1207,7 +1211,7 @@ class Match:
             raise ValueError("原版移动未抵达预约格")
         if native_move and destination and move_outcome == "arrived" and updated[actor]["facing"] != destination:
             raise ValueError("原版待机朝向与已提交的方向不一致")
-        self.validate_native_preview(preview, self.units | updated)
+        preview = self.live_native_preview(preview, self.units | updated)
         objects = read_objects(object_rows, self.units | updated, self.board)
         if effect == "ice_wall":
             created = [obj for key, obj in objects.items() if key not in self.field_objects]
@@ -1250,8 +1254,9 @@ class Match:
         charges, charge_events = self.read_charge_receipt(charge_receipt, self.units | updated, registration=registration)
         if ct_separator:
             if charges or not self.engine_order or not updated[actor]["hp"]:
-                raise ValueError("当前结算无法同步普通集气")
-            self.validate_native_ct(ct, self.units | updated)
+                ct = ""
+            else:
+                ct = self.read_native_ct(ct, self.units | updated)
         if attack.get("secondary") == "move" and updated[targets[0]]["hp"] > 0 and updated[targets[0]]["cell"] != destination:
             raise ValueError("原版结算的落点与已提交的第二落点不一致")
         if attack.get("self_landing") and updated[actor]["hp"] > 0 and updated[actor]["cell"] != target_cell:
@@ -1281,15 +1286,28 @@ class Match:
             for key, effects in status_snapshot.items():
                 previous = self.statuses.get(key, {})
                 added = []
-                for kind, effect in effects.items():
+                for kind, status_effect in effects.items():
                     old = previous.get(kind)
-                    if not old or effect[0] > old[0] or effect[1:] != old[1:]:
-                        added.append(effect[3] if len(effect) == 4 else kind)
+                    if not old or status_effect[0] > old[0] or status_effect[1:] != old[1:]:
+                        added.append(status_effect[3] if len(status_effect) == 4 else kind)
                 if added:
                     status_rows[key] = "".join(sorted(added))
             for key, durations in buff_snapshot.items():
                 if durations != self.buff_durations.get(key, "0" * len(BUFF_IDS)):
                     buff_targets.add(key)
+        clean_move = (
+            native_move and move_outcome == "arrived"
+            and updated[actor]["hp"] > 0
+            and all(unit == (dict(self.units[key], cell=target_cell, facing=unit["facing"])
+                             if key == actor else self.units[key]) for key, unit in updated.items())
+            and status_snapshot == self.statuses and buff_snapshot == self.buff_durations
+            and objects == (self.field_objects or {}) and not expired_fire and not any(reactions.values())
+            and wind == self.wind and weather == self.weather and not charge_events
+        )
+        undo_origin = None
+        if (clean_move and not destination and not self.acted
+                and not any(obj.kind in {"trap", "ladder", "turret"} for obj in objects.values())):
+            undo_origin = (self.units[actor]["cell"], self.units[actor]["facing"])
         self.apply_native_state(updated, status_snapshot, buff_snapshot, expired_fire, reactions)
         if self.mimic_enabled and not native_move:
             command = attack.get("mimic_key")
@@ -1307,9 +1325,10 @@ class Match:
         self.apply_charge_receipt(charges, charge_events)
         if preview is not None:
             self.native_preview = preview
-        self.native_ct = ""
-        self.pre_turn_ct = ct
-        self.pre_turn_ct_revision = self.revision + 1
+        if not clean_move:
+            self.native_ct = ""
+            self.pre_turn_ct = ct
+            self.pre_turn_ct_revision = self.revision + 1
         if self.field_objects is not None:
             self.field_objects = objects
         if cost:
@@ -1328,7 +1347,7 @@ class Match:
         self.snow_melt.update(dict.fromkeys(melted_cells, self.revision + 1))
         self.native_pending = None
         self.remote_order = None
-        self.move_origin = None
+        self.move_origin = undo_origin
         if native_move:
             self.moved = True
             if move_outcome == "trap":
@@ -1352,7 +1371,7 @@ class Match:
                                    priority_unit=priority_unit, status_rows=status_rows, buff_targets=buff_targets,
                                    ground=bool(terrain_cells or melted_cells or any(reactions.values()) or field_kind
                                                or attack.get("field_template")), changed_units=changed_units,
-                                   projectile=projectile)
+                                   projectile=projectile, attack_clip=attack_clip)
         sides = {unit["seat"] for unit in self.units.values() if unit["hp"] > 0}
         if len(sides) <= 1:
             self.winner = next(iter(sides), 3)
@@ -1364,7 +1383,25 @@ class Match:
             self.finish_turn()
         elif self.units[actor]["hp"] > 0 and (self.actions_left > 0 or not self.moved):
             self.deadline = self.clock() + remaining
+            followup = attack.get("followup")
+            if followup:
+                self.move_origin = None
+                try:
+                    self.begin_native(owner, followup, replay_on_host=True)
+                except ValueError as exc:
+                    self.record(f"原版移动已结算，后续技能未执行 · {exc}")
         else:
+            self.finish_turn()
+
+    def commit_move(self, target, facing):
+        unit = self.units[self.active]
+        self.move_origin = (unit["cell"], unit["facing"])
+        unit["cell"] = target
+        self.moved = True
+        self.record(f'{unit["name"]} 移动 {self.move_origin[0]} → {target}')
+        if facing:
+            unit["facing"] = facing
+            self.record(f'{unit["name"]} 待机')
             self.finish_turn()
 
     def command(self, seat, data):
@@ -1392,7 +1429,7 @@ class Match:
                     raise ValueError("只有原版执行端可撤回未执行的技能")
                 self.native_pending = self.remote_order = None
                 self.deadline = self.clock() + remaining
-                self.record("原版未确认目标，请重新选择")
+                self.record("主机原版未确认行动，请重新选择")
                 return
             if action not in ("native_result", "native_abort"):
                 raise ValueError("原版攻击正在执行")
@@ -1443,33 +1480,34 @@ class Match:
             self.move_origin = None
             self.record(f'{unit["name"]} 撤销移动 {previous} → {origin}')
             return
-        if action in ("move", "move_wait"):
+        if action in ("move", "move_wait", "move_cast"):
             facing = None
+            followup = None
+            if action == "move_cast":
+                if not self.host_actions or self.actions_left <= 0 or not isinstance(target, str):
+                    raise ValueError("当前无法在移动后施放原版技能")
+                target, _, followup = target.partition("@")
+                if not re.fullmatch(r"[A-Za-z0-9_]+@\d{1,3}:\d{1,3}(?:@(?:\d{1,3}:\d{1,3}|d[0-7]))?", followup):
+                    raise ValueError("移动后的原版攻击格式无效")
             if action == "move_wait" and isinstance(target, str) and "@" in target:
                 target, facing = target.split("@", 1)
                 if facing not in FACINGS:
                     raise ValueError("无效朝向")
-            if self.moved or not isinstance(target, str) or target not in self.reachable():
+            if self.moved or not isinstance(target, str) or target not in self.board or target == unit["cell"]:
                 raise ValueError("目标格不可到达")
-            if (self.host_actions and target != unit["cell"] and any(
-                    obj.kind in {"trap", "ladder", "turret"} for obj in (self.field_objects or {}).values())):
+            if self.host_actions:
                 if action == "move_wait" and facing is None:
                     facing = unit["facing"]
                 remaining = max(0, self.deadline - self.clock())
-                self.native_pending = (seat, self.active, [], {"field_move": True}, remaining, target, facing)
+                self.native_pending = (seat, self.active, [], {"field_move": True, "followup": followup},
+                                       remaining, target, facing)
                 self.remote_order = {"skill": "field_move", "cell": target, "destination": facing}
                 self.deadline = self.clock() + self.native_seconds
                 self.record("等待主机完成原版移动")
                 return
-            self.move_origin = (unit["cell"], unit["facing"])
-            unit["cell"] = target
-            self.moved = True
-            self.record(f'{unit["name"]} 移动 {self.move_origin[0]} → {target}')
-            if action == "move_wait":
-                if facing:
-                    unit["facing"] = facing
-                self.record(f'{unit["name"]} 待机')
-                self.finish_turn()
+            if target not in self.reachable():
+                raise ValueError("目标格不可到达")
+            self.commit_move(target, (facing or unit["facing"]) if action == "move_wait" else None)
             return
         if action == "cast" and self.original:
             if self.native and isinstance(target, str):

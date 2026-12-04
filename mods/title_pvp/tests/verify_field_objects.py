@@ -11,6 +11,8 @@ ROOT = MOD.parents[1]
 sys.path.insert(0, str(MOD))
 from steam_game import read_order, state_line
 from field_objects import encode_objects, read_objects
+from buff_schema import BUFF_IDS
+from match_rules import MAX_TEAM_UNITS
 from sync_match import Match
 
 
@@ -210,11 +212,15 @@ def verify_field_moves(folder):
     rules = json.loads((folder / "deployment.json").read_bytes())
     setup = json.loads((ROOT / "docs/test-fixtures/demo-host-actions.json").read_bytes())
     trap = "T1:trap:BATTLE_TRAP_DAMAGE:1-1:9:10:0:0:0"
+    order = read_order(StringIO("123456789abc 1 4 move_cast 9:9@basic@8:9\n"))
+    assert order and order.group(4, 5) == ("move_cast", "9:9@basic@8:9")
     for seat in (1, 2):
-        for outcome in ("arrived", "wait", "trap"):
+        for outcome in ("arrived", "wait", "trap", "cast", "cast_trap", "cast_interrupt", "cast_invalid"):
             room = Match(rules, setup, 60, original=True, native=True, host_actions=True, field_objects=True)
             actor = f"{seat}-1"
+            foe = f"{3 - seat}-1"
             room.units[actor].update(cell="9:11")
+            room.units[foe].update(cell="8:9")
 
             def command(sender, action, target=None):
                 room.command(sender, dict(action=action, target=target, revision=room.revision))
@@ -231,8 +237,11 @@ def verify_field_moves(folder):
             command(1, "ready")
             command(2, "ready")
             command(1, "engine_next", f"{actor}@OBJ:{trap}")
-            action = "move_wait" if outcome == "wait" else "move"
-            target = "9:9@west" if outcome == "wait" else "9:9"
+            compound = outcome.startswith("cast")
+            skill = "unsupported" if outcome == "cast_invalid" else "basic"
+            action = "move_cast" if compound else "move_wait" if outcome == "wait" else "move"
+            target = f"9:9@{skill}@8:9" if compound else "9:9@west" if outcome == "wait" else "9:9"
+            reject(seat, "move_cast", "9:9@basic")
             command(seat, action, target)
             assert room.units[actor]["cell"] == "9:11" and not room.moved
             reject(2, "native_reject")
@@ -255,18 +264,28 @@ def verify_field_moves(folder):
             if outcome == "wait":
                 reject(1, "native_result", receipt("9:9", "east", "arrived"))
             hp = room.units[actor]["hp"]
-            if outcome == "trap":
+            if outcome in {"trap", "cast_trap"}:
                 command(1, "native_result", receipt("9:10", "east", "trap"))
                 assert room.units[actor]["cell"] == "9:10" and room.units[actor]["hp"] == hp - 15
                 assert room.schedule == 3 and not room.field_objects and room.actions_left == 0
+            elif outcome == "cast_interrupt":
+                command(1, "native_result", receipt("9:10", "east", "interrupt"))
+                assert room.units[actor]["cell"] == "9:10" and room.schedule is not None
             else:
                 actions = room.actions_left
                 command(1, "native_result", receipt("9:9", "west", "arrived"))
                 assert room.units[actor]["cell"] == "9:9" and room.units[actor]["hp"] == hp
                 assert room.moved and room.actions_left == actions
                 assert room.schedule == (1 if outcome == "wait" else None)
+            if outcome == "cast":
+                assert room.native_pending[:2] == (seat, actor)
+                assert room.remote_order == {"skill": "basic", "cell": "8:9"}
+                assert room.move_origin is None
+                reject(seat, "undo_move")
+                command(1, "native_reject")
+                assert room.moved and room.units[actor]["cell"] == "9:9"
             assert room.remote_order is None and room.native_pending is None
-    print("Both seats verified the native move lease, retry, standby facing, and trap cutoff.")
+    print("Both seats verified native move leases, retries, standby, and move-and-cast cutoffs.")
 
 
 def verify_managed_casts(folder):
@@ -338,7 +357,64 @@ def verify_managed_casts(folder):
     print("Both seats verified placement, TP and native receipts for ladders, traps and turrets.")
 
 
-def verify_lua(frame, cell, trap_cell):
+def verify_capacity(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    setup = dict(version=rules["version"], map="hall", teams=[
+        [dict(unit="sword", cell=cell, facing="north") for cell in zone[:MAX_TEAM_UNITS]]
+        for zone in rules["maps"]["hall"]
+    ])
+    room = Match(rules, setup, 60, original=True, native=True, host_actions=True,
+                 ice_test=True, status_bridge=True, buff_read=True, field_objects=True)
+    assert len(room.units) == 2 * MAX_TEAM_UNITS
+    room.units["1-1"]["cell"] = "9:11"
+    room.units["2-1"]["cell"] = "9:10"
+    free = sorted(room.board.keys() - {unit["cell"] for unit in room.units.values()})
+    objects = [f"T{index}:trap:BATTLE_TRAP_SPRING:1-1:{cell}:7:0:0"
+               for index, cell in enumerate(free[:33], start=1)]
+    assert len(objects) == 33
+    overflow = ";".join(objects)
+    full = ";".join(objects[:32])
+    effects = "@S:X;" + ";".join(f"{key}:P3P011-I2I011" for key in room.units)
+    effects += "@V:" + ";".join(f"{key}:" + "0" * len(BUFF_IDS) for key in room.units)
+    ct = ";".join(["42c800004120000000000000"] * len(room.units))
+
+    def command(seat, action, target=None):
+        room.command(seat, dict(action=action, target=target, revision=room.revision))
+
+    def receipt(action, target):
+        wire = f"0123456789ab 1 {room.revision} {action} {target}\n"
+        assert read_order(StringIO(wire))[5] == target
+        command(1, action, target)
+
+    def handoff():
+        return "1-1@" + ";".join(f"{key}:{u['hp']}:{int(u['tp'])}:{u['cell']}:{u['facing']}"
+                                 for key, u in room.units.items()) + effects + "@OBJ:"
+
+    command(1, "ready")
+    command(2, "ready")
+    prefix = handoff()
+    revision = room.revision
+    try:
+        receipt("engine_next", prefix + overflow)
+    except ValueError as error:
+        assert str(error) == "原版场地单位数量超限"
+    else:
+        raise AssertionError("Accepted a 33-object handoff")
+    assert room.revision == revision and not room.field_objects
+    receipt("engine_next", prefix + full + "@CT:" + ct)
+    assert len(room.field_objects) == 32
+
+    command(1, "native_begin", "basic@9:10")
+    rows = ";".join(f"{key}:{u['hp']}:{u['hp']}:{int(u['tp'])}:{int(u['tp'])}:{u['cell']}:{u['facing']}"
+                    for key, u in room.units.items())
+    receipt("native_result", "north@" + rows + effects + "@OBJ:" + full + "@PC:" + ct)
+    assert len(room.field_objects) == 32 and "T32" in room.field_objects
+    command(1, "wait")
+    receipt("engine_next", handoff() + full + "@CT:" + ct)
+    return state_line("0123456789ab", room.view(2), 0, 0), room.units, free[:33], overflow
+
+
+def verify_lua(frame, cell, trap_cell, capacity):
     bridge = (MOD / "src/field_objects.lua").read_text(encoding="utf-8")
     steam = (MOD / "src/steam_match.lua").read_text(encoding="utf-8")
     setup = f"""
@@ -361,6 +437,22 @@ local desired = assert(snapshot()).fieldObjects
 assert(desired.W1.hp == 50 and desired.T1.facing == 7)
 assert(not fieldObjects.decode("", setup.map.battlefield))
 assert(not fieldObjects.decode("-;", setup.map.battlefield))
+local smallActors, smallBoard = steamActors, setup.map.battlefield
+steamActors, setup.map.battlefield = fullActors, fullBoard
+for index = 1, fullBuffCount do nativeBuffIds[index] = index end
+io.open = function()
+  return {read=function(_, size) return fullFrame:sub(1, size) end, close=function() end}
+end
+local full = assert(snapshot())
+assert(full.fieldObjects.T32 and full.units["1-9"] and full.units["2-9"] and full.chargeWords)
+local count = 0
+for _ in pairs(full.fieldObjects) do count = count + 1 end
+assert(count == 32 and not fieldObjects.decode(overflow, fullBoard))
+steamActors, setup.map.battlefield = smallActors, smallBoard
+io.open = function()
+  return {read=function() return frame end, close=function() end}
+end
+print("Room and Lua accept 32 objects with both teams full and reject a 33rd object.")
 local current, operation = {}, nil
 local adapter = {
   read=function() return current end,
@@ -529,14 +621,22 @@ assert(fieldObjects.alignByKind(mirrors, {}, true) and fieldObjects.receipt(read
 print("Lua split adapters by kind and verified decoy create, team, relocation, damage and removal.")
 
 """
-    frame_lua = "local frame = " + json.dumps(frame) + "\n"
+    full_frame, full_units, full_cells, overflow = capacity
+    frame_lua = (
+        f"local frame = {json.dumps(frame)}\n"
+        f"local fullFrame = {json.dumps(full_frame)}\n"
+        f"local overflow = {json.dumps(overflow)}\n"
+        f"local fullBuffCount = {len(BUFF_IDS)}\n"
+        + "local fullActors = {" + ", ".join(f'["{key}"]={{}}' for key in full_units) + "}\n"
+        + "local fullBoard = {" + ", ".join(f'["{cell}"]=true' for cell in full_cells) + "}\n"
+    )
     subprocess.run([ROOT / "tools/lua51/lua51.exe", "-"], check=True,
                    input=(frame_lua + setup + bridge + steam + checks).encode("utf-8"))
 
 
 if __name__ == "__main__":
     build = Path(sys.argv[1])
-    verify_lua(*verify(build))
+    verify_lua(*verify(build), verify_capacity(build))
     verify_ice_wall(build)
     verify_extended_objects(build)
     verify_decoy_commands(build)

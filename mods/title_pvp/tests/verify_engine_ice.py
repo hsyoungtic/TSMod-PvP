@@ -1,4 +1,5 @@
 """Check the experimental engine handoff and terrain receipt against exported data."""
+from copy import deepcopy
 import json
 from pathlib import Path
 import sys
@@ -356,6 +357,12 @@ def verify(folder):
     assert "23:1" in move_only - jump_only
     assert set(room.view(1)["reachable"]) == combined
     order(1, "move", "16:3")
+    rows = ";".join(
+        f"{key}:{unit['hp']}:{unit['hp']}:{int(unit['tp'])}:{int(unit['tp'])}:"
+        f"{'16:3' if key == '1-2' else unit['cell']}:{unit['facing']}"
+        for key, unit in room.units.items()
+    )
+    order(1, "native_result", f"none@{rows}" + buff_receipt(room.buff_durations["1-2"], "1-2") + "@MV:arrived")
     assert room.units["1-2"]["cell"] == "16:3"
     order(1, "undo_move")
     assert room.units["1-2"]["cell"] == "18:0" and room.reachable() == combined
@@ -484,7 +491,8 @@ def verify(folder):
     cost = int(move["tp"])
     room.units["2-1"].update(cell="9:7", tp=cost + 1)
     room.units["1-1"]["cell"] = "9:9"
-    reject(2, "native_begin", ability + "@9:10")
+    order(2, "native_begin", ability + "@9:10")
+    order(1, "native_reject")
     order(2, "native_begin", ability + "@9:9")
     rows = []
     for key, unit in room.units.items():
@@ -495,7 +503,7 @@ def verify(folder):
     reject(1, "native_result", report + "@9:10")
     order(1, "native_result", report + "@9:9")
     assert room.burning == {"9:9"} and room.units["2-1"]["tp"] == 1
-    print("Long Fire Arrow rejects an empty target and mirrors only the confirmed impact tile.")
+    print("Long Fire Arrow defers empty-target rejection to the host and mirrors the confirmed impact tile.")
 
     setup["teams"][1][0]["unit"] = "p004"
     for origin, center, footprint, outside in (
@@ -633,17 +641,26 @@ def verify_native_preview(folder):
         f"{key}:{unit['hp']}:{int(unit['tp'])}:{unit['cell']}:{unit['facing']}"
         for key, unit in room.units.items())
     reject(2, "engine_next", handoff + "@AT:1-1")
-    reject(1, "engine_next", handoff + "@AT:9-9")
-    reject(1, "engine_next", handoff + "@AT:" + ";".join(["1-1"] * 6))
-    reject(1, "engine_next", handoff + "@CT:00000000")
-    reject(1, "engine_next", handoff + "@CT:" + ";".join(["42c800007f80000000000000"] * len(room.units)))
     ct_word = "42c800004120000000000000"
-    ct = ";".join(["x", *([ct_word] * (len(room.units) - 1))])
-    reject(1, "engine_next", handoff + "@AT:1-1;2-2;1-1@CT:" + ct)
+    invalid_handoffs = (
+        ("@AT:9-9", ()),
+        ("@AT:" + ";".join(["1-1"] * 6), ()),
+        ("@CT:00000000", ()),
+        ("@CT:" + ";".join(["42c800007f80000000000000"] * len(room.units)), ()),
+        ("@AT:1-1;2-2;1-1@CT:" + ";".join(["x"] + [ct_word] * (len(room.units) - 1)),
+         ("1-1", "2-2", "1-1")),
+    )
+    for suffix, expected_preview in invalid_handoffs:
+        replay = deepcopy(room)
+        replay.command(1, dict(revision=replay.revision, action="engine_next", target=handoff + suffix))
+        assert replay.active == "2-2" and replay.schedule is None and replay.winner is None
+        assert replay.native_preview == expected_preview and not replay.native_ct
     ct = ";".join(["x", "y", *([ct_word] * (len(room.units) - 2))])
-    reject(1, "engine_next", handoff + "@CT:" + ct)
     room.charges["1-1"] = (1, "BATTLE_ABILITY_FIRE_001", room.units["1-1"]["cell"])
-    reject(1, "engine_next", handoff + "@CH:C1-1:1@AT:1-1;2-2;1-1@CT:" + ct)
+    replay = deepcopy(room)
+    replay.command(1, dict(revision=replay.revision, action="engine_next",
+                           target=handoff + "@CH:C1-1:1@AT:1-1;2-2;1-1@CT:" + ct))
+    assert replay.active == "2-2" and not replay.charges and not replay.native_ct
     command(1, "engine_next", handoff + "@AT:1-1;2-2;1-1@CT:" + ct)
     room.charges.clear()
     assert room.turn_preview() == ["2-2", "1-1", "2-2", "1-1"]
@@ -654,17 +671,27 @@ def verify_native_preview(folder):
         snapshot.removesuffix(f"|CT:{room.revision}:{ct}\n") + "\n")
 
     command(2, "move", "21:11")
+    rows = ";".join(
+        f"{key}:{unit['hp']}:{unit['hp']}:{int(unit['tp'])}:{int(unit['tp'])}:"
+        f"{'21:11' if key == '2-2' else unit['cell']}:{unit['facing']}"
+        for key, unit in room.units.items()
+    )
+    command(1, "native_result", f"none@{rows}@MV:arrived")
     command(2, "native_begin", "BATTLE_ABILITY_ICE_ARROW@18:11")
     report = "west@" + ";".join(
         f"{key}:{unit['hp']}:{0 if key == '1-3' else unit['hp']}:{int(unit['tp'])}:"
         f"{int(unit['tp']) - 2 * (key == '2-2')}:{unit['cell']}:{unit['facing']}"
         for key, unit in room.units.items()) + "@ice"
     reject(2, "native_result", report + "@AT:1-2")
-    reject(1, "native_result", report + "@AT:1-3")
     turn_revision = room.native_ct_revision
     pre_ct = ";".join([ct_word] * (len(room.units) - 1))
-    reject(1, "native_result", report + "@PC:" + ct_word)
-    reject(1, "native_result", report + "@PC:x;" + pre_ct.split(";", 1)[1])
+    for suffix, expected_preview in (("@AT:1-3", ()), ("@PC:" + ct_word, room.native_preview),
+                                     ("@PC:x;" + pre_ct.split(";", 1)[1], room.native_preview)):
+        replay = deepcopy(room)
+        replay.command(1, dict(revision=replay.revision, action="native_result", target=report + suffix))
+        assert replay.units["1-3"]["hp"] == 0 and replay.frozen == {"18:11"}
+        assert replay.winner is None and not replay.native_pending and not replay.pre_turn_ct
+        assert replay.native_preview == expected_preview
     command(1, "native_result", report + "@AT:1-2@PC:" + pre_ct)
     pre_revision = room.pre_turn_ct_revision
     assert f"|PC:{turn_revision}:{pre_revision}:{pre_ct}" in state_line("abcdefabcdef", room.view(2), 0, 0)
@@ -678,7 +705,7 @@ def verify_native_preview(folder):
     assert room.turn_preview() == ["1-2"]
     assert not room.view(2)["native_ct"]
     assert not room.view(2)["pre_turn_ct"]
-    print("Native preview authority, duplicate units, wire snapshot, and stale preview clearing verified.")
+    print("Native preview authority, invalid samples, duplicate units and wire snapshot verified.")
 
 
 def verify_elemental_dispel(folder):
@@ -766,8 +793,11 @@ def verify_elemental_dispel(folder):
             assert room.units[actor]["tp"] == 5 - cost and room.units[hit]["hp"] == old_hp - 25
             assert room.buff_durations == expected and room.statuses[hit]["P"] == (3, actor, "0", "P")
             assert room.buff_durations[ally] == room.buff_durations[outside] == room.buff_durations[miss] == mixed
-            assert (room.frozen if radius else room.burning) == set(tiles.split(";"))
-            guest = state_line("abcdefabcdef", room.view(2), 0, 0)
+            expected_tiles = sorted(tiles.split(";"))
+            view = room.view(3 - seat)
+            assert view["frozen"] == (expected_tiles if radius else [])
+            assert view["burning"] == ([] if radius else expected_tiles)
+            guest = state_line("abcdefabcdef", view, 0, 0)
             assert all(f"{key}:{value}" in guest for key, value in expected.items())
     print("Blazing Chains and Glacial Moon: both seats, compound receipts, area, selective dispel, and atomic rejection.")
 

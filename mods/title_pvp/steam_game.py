@@ -25,7 +25,7 @@ ALL_SKILLS_MATCH_OPTIONS = dict(
 )
 ORDER = re.compile(
     r"([0-9a-f]{12}) ([1-9][0-9]{0,7}) ([0-9]{1,8}) "
-    r"(ready|move|undo_move|move_wait|cast|native_begin|native_result|native_abort|native_reject|engine_next|wait|withdraw) "
+    r"(ready|move|undo_move|move_wait|move_cast|cast|native_begin|native_result|native_abort|native_reject|engine_next|wait|withdraw) "
     rf"([A-Za-z0-9_@:;-]{{1,{MAX_NATIVE_REPORT_LENGTH}}})\n"
 )
 
@@ -132,6 +132,9 @@ def state_line(session, state, ack, failed, *, native_turn_bar=True):
         if projectile := impact.get("projectile"):
             index, origin = projectile
             affected = f"{index}/{origin}/{affected}"
+        if attack_clip := impact.get("attack_clip"):
+            parameter, origin = attack_clip
+            affected = f"{parameter}/{origin}!{affected}"
         events.append(f'{impact["revision"]},{impact["actor"]},{impact["skill"]},'
                       f'{impact["cell"]},{impact["source"] or "-"},{int(impact["ground"])},{affected}')
     visual = ";".join(events) or "-"
@@ -213,6 +216,7 @@ class GameBridge:
         self.session = f"{lobby & ((1 << 48) - 1):012x}"
         self.ack, self.failed, self.next_snapshot = 0, 0, 0
         self.last = None
+        self.draw_logged = False
         for name in (STATE, COMMAND):
             (path / name).unlink(missing_ok=True)
         mode = "steam-native" if native else "steam"
@@ -239,6 +243,9 @@ class GameBridge:
             self.next_snapshot = now + 0.35
             try:
                 state = self.backend.view(self.number)
+                if self.number == 1 and state["winner"] == 3 and not self.draw_logged:
+                    print(f"Game ended in a draw: rev={state['revision']} | {state['history'][-1]}", flush=True)
+                    self.draw_logged = True
                 value = state_line(self.session, state, self.ack, self.failed, native_turn_bar=self.native_turn_bar)
                 if value != self.last or not (self.path / STATE).is_file():
                     atomic(self.path / STATE, value)

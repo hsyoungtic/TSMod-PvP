@@ -3,7 +3,7 @@
 import re
 from typing import NamedTuple
 
-MAX_OBJECTS = 16
+MAX_OBJECTS = 32
 OBJECT_ROW = re.compile(
     r"([A-Za-z0-9_]{1,24}):(wall|trap|ladder|turret|decoy):([A-Z0-9_]{1,48}):([12]-[1-9]):"
     r"([0-9]{1,4}:[0-9]{1,4}):([0-7]):([0-9]{1,4}):([0-9]{1,3})"

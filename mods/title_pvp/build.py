@@ -237,24 +237,24 @@ def main():
     finally:
         pak.f.close()
     projectile_assets, projectile_variants = projectile_catalog(attacks, sequences, tracks)
+    attack_clips = {key: attack["FlipbookId"] for key, attack in attacks.items() if attack["hasAnimationAsset"]}
+    rules["animation_attack_parameters"] = sorted(attack_clips)
     rules["animation_projectile_sequences"] = sorted(projectile_variants)
     rules["animation_projectile_parameters"] = sorted(projectile_assets)
     if skill := options.animation_attack_probe:
-        flipbooks = {key: attack["FlipbookId"] for key, attack in attacks.items()
-                     if attack["hasAnimationAsset"]}
         clips = {}
         for unit in rules["units"].values():
             combat = unit["combat"]
             move = combat["native_moves"].get(skill) or combat.get("item_moves", {}).get(skill)
-            if move and not move.get("delayed") and move["parameter"] in flipbooks:
-                clips[move["parameter"]] = flipbooks[move["parameter"]]
+            if move and not move.get("delayed") and move["parameter"] in attack_clips:
+                clips[move["parameter"]] = attack_clips[move["parameter"]]
         if not clips:
             parser.error(f"no immediate attack clip found for {skill}")
         animation_attack_probe = {"skill": skill, "clips": clips, "hit": options.animation_hit_probe,
                                   "hitDelay": options.animation_hit_delay_ms / 1000}
     (out / "deployment.json").write_text(json.dumps(rules, indent=2), encoding="utf-8")
     for name in ("planner.py", "match_rules.py", "match_picker.py", "match_picker.html",
-                 "room.py", "battle_link.py", "sync_match.py", "sync_match.html",
+                 "sync_match.py", "sync_match.html",
                  "draft_server.py", "draft.html",
                  "steam_native.py", "steam_pvp.py", "steam_game.py", "optional_host.py", "terrain_lab.py",
                  "overheal_lab.py", "status_duration_lab.py", "status_write_lab.py", "buff_read_lab.py",
@@ -337,6 +337,7 @@ def main():
             code += "\n" + (MOD / "src/field_move_replay.lua").read_text(encoding="utf-8")
             code += f"\nlocal animationResearch = {str(animation_research).lower()}\n"
             code += f"local animationAttackProbe = {lua(animation_attack_probe)}\n"
+            code += f"local nativeAttackClips = {lua(attack_clips)}\n"
             code += f"local projectileAssets = {lua(projectile_assets)}\n"
             code += f"local projectileVariants = {lua(projectile_variants)}\n"
             code += f"local projectileProbe = {str(options.animation_projectile_probe).lower()}\n"

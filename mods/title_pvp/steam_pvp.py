@@ -19,7 +19,7 @@ from steam_game import (
 from sync_match import Match, serve
 
 HERE = Path(__file__).resolve().parent
-PROTOCOL = 19
+PROTOCOL = 23
 
 
 def resolve_dll(explicit):

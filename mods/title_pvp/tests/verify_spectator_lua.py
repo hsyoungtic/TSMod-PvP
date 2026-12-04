@@ -29,7 +29,7 @@ local attackMode = false
 function IsInBattleUnitSelectActionTargetMode() return attackMode end
 function OnActionEndRemainingMoveAction() attackContext = nil end
 SysGlobal = {BATTLE_UI_CAN_OPEN_UI_TURN_COUNT=1, BATTLE_UI_CAN_OPEN_UI_PLAYER=2}
-SysInfo = {BATTLE_ACTIVE_UNIT=1, MESSAGE_COMMAND=2}
+SysInfo = {BATTLE_ACTIVE_UNIT=1, MESSAGE_COMMAND=2, MOVE_COMMAND_USED=3}
 sys_info = {"Roland", ""}
 function SetSysGlobal(key, value)
   if key == SysGlobal.BATTLE_UI_CAN_OPEN_UI_PLAYER then playerUI = value end
@@ -177,9 +177,30 @@ do
   os.clock = originalClock
   animationAttackProbe = nil
   AnimationType, GetActorAnimationInfo, SetActorAnimationEx = nil, nil, nil
+  nativeAttackClips = {AlternateRow="AlternateClip"}
+  local played = 0
+  function SetActorAnimationAttack(name, clip, mode, frame)
+    assert(name == "Serenoa" and clip == "AlternateClip" and mode == 2 and frame == 0)
+    played = played + 1
+    return true
+  end
+  local function motion(mark, metadata, active, schedule)
+    sample.revision, sample.active, sample.schedule = mark, active, schedule
+    sample.visual = mark .. ",1-1,BATTLE_ABILITY_POWER_SHOOT,8:10,-,0," .. metadata .. "!-"
+    replay(sample)
+  end
+  motion(36, "AlternateRow/9:10", "1-1")
+  replay(sample)
+  motion(37, "UnknownRow/9:10", "1-1")
+  motion(38, "AlternateRow/9:9", "1-1")
+  motion(39, "AlternateRow/9:10", "2-1")
+  assert(played == 1)
+  motion(40, "AlternateRow/9:10", "2-1", 2)
+  assert(played == 2 and effects == 3 and sounds == 3)
+  nativeAttackClips = nil
   steamActors["1-1"].nativeSkills, setup.map = nil, nil
   Wait = function() end
-  print("Instant cues use the local catalog and skip duplicate, stale and displaced targets.")
+  print("Instant cues and native attack clips use the local catalog and skip duplicate, stale and displaced events.")
 end
 local spectate = upvalue(OnActiveUnitPlayer, "spectateStep")
 local takeEvent = upvalue(OnActiveUnitPlayer, "takeSpectatorEvent")
@@ -304,18 +325,31 @@ state.active, state.actionsLeft, state.reach = "2-1", 1, {"9:10", "8:10"}
 locked, attackMode = true, true
 assert(order(state, "Roland") == nil)
 cell = "8:10"
+state.hostActions, state.reach = true, {}
 locked = true
 local moveEvents = {"SELECT_ENEMY_COORDINATE", "SELECT_FREE_COORDINATE"}
 upvalue(order, "awaitInput", function() return table.remove(moveEvents, 1) end)
+local originalSnapshot = upvalue(order, "snapshot", function() return state end)
+local location, previews = {X=8, Y=9}, 0
+local originalLocation = GetActorMapGridLocation
+function GetActorMapGridLocation() return location end
+GhostPlayer = {
+  Init = function() end,
+  Spwan = function() location = GetBattleCursorMapCoordinate(); previews = previews + 1 end,
+  Destroy = function() location = {X=8, Y=9} end,
+}
+local originalSelect = upvalue(order, "selectNativeCommand", function(s)
+  assert(s.previewCell == "8:10" and location.Y == 10)
+  return "cancel_move_preview"
+end)
 local previousStatusRefreshes = statusRefreshes
 local move, destination = order(state, "Roland")
-assert(move == "move" and destination == "8:10")
+assert(move == nil and destination == nil and previews == 1 and location.Y == 9 and not state.previewCell)
 assert(statusRefreshes == previousStatusRefreshes + 1 and opened == 1)
-print("Movement refresh precedes selection, and an occupied tile cannot submit a move.")
+print("Movement refresh precedes selection and canceling a native preview restores the unit without sending a move.")
 local released = upvalue(order, "releasedWallCells")
 released["8:10"] = true
 upvalue(order, "refreshWallMoveRange", true)
-local originalSnapshot = upvalue(order, "snapshot", function() return state end)
 local waited = false
 function SYS_WaitRefreshDangerArea()
   assert(locked and not refreshed)
@@ -329,9 +363,12 @@ upvalue(order, "awaitInput", function()
   return "SELECT_FREE_COORDINATE"
 end)
 move, destination = order(state, "Roland")
-assert(move == "move" and destination == "8:10")
+assert(move == nil and destination == nil and previews == 2 and location.Y == 9)
 assert(not upvalue(order, "refreshWallMoveRange") and not next(upvalue(order, "releasedWallCells")))
 upvalue(order, "snapshot", originalSnapshot)
+upvalue(order, "selectNativeCommand", originalSelect)
+GetActorMapGridLocation = originalLocation
+state.hostActions, state.reach = nil, {"9:10", "8:10"}
 print("A released wall cell waits for native range refresh before accepting the next move.")
 local compareMoveRange = upvalue(order, "compareMoveRange")
 setup.map = {battlefield={["8:9"]=true, ["8:10"]=true, ["9:10"]=true}}
@@ -931,6 +968,11 @@ attackContext, simulationOpen = "Serenoa", true
 local nextOrder, nextFacing = selectCommand({revision=8}, "Serenoa")
 assert(nextOrder == "wait" and nextFacing == "north" and cellClears == 1)
 assert(locked and not cursor and not simulationOpen and not attackContext)
+function OpenBattleCommandMenu() return "MENU_CANCEL" end
+assert(selectCommand({revision=9, active="1-1", previewCell="8:10"}, "Serenoa") == "cancel_move_preview")
+assert(selectCommand({revision=9, active="1-1", undoMove=true}, "Serenoa") == "undo_move")
+assert(selectCommand({revision=10, active="1-1", undoMove=false}, "Serenoa") == nil)
+print("Right click requests undo only while the host snapshot permits it.")
 ClearCellInfo = clearCell
 ResetCurrentAttackCommand = resetAttack
 print("Standby and handoff clear an old attack preview even outside attack selection.")

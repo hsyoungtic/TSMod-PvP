@@ -2,6 +2,14 @@
 
 [实验索引](README.md) · [现行构建与验证](../testing.md)
 
+## 移动预览与合并出招
+
+探针使用 `--skill-probe` 和全技能隔离运行时。双端使用失焦保活。行动端脚本 `2-1 basic 1-1 via 9:11` 先调用原版移动预览并取消，再从同一预览格确认普攻。路德鲁夫两次退出预览都恢复 `9:7`。确认后只发送 `9:11@basic@9:15`，主机移动到 `9:11` 再确认射击。客机读回该位置及瑟雷诺亚的 HP 521→380，播放了命中表现，对局继续交接。日志位于 `build/title_pvp_move_preview_probe/retest/run-20261204-052512-{host,guest}.log`。
+
+陷阱局的主机脚本使用 `1-1 BATTLE_ABILITY_SPRINGBOARD 9:11 d7`，客机使用 `2-1 basic 1-1 via-trap 9:11`。延斯布置陷阱后客机按同样方式提交合并指令。主机回报 `@MV:trap`，路德鲁夫被弹到 `9:14`，HP 480→428，延斯因碰撞 HP 536→484。客机读回落点、双方 HP 和陷阱移除，房间直接交接，主机日志没有随后确认普攻的记录。日志位于 `build/title_pvp_move_preview_probe/trap/run-20261204-052657-{host,guest}.log`。
+
+预览取消实机由探针调用取消分支。实体右键进入该分支由 Lua 回归覆盖。房间回归覆盖两席、主机拒绝后续出招时保留落点，以及陷阱或移动中断时跳过后续技能。实机使用本地文件回环。
+
 ## 原版行动顺序预览
 
 `build/title_pvp_turn_preview_v3` 使用 `start_pvp.ps1 -TurnPreview -Pak build/title_pvp_turn_preview_v3/TitlePvP_P.pak -Match docs/test-fixtures/demo-net-launcher-icy-tomb.json` 启动隔离双端。只读原版探针仅装在主机，需要 Python `keystone-engine`。双方 Ready 后先待机交接，再由客机延斯向主机剑兵投网。对照主机原版行动条、主机 `engine handoff` 或 `native result` 里的 `@AT:`，以及客机暂停菜单 `PvP turn order` 和 `turn preview` 日志。记录首位、后续位次、投网命中及下一次成功交接。空回报 `@AT:-` 表示该次只有实际活动者可用。

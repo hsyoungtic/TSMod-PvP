@@ -13,7 +13,7 @@
 
 - 固定大厅 3v2 双端实机打至 rev 98，两端分别出现胜负结果。[完整对局](docs/experiments/harness-baselines.md#3v2-大厅完整实机)
 - 客机原版行动条默认启用。普通 CT、跨阵营同分顺序、加速读回和后续交接已有本地双端证据。[行动条与 CT](docs/experiments/turn-movement.md#客机原版行动条与普通-ct)
-- Steam 协议 19 的标题 PvP 构建默认使用统一即时表现和原版抛射序列目录。大厅已验证回旋斩挥击、受击和后续交接。投网正常结算，客机飞行画面待补。[动画研究](docs/experiments/animation.md) · [#13](https://github.com/hsyoungtic/TSMod-PvP/issues/13)
+- Steam 协议 23 的标题 PvP 默认启用客机出手动作，映射覆盖 36 个单位的 193 条即时指令。主客机使用同一构建。大厅已验证移动后普攻、火魔法的原版动作调用及后续交接。回旋斩挥击与受击已有画面确认，投网飞行画面待补。[动画研究](docs/experiments/animation.md) · [#13](https://github.com/hsyoungtic/TSMod-PvP/issues/13)
 - 常规兼容包默认启用冰墙。双端已验证墙段读回、击破、原址重新可走与到期移除。非致死 HP 更新有单窗口证据，客机主动施放与双端非致死读回待补。[场地验证](docs/experiments/field-terrain.md#场地单位接口验证)
 - 本地双端可用 `-FieldBridges` 启用陷阱、云梯、诱饵与炮塔。双端实机覆盖陷阱触发与击退、云梯通行与替换、诱饵换位、炮塔自动射击与击毁。[四类场地接口](docs/experiments/field-terrain.md#陷阱云梯炮塔与诱饵)
 - 本地 `-AllSkills` 与 Steam 跨机入口均启用异常状态、增减益、地形、场地对象、库存、溢出治疗及行动条。本地两局混测完成。跨机已验证全技能桥、Steam 建房和好友加入回调处理，好友列表显示、邀请投递与完整对局待双账号验收。 [跨机启动](docs/testing.md#steam-跨机全技能) · [本地混测](docs/experiments/field-terrain.md#混合技能包)

@@ -671,6 +671,21 @@ if setup and setup.steam and TSModTitlePvPActive then
         local known = type(command) == "table" or cue
         if known and setup.map.battlefield[cell] then
           local tryHit = false
+          local parameter, attackOrigin, affected = targets:match("^([%w_]+)/(%d+:%d+)!(.+)$")
+          targets = affected or targets
+          local nativeClip = parameter and nativeAttackClips and nativeAttackClips[parameter]
+          if nativeClip and setup.seat == 2 and source == "-"
+              and not (animationAttackProbe and animationAttackProbe.skill)
+              and not state.remote and (state.active == caster or state.schedule ~= nil
+                or not state.active or state.active:sub(1, 1) ~= "2") then
+            local name = liveActor(state, caster, attackOrigin)
+            if name and type(SetActorAnimationAttack) == "function"
+                and type(EFlipbookPlayTypeAutoResetIdle) == "number" then
+              local ok, returned = pcall(SetActorAnimationAttack, name, nativeClip, EFlipbookPlayTypeAutoResetIdle, 0)
+              log("Steam PvP attack clip rev=" .. mark .. " actor=" .. caster .. " skill=" .. skill
+                .. " clip=" .. nativeClip .. " played=" .. tostring(ok and returned == true))
+            end
+          end
           if animationAttackProbe and skill == animationAttackProbe.skill and not attackClipProbe.tried
               and setup.seat == 2 and source == "-" and type(command) == "table"
               and state.active == caster and state.revision - mark <= 1 then
@@ -1661,10 +1676,11 @@ if setup and setup.steam and TSModTitlePvPActive then
     return suffix
   end
 
-  local function settleRemoteFieldMove(state)
-    local x, y, suffix = state.remote:match("^field_move@(%d+):(%d+)(.*)$")
+  local function settleRemoteMove(state)
+    local x, y, suffix = state.remote:match("^%l+_%l+@(%d+):(%d+)(.*)$")
     local facing = suffix and suffix:match("^@(%l+)$")
     if not x or suffix ~= "" and not facing then return send(state, "native_reject") end
+    local cell = {x = tonumber(x), y = tonumber(y)}
     local before = {}
     for key, unit in pairs(state.units) do
       if unit.hp > 0 then
@@ -1676,12 +1692,18 @@ if setup and setup.steam and TSModTitlePvPActive then
         before[key] = {hp = hp, tp = tp}
       end
     end
-    local moved, trap, interrupted = replayFieldMove({x = tonumber(x), y = tonumber(y)}, true, true)
+    -- A prior movement may have been undone through the room snapshot.
+    sys_info[SysInfo.MOVE_COMMAND_USED] = 0
+    local moved, trap, interrupted = replayFieldMove(cell, true, true)
     if not moved then return send(state, "native_reject") end
     local outcome = trap > 0 and "trap" or interrupted and "interrupt" or "arrived"
-    if outcome == "arrived" and facing
-        and not syncPlacement(steamActors[state.active], {cell = x .. ":" .. y, facing = facing}, state.revision) then
-      return send(state, "native_abort")
+    if outcome == "arrived" then
+      local actor = steamActors[state.active]
+      local actual = coordinate(GetActorMapGridLocation(actor.name))
+      if actual ~= x .. ":" .. y
+          or facing and not syncPlacement(actor, {cell = actual, facing = facing}, state.revision) then
+        return send(state, "native_abort")
+      end
     end
     local entries, units, statuses = {}, {}, {}
     for key, prior in pairs(before) do
@@ -2738,6 +2760,9 @@ if setup and setup.steam and TSModTitlePvPActive then
     if not delayed and projectileReplay and projectileAssets[command.AttackParam] and projectileVariants[index] then
       report = report .. "@PJ:" .. index
     end
+    if not delayed and nativeAttackClips and nativeAttackClips[command.AttackParam] then
+      report = report .. "@AC:" .. command.AttackParam
+    end
     local preTurnCharge = not delayed and samplePreTurnCharge(state, after)
     if preTurnCharge then report = report .. "@PC:" .. preTurnCharge end
     log("Steam PvP native result " .. report)
@@ -2920,6 +2945,10 @@ if setup and setup.steam and TSModTitlePvPActive then
     return success
   end
 
+  local function confirmedMoveCast(state, skill, target, destination)
+    return "move_cast", state.previewCell .. "@" .. skill .. "@" .. target .. (destination and "@" .. destination or "")
+  end
+
   local function selectNativeCommand(state, name, fundsScope)
     BattleActionPanelReset(name)
     if state.inventory then
@@ -2987,6 +3016,7 @@ if setup and setup.steam and TSModTitlePvPActive then
       log("Steam PvP command menu actor=" .. state.active .. " rev=" .. state.revision
         .. " tp=" .. tostring(tp) .. " result=" .. tostring(result))
     end
+    if result == "MENU_CANCEL" and state.previewCell then return "cancel_move_preview" end
     if result == "MENU_CANCEL" and state.undoMove then
       OnCancelClick()
       log("Steam PvP undo move " .. state.active)
@@ -3184,6 +3214,12 @@ if setup and setup.steam and TSModTitlePvPActive then
         message("PvP: the game did not confirm a trap direction")
         return
       end
+      if state.previewCell then
+        if outcome == "NO_OPTIONAL_EFFECT" or destination then
+          return confirmedMoveCast(state, key, reserved, destination)
+        end
+        return
+      end
       if state.hostActions and setup.seat == 2 then
         cancelSelection()
         if not restoreBattleFunds(fundsScope) then return end
@@ -3236,6 +3272,36 @@ if setup and setup.steam and TSModTitlePvPActive then
       .. " nativeOnly=" .. table.concat(nativeOnly, ",") .. " roomOnly=" .. table.concat(roomOnly, ","))
   end
 
+  local function withMovePreview(state, name, cell, choose)
+    if cellKey() ~= cell then return end
+    local origin = state.units[state.active].cell
+    GhostPlayer:Init()
+    GhostPlayer:Spwan()
+    local action, target
+    if coordinate(GetActorMapGridLocation(name)) == cell then
+      state.previewCell = cell
+      sys_info[SysInfo.MOVE_COMMAND_USED] = 1
+      log("Steam PvP move preview actor=" .. state.active .. " origin=" .. origin .. " cell=" .. cell)
+      action, target = choose()
+    end
+    GhostPlayer:Destroy()
+    state.previewCell = nil
+    sys_info[SysInfo.MOVE_COMMAND_USED] = 0
+    cancelSelection()
+    local restored = coordinate(GetActorMapGridLocation(name))
+    log("Steam PvP move preview closed actor=" .. state.active .. " cell=" .. tostring(restored)
+      .. " order=" .. tostring(action))
+    if restored ~= origin then
+      TSModTitlePvPFinish("Steam PvP: could not restore the movement preview")
+      return
+    end
+    AttachBattleCursorToActiveUnit()
+    local current = snapshot()
+    if not current or current.revision ~= state.revision then return end
+    if action == "wait" then return "move_wait", cell .. "@" .. target end
+    if action ~= "cancel_move_preview" then return action, target end
+  end
+
   local function order(state, name)
     if state.doubleItemPending then
       return selectNativeCommand(state, name)
@@ -3263,6 +3329,7 @@ if setup and setup.steam and TSModTitlePvPActive then
       if state.actionsLeft == 0 then return standby(state, name) end
       return withBattleFunds(selectNativeCommand, state, name, balance)
     end
+    if state.hostActions then sys_info[SysInfo.MOVE_COMMAND_USED] = 0 end
     ClearActiveUnitMoveableInfo()
     UpdateMoveCellInfo()
     ChangeBattleUnitMoveMode()
@@ -3328,26 +3395,33 @@ if setup and setup.steam and TSModTitlePvPActive then
       local cursor = cellKey()
       local reserved = standBy and coordinate(GetReservedMoveTargetCoordinate()) or nil
       local cell = reserved or cursor
+      if cell and state.hostActions then
+        return withMovePreview(state, name, cell, function()
+          if standBy or state.actionsLeft == 0 then return standby(state, name) end
+          repeat
+            local action, target = withBattleFunds(selectNativeCommand, state, name, balance)
+            if action then return action, target end
+            Wait(0.1)
+            local current = snapshot()
+            if not current or current.revision ~= state.revision then return end
+          until g_GameEnd ~= 0
+        end)
+      end
       cancelSelection()
-      for id, unit in pairs(state.units) do
-        if id ~= state.active and unit.hp > 0 and unit.cell == cell then
-          log("Steam PvP move blocked by occupied tile " .. cell .. " unit=" .. id)
-          return
+      if not cell then return end
+      if not state.hostActions then
+        for id, unit in pairs(state.units) do
+          if id ~= state.active and unit.hp > 0 and unit.cell == cell then return end
         end
+        if not string.find(";" .. table.concat(state.reach, ";") .. ";", ";" .. cell .. ";", 1, true) then return end
       end
-      for _, reachable in ipairs(state.reach) do
-        if reachable == cell then
-          log("Steam PvP move " .. tostring(cell) .. (standBy and " + standby" or ""))
-          if standBy then
-            local facing = chooseFacing(state, name)
-            if facing then return "move_wait", cell .. "@" .. facing end
-            return nil
-          end
-          return "move", cell
-        end
+      log("Steam PvP move " .. cell .. (standBy and " + standby" or ""))
+      if standBy then
+        local facing = chooseFacing(state, name)
+        if facing then return "move_wait", cell .. "@" .. facing end
+        return
       end
-      log("Steam PvP move outside synchronized range " .. tostring(cell) .. " actor=" .. state.active
-        .. " rev=" .. state.revision .. " from=" .. state.units[state.active].cell)
+      return "move", cell
     end
   end
 
@@ -3389,6 +3463,7 @@ if setup and setup.steam and TSModTitlePvPActive then
   local loggedBurnableTerrain = false
   local checkedInventory = false
   steamProbeApi = {order = order, submitOrder = submitOrder, execute = executeNativeAttack,
+    withMovePreview = withMovePreview, confirmedMoveCast = confirmedMoveCast,
     confirmTrapDirection = confirmTrapDirection,
     confirmSecondaryDestination = confirmSecondaryDestination,
     support = mimic.command, actors = steamActors, cellKey = cellKey, coordinate = coordinate, directionName = directionName}
@@ -3596,7 +3671,7 @@ if setup and setup.steam and TSModTitlePvPActive then
               local balance = state.battleFunds and type(support) == "table" and (support.fundsCost or 0) > 0
                 and state.battleFunds[owner] or nil
               if key == "field_move" then
-                settleRemoteFieldMove(state)
+                settleRemoteMove(state)
               else
                 withBattleFunds(runRemoteAttack, state, nativeActor, balance)
               end

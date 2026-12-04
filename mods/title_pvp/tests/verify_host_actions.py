@@ -1,4 +1,5 @@
 """Verify remote input and host-only native result ownership."""
+from copy import deepcopy
 from io import StringIO
 import json
 from pathlib import Path
@@ -14,6 +15,8 @@ from sync_match import Match
 def verify(folder):
     rules = json.loads((folder / "deployment.json").read_bytes())
     setup = json.loads((folder / "demo-host-actions.json").read_bytes())
+    confirmed_parameter = "AlternateAnimationRow"
+    rules["animation_attack_parameters"] = [confirmed_parameter]
     room = Match(rules, setup, 60, original=True, native=True, host_actions=True)
 
     def handoff(actor, hp_updates=None):
@@ -40,6 +43,41 @@ def verify(folder):
     order(1, "ready")
     order(2, "ready", revision=0)
     order(1, "engine_next", "2-1")
+    origin = room.units["2-1"]["cell"]
+    far_tile = next(cell for cell in room.board if cell != origin and cell not in room.reachable()
+                    and all(unit["cell"] != cell for unit in room.units.values()))
+    order(2, "move", far_tile)
+    assert room.remote_order["skill"] == "field_move" and room.units["2-1"]["cell"] == origin
+    order(1, "native_reject")
+    assert room.units["2-1"]["cell"] == origin and not room.moved
+    order(2, "move", far_tile)
+    prior_facing = room.units["2-1"]["facing"]
+
+    def move_result(cell, *, damage=0):
+        rows = ";".join(
+            f"{key}:{unit['hp']}:{unit['hp'] - (damage if key == '2-1' else 0)}:"
+            f"{int(unit['tp'])}:{int(unit['tp'])}:"
+            f"{cell if key == '2-1' else unit['cell']}:{'west' if key == '2-1' else unit['facing']}"
+            for key, unit in room.units.items()
+        )
+        return f"none@{rows}@MV:arrived"
+
+    reject(1, "native_result", "confirmed")
+    reject(1, "native_result", move_result(origin))
+    reject(2, "native_result", move_result(far_tile))
+    order(1, "native_result", move_result(far_tile))
+    assert room.units["2-1"]["cell"] == far_tile and room.moved and room.view(2)["undo_move"]
+    order(2, "undo_move")
+    assert room.units["2-1"]["cell"] == origin and room.units["2-1"]["facing"] == prior_facing
+    assert not room.moved and not room.view(2)["undo_move"]
+
+    before_hazard = deepcopy(room)
+    order(2, "move", far_tile)
+    hp_before_move = room.units["2-1"]["hp"]
+    order(1, "native_result", move_result(far_tile, damage=1))
+    assert room.units["2-1"]["hp"] == hp_before_move - 1 and not room.view(2)["undo_move"]
+    reject(2, "undo_move")
+    room = before_hazard
     room.units["1-1"].update(cell="9:11")
     room.units["2-1"].update(cell="10:11")
     command = "BATTLE_ABILITY_TWO_STAGE_THRUST@9:11"
@@ -55,10 +93,14 @@ def verify(folder):
     reject(2, "native_result", report)
     reject(2, "native_abort")
     reject(2, "native_begin", command)
-    order(1, "native_result", report)
+    without_clip = deepcopy(room)
+    without_clip.command(1, dict(action="native_result", target=report + "@AC:UnknownRow", revision=lease))
+    assert without_clip.replays[-1]["attack_clip"] is None
+    order(1, "native_result", report + "@AC:" + confirmed_parameter)
+    assert room.units == without_clip.units
     assert room.units["1-1"]["hp"] == defender_hp - 51
     assert room.remote_order is None
-    assert f",{command.split('@')[0]},9:11,-,0,1-1:9:11:1:-" in state_line(
+    assert f",{command.split('@')[0]},9:11,-,0,{confirmed_parameter}/10:11!1-1:9:11:1:-" in state_line(
         "0123456789ab", room.view(2), 0, 0).split("|")[9]
     assert state_line("0123456789ab", room.view(1), 0, 0).rstrip().split("|")[9] == "-"
     reject(1, "native_result", report, lease)
@@ -120,6 +162,12 @@ def verify(folder):
     order(1, "wait")
     order(1, "engine_next", handoff("1-2"))
     order(1, "move_wait", "8:12@west")
+    rows = ";".join(
+        f"{key}:{unit['hp']}:{unit['hp']}:{int(unit['tp'])}:{int(unit['tp'])}:"
+        f"{'8:12:west' if key == '1-2' else unit['cell'] + ':' + unit['facing']}"
+        for key, unit in room.units.items()
+    )
+    order(1, "native_result", f"none@{rows}@MV:arrived")
     assert room.active == "1-2" and room.schedule is None and not room.moved
     order(1, "wait")
     assert room.schedule == 1
@@ -464,12 +512,10 @@ def verify_status_receipts(folder):
     order(2, "native_begin", "basic@9:15")
     assert room.remote_order == {"skill": "basic", "cell": "9:15"}
     order(1, "native_reject")
-    try:
-        order(2, "native_begin", "BATTLE_ABILITY_BLIND_ARROW@9:15")
-    except ValueError as error:
-        assert "射程" in str(error)
-    else:
-        raise AssertionError("Unchanged skill range accepted an out-of-range target")
+    order(2, "native_begin", "BATTLE_ABILITY_BLIND_ARROW@9:15")
+    assert room.remote_order == {"skill": "BATTLE_ABILITY_BLIND_ARROW", "cell": "9:15"}
+    order(1, "native_reject")
+    assert room.native_pending is None and room.active == "2-1"
     print("Host status receipts validate the recipient and round-trip duration, source and removal.")
 
 
@@ -1035,16 +1081,14 @@ def verify_immovable(folder):
 
         handoff(owner, actor, target, 1)
         assert not room.view(3 - owner)["reachable"]
-        try:
-            order(3 - owner, "move", "8:11")
-        except ValueError:
-            assert room.units[target]["cell"] == "9:11"
-        else:
-            raise AssertionError("Immovable unit could submit a move")
+        order(3 - owner, "move", "8:11")
+        assert room.units[target]["cell"] == "9:11" and room.remote_order["skill"] == "field_move"
+        order(1, "native_reject")
+        assert room.units[target]["cell"] == "9:11" and not room.moved
         handoff(3 - owner, target, actor, 0)
         handoff(owner, actor, target, 0)
         assert "I" not in room.statuses[target] and "8:11" in room.view(3 - owner)["reachable"]
-    print("Immovable uses exact native receipts on either seat and gates movement until expiry.")
+    print("Immovable mirrors the native status and leaves a rejected move unapplied.")
 
 
 def verify_protective_statuses(folder):
@@ -1811,7 +1855,9 @@ def verify_special_skill_receipts(folder):
     room.status_bridge = False
     reject(room, lambda: room.begin_native(1, order), "蓄力中断同步")
     room.status_bridge = True
-    reject(room, lambda: room.begin_native(1, order.replace("10:13", "10:10")), "第二落点已有单位")
+    room.begin_native(1, order.replace("10:13", "10:10"))
+    room.command(1, dict(revision=room.revision, action="native_reject"))
+    assert room.units["1-2"]["cell"] == "10:11"
     room.charges["1-2"] = (1, "BATTLE_ABILITY_HEAVY_SMASH", "10:10")
     room.begin_native(1, order)
     statuses = "@S:X;1-1:-;1-2:-;2-1:-;2-2:-"
