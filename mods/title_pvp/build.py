@@ -21,6 +21,7 @@ from match_rules import MAX_TEAM_UNITS, validate_match
 from original_combat import combat_catalog
 
 PREFIX = "Newera_Handling/"
+MIRROR_PARAM = "BATTLE_UNITPARAM_PVP_MIRROR_P001"
 
 
 def write_steam_launchers(out):
@@ -149,6 +150,23 @@ def prepare_rules(rules):
     return status_visuals
 
 
+def hero_mirror_edit(pak, unit):
+    base = data_table(pak, "GOP_Battle_UnitParam")[unit["param"]]
+    jobs = data_table(pak, "GOP_Battle_Job")
+    weapons = data_table(pak, "GOP_Battle_Weapon")
+    job = base["UnitClass"]["v"]
+    weapon = base["EquippedWeapon"]["v"]
+    for _ in range(2):
+        job = jobs[job]["JobTypeAfter1"]["v"]
+        weapon = weapons[weapon]["RankUpWeapon"]["v"]
+    if jobs[job]["eJobRank"]["v"] != "EJobRank::HIGH" or weapons[weapon]["Ability"]["v"] != unit["weapon_skill"]:
+        raise ValueError("Unexpected original progression for the mirror hero")
+    return {"table": "Newera/Data/DataTables/GOP_Battle_UnitParam", "add_rows": [{
+        "row": MIRROR_PARAM, "copy_from": unit["param"],
+        "set": {"UnitClass": job, "EquippedWeapon": weapon},
+    }]}
+
+
 def lua(value):
     if isinstance(value, dict):
         return "{" + ", ".join(f"[{lua(key)}]={lua(item)}" for key, item in value.items()) + "}"
@@ -202,6 +220,8 @@ def main():
     parser.add_argument("--effects-probe", action="store_true")
     parser.add_argument("--skill-probe", action="store_true",
                         help="append an offline scripted skill cast probe")
+    parser.add_argument("--hero-mirror-probe", action="store_true",
+                        help="include one isolated Serenoa mirror using an extra battle-unit parameter row")
     parser.add_argument("--inventory-probe", action="store_true",
                         help="check isolated native inventory readback at battle entry")
     parser.add_argument("--animation-research", action="store_true",
@@ -254,8 +274,11 @@ def main():
                               options.animation_projectile_probe))
     animation_attack_probe = {}
     animation_effect_probe = {}
+    mirror_edit = None
     pak = tspak.Pak(build_mod.GAME_PAK)
     try:
+        if options.hero_mirror_probe:
+            mirror_edit = hero_mirror_edit(pak, rules["units"]["p001"])
         attacks, sequences, tracks = export_attack_catalog(out if animation_research else None,
                                                             data_table(pak, "GOP_Battle_AttackParam"),
                                                             data_table(pak, "AnimationAssetTable"), rules, pak)
@@ -314,6 +337,18 @@ def main():
         duel["teams"] = [team[:1] for team in duel["teams"]]
         demo = json.dumps(duel, indent=2).encode("utf-8")
     (out / "demo-teleport.json").write_bytes(demo)
+    if mirror_edit:
+        mirror_teams = []
+        for hero_y, ally_x, facing in ((15, 8, "north"), (7, 10, "south")):
+            units = [{"unit": "p001", "cell": f"9:{hero_y}", "facing": facing}]
+            if rules["max_units"] > 1:
+                units.append({"unit": "sword", "cell": f"{ally_x}:{hero_y}", "facing": facing})
+            mirror_teams.append(units)
+        demo_mirror = {
+            "version": rules["version"], "map": "hall", "teams": mirror_teams,
+        }
+        validate_match(rules, demo_mirror)
+        (out / "demo-hero-mirror.json").write_text(json.dumps(demo_mirror, indent=2), encoding="utf-8")
     presets = {
         "场地混战": "demo-combined-fields-hall.json",
         "海港对峙": "demo-effects.json",
@@ -373,6 +408,9 @@ def main():
         if skill_probe and short == "Title/Title":
             code += "\n" + (MOD / "src/steam_title_probe.lua").read_text(encoding="utf-8")
         if hook == "arena":
+            if mirror_edit:
+                code = (f"local heroMirrorProbe = {lua({'master': rules['units']['p001']['master'], 'parameter': MIRROR_PARAM})}\n"
+                        + code)
             code += "\n" + (MOD / "src/match.lua").read_text(encoding="utf-8")
             code += f"\nlocal inventoryProbe = {str(options.inventory_probe).lower()}\n"
             code += "\n" + (MOD / "src/field_objects.lua").read_text(encoding="utf-8")
@@ -409,6 +447,8 @@ def main():
         "table": f"Newera/Data/DataTables/Text/{language}/GOP_Text_Common",
         "row": "TEXT_COMMON_WEATHER_CREDITS", "field": "Text", "value": label,
     } for language, label in (("cn", "自定义对战 / 制作人员"), ("en", "Custom PvP / Credits"))]
+    if mirror_edit:
+        edits.append(mirror_edit)
     build_mod.apply_dt_edits(edits, str(stage))
     subprocess.run([sys.executable, ROOT / "tools/verify_stage.py", out], check=True)
     pak = out / "TitlePvP_P.pak"

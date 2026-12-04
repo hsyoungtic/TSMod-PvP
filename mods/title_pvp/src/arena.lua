@@ -20,8 +20,10 @@ if setup and setup.map.level == GetLevelName() then
     end
   end
 
+  local mirror
   local function spawn()
     local masterCounts = {}
+    local prepared = {}
     for _, roster in ipairs(setup.teams) do
       for _, fighter in ipairs(roster) do
         if fighter.weaponSkill then
@@ -31,8 +33,9 @@ if setup and setup.map.level == GetLevelName() then
     end
     for side, roster in ipairs(setup.teams) do
       for _, fighter in ipairs(roster) do
-        if fighter.weaponSkill then
+        if fighter.weaponSkill and not prepared[fighter.master] then
           local master = fighter.master
+          prepared[master] = true
           if not IsPartyIn(master) then JoinParty(master) end
           ChangeUnitMasterClass(master, EJobRankMIDDLE, 0)
           ChangeUnitMasterClass(master, EJobRankHIGH, 0)
@@ -52,19 +55,24 @@ if setup and setup.map.level == GetLevelName() then
         local direction = setup.facing[side] and setup.facing[side][slot] or setup.map.directions[side]
         local facing = _G["CHAR_DIR_" .. direction]
         if fighter.weaponSkill then
-          if masterCounts[fighter.master] > 1 then
-            -- 双方使用同一英雄时按独立单位名生成，避免 master 名撞车。
-            SpawnUnit(name, fighter.master, fighter.param, pos[1], pos[2], facing, 0, 0)
+          local probe = heroMirrorProbe and heroMirrorProbe.master == fighter.master
+            and masterCounts[fighter.master] == 2 and setup.teams[1][1].master == fighter.master
+            and setup.teams[2][1].master == fighter.master
+          if masterCounts[fighter.master] > 1 and not (probe and side == 1) then
+            local parameter = probe and heroMirrorProbe.parameter or fighter.param
+            if probe then
+              log("Hero mirror spawning " .. name .. " with " .. parameter)
+              mirror = {original = fighter.master, copy = name, x = pos[1], y = pos[2]}
+            end
+            SpawnUnit(name, fighter.master, parameter, pos[1], pos[2], facing, 0, 0)
             LevelUpToTargetLevel(name, fighter.level)
-            LevelUpWeaponOnMapUnit(name, fighter.weaponRank)
-            AddWeaponSpecialAbility(name, fighter.weaponSkill)
-            AddWeaponAbility(name, fighter.weaponAbilities)
+            LevelUpWeaponOnMapUnit(name, probe and 5 or fighter.weaponRank)
           else
             name = fighter.master
             SpawnUnitByMasterUnit(name, pos[1], pos[2], facing, 0, 0)
-            AddWeaponSpecialAbility(name, fighter.weaponSkill)
-            AddWeaponAbility(name, fighter.weaponAbilities)
           end
+          AddWeaponSpecialAbility(name, fighter.weaponSkill)
+          AddWeaponAbility(name, fighter.weaponAbilities)
         else
           SpawnUnit(name, fighter.master, fighter.param, pos[1], pos[2], facing, 0, 0)
           LevelUpToTargetLevel(name, fighter.level)
@@ -110,7 +118,35 @@ if setup and setup.map.level == GetLevelName() then
     IsValidBattlePreparation = originalPreparation
   end
   function ClassBattle:SpawnUnit_Implementation() spawn() end
-  function ClassBattle:PostSpawnUnit_Implementation() end
+  function ClassBattle:PostSpawnUnit_Implementation()
+    if not mirror then return end
+    local original, copy = mirror.original, mirror.copy
+    local from, to = GetActorMapGridLocation(original), GetActorMapGridLocation(copy)
+    local a, b = GetUnitStatus(original), GetUnitStatus(copy)
+    if not (a and b and from and to and to.X == mirror.x and to.Y == mirror.y
+        and (from.X ~= to.X or from.Y ~= to.Y)) then
+      log("Hero mirror failed native actor or grid readback")
+      return
+    end
+    local originalHP, originalTP, hp, tp = a.Hp, a.Tp, b.Hp, b.Tp
+    local tpDelta = tp == 0 and 1 or -1
+    AddHP(copy, -1)
+    AddTP(copy, tpDelta)
+    local changed, untouched = GetUnitStatus(copy), GetUnitStatus(original)
+    local independent = changed.Hp == hp - 1 and changed.Tp == tp + tpDelta
+      and untouched.Hp == originalHP and untouched.Tp == originalTP
+    AddHP(copy, hp - changed.Hp)
+    AddTP(copy, tp - changed.Tp)
+    local restored = GetUnitStatus(copy)
+    local classAbility = "BATTLE_ABILITY_COVER_P001"
+    log("Hero mirror native readback original=" .. original .. " copy=" .. copy
+      .. " teams=" .. tostring(GetTeamId(original)) .. "," .. tostring(GetTeamId(copy))
+      .. " hp=" .. originalHP .. "," .. hp .. " tp=" .. originalTP .. "," .. tp
+      .. " class=" .. tostring(IsAcquiredAbility(original, classAbility))
+      .. "," .. tostring(IsAcquiredAbility(copy, classAbility))
+      .. " independent=" .. tostring(independent)
+      .. " restored=" .. tostring(restored.Hp == hp and restored.Tp == tp))
+  end
   function ClassBattle:PreStartBattle_Implementation() end
   g_DamageUnitsTriggerTable = {}
   g_TriggerHPZeroTable = {}
