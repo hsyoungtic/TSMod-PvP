@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -212,24 +213,99 @@ def _documents_dir():
     return Path.home() / "Documents"
 
 
+# The installed game may be borderless fullscreen; the lab always opens windowed.
+LAB_RESOLUTION_SETTINGS = {
+    "ResolutionSizeX": "1280",
+    "ResolutionSizeY": "720",
+    "LastUserConfirmedResolutionSizeX": "1280",
+    "LastUserConfirmedResolutionSizeY": "720",
+    "DesiredScreenWidth": "1280",
+    "DesiredScreenHeight": "720",
+    "LastUserConfirmedDesiredScreenWidth": "1280",
+    "LastUserConfirmedDesiredScreenHeight": "720",
+}
+LAB_WINDOW_SETTINGS = {
+    "FullscreenMode": "2",
+    "LastConfirmedFullscreenMode": "2",
+    "PreferredFullscreenMode": "2",
+}
+
+
+def force_lab_window(settings, seed_resolution=False):
+    if not settings.is_file():
+        return
+    overrides = dict(LAB_WINDOW_SETTINGS)
+    if seed_resolution:
+        overrides.update(LAB_RESOLUTION_SETTINGS)
+    text = settings.read_text(encoding="utf-8", errors="replace")
+    for key, value in overrides.items():
+        pattern = re.compile(rf"^{re.escape(key)}=[^\r\n]*", re.MULTILINE)
+        if pattern.search(text):
+            text = pattern.sub(f"{key}={value}", text)
+        else:
+            text = re.sub(r"(?m)^\[/Script/Engine\.GameUserSettings\]\s*$",
+                          lambda match: f"{match.group(0)}\n{key}={value}", text, count=1)
+    settings.write_text(text, encoding="utf-8")
+
+
+# The cooked DefaultGame.ini forbids resizing (bAllowWindowResize=False); Game.ini overrides it.
+LAB_GAME_INI = "[/Script/EngineSettings.GeneralProjectSettings]"
+LAB_GAME_SETTINGS = (
+    "bAllowWindowResize=True",
+    "bAllowMaximize=True",
+    "bAllowMinimize=True",
+    "bUseBorderlessWindow=False",
+    "bShouldWindowPreserveAspectRatio=False",
+)
+
+
+def write_lab_game_ini(path):
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []
+    kept = []
+    skipping = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            skipping = stripped == LAB_GAME_INI
+        if not skipping:
+            kept.append(line)
+    while kept and not kept[-1].strip():
+        kept.pop()
+    if kept:
+        kept.append("")
+    kept.append(LAB_GAME_INI)
+    kept.extend(LAB_GAME_SETTINGS)
+    path.write_text("\n".join(kept) + "\n", encoding="utf-8")
+
+
 def seed_profile_config(user_dir, suffix):
-    """Seed a fresh isolated profile with the installed game's user config."""
+    """Seed a new isolated profile from the installed game; existing settings are kept."""
     candidates = [_documents_dir() / paths.SAVE_TAIL]
     candidates += [Path(root) for root in paths.save_roots()]
-    source = None
+    profile = user_dir / f"Steam_{suffix}"
+    config = profile / "Config" / "WindowsNoEditor"
+    config.mkdir(parents=True, exist_ok=True)
+    seeded = False
     for root in candidates:
-        candidate = root / "Config" / "WindowsNoEditor"
-        if (candidate / "GameUserSettings.ini").is_file():
-            source = candidate
+        source = root / "Config" / "WindowsNoEditor"
+        if (source / "GameUserSettings.ini").is_file():
+            for entry in source.glob("*.ini"):
+                destination = config / entry.name
+                if not destination.exists():
+                    if entry.name == "GameUserSettings.ini":
+                        seeded = True
+                    shutil.copy2(entry, destination)
             break
-    if source is None:
-        return
-    target = user_dir / f"Steam_{suffix}" / "Config" / "WindowsNoEditor"
-    target.mkdir(parents=True, exist_ok=True)
-    for entry in source.glob("*.ini"):
-        destination = target / entry.name
-        if not destination.exists():
-            shutil.copy2(entry, destination)
+    force_lab_window(config / "GameUserSettings.ini", seeded)
+    write_lab_game_ini(config / "Game.ini")
+    # The game reads system settings from <profile>\<steamid>\SaveGames, not <profile>\SaveGames.
+    for root in candidates:
+        for candidate in Path(root).glob("*/SaveGames/TRIANGLE_STRATEGY-SystemData.sav"):
+            steam_id = candidate.parent.parent.name
+            destination = profile / steam_id / "SaveGames" / candidate.name
+            if not destination.exists():
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(candidate, destination)
 
 
 def running_game():
