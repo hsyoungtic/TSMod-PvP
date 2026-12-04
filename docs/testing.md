@@ -19,7 +19,7 @@ py -B -X utf8 mods/title_pvp/tests/verify_skill_contract.py $build
 
 ## Steam 跨机全技能
 
-构建目录内的 `SteamHost.cmd`、`SteamGuest.cmd` 和 `SteamLobby.cmd` 可以双击启动。最后一个会询问房间号。把构建目录放在 TSMod 安装目录内，脚本会使用同目录的 PAK，并自动查找 PowerShell 7。
+构建目录内的 `SteamHost.cmd`、`SteamGuest.cmd` 和 `SteamLobby.cmd` 可以双击启动。最后一个会询问房间号。本地 1V1 用 `本地测试.cmd`：双击后启动主机、客机两个隔离窗口和文件桥，并打开选档页，不需要 Steam 房间。把构建目录放在 TSMod 安装目录内，脚本会使用同目录的 PAK，并自动查找 PowerShell 7。
 
 三个 Steam 入口默认启用失焦保活。焦点辅助随房间桥启动和退出，并只匹配本机所选席位的隔离 EXE。跨机复测时可切换到另一个程序，比较切出期间两端的对局修订和回合交接。
 

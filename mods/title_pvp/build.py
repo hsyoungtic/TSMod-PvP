@@ -26,8 +26,9 @@ MIRROR_PARAM = "BATTLE_UNITPARAM_PVP_MIRROR_P001"
 
 def write_steam_launchers(out):
     template = (MOD / "steam_launch.cmd.in").read_text(encoding="ascii")
-    for role in ("SteamHost", "SteamGuest", "SteamLobby"):
-        (out / f"{role}.cmd").write_text(template.replace("@ROLE@", role), encoding="ascii", newline="\r\n")
+    for role, name in (("SteamHost", "SteamHost"), ("SteamGuest", "SteamGuest"),
+                       ("SteamLobby", "SteamLobby"), ("LocalTest", "本地测试")):
+        (out / f"{name}.cmd").write_text(template.replace("@ROLE@", role), encoding="ascii", newline="\r\n")
 
 
 def battle_target(level):
