@@ -708,6 +708,23 @@ def combat_catalog(rules, tables, buff_tables=None, item_rows=()):
                       and (move["impact"] == "DAMAGE" or move["heals_hp"])},
             "native_moves": native_moves, "native_blocked": blocked, "actions_per_turn": actions_per_turn,
         }
+        stat_fields = {
+            "hp": "fMaxHitPoint", "jump_up": "fJumpForceUp", "jump_down": "fJumpForceDown",
+            "speed": "fUnitSpeed", "max_tp": "fMaxTacticalPoint", "gain_tp": "fGainTacticalPoint",
+            "strength": "fStrength", "magic": "fIntelligence", "defense": "fDefence", "resist": "fMagicDefence",
+        }
+        adjustments = {"hp": max_hp - stats["fMaxHitPoint"],
+                       "jump_up": jump_up - stats["fJumpForceUp"],
+                       "jump_down": jump_down - stats["fJumpForceDown"]}
+        for rank, profile in unit.get("progression", {}).items():
+            column = {"base": "UnitGrowthTable", "middle": "UnitGrowthTable2", "high": "UnitGrowthTable3"}[rank]
+            profile["levels"] = []
+            for target in range(1, 51):
+                row = values(growth[f"{param[column]}_{target:02}"])
+                snapshot = {key: row[field] + adjustments.get(key, 0) for key, field in stat_fields.items()}
+                snapshot["hp"] = max(1, round(snapshot["hp"]))
+                snapshot["move"] = max(1, round((row["fMoveForce"] + move_force - stats["fMoveForce"]) / 100))
+                profile["levels"].append(snapshot)
         if "BATTLE_ABILITY_RUN_AWAY" in learned:
             passive = values(attacks["BATTLE_ATTACKPARAM_ABILITY_RUN_AWAY"])
             correction = values(corrections[passive["CorrectParamId"]])

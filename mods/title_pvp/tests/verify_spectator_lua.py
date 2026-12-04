@@ -401,6 +401,11 @@ function AddHP(_, change)
   live.Hp = change > 65536 and change - 65536 or math.min(100, live.Hp + change)
 end
 local recipient = steamActors["2-1"]
+live = {Hp=391, Tp=2}
+applied = nil
+assert(statsSynced(recipient, {hp=521, tp=2}, false, 0, true))
+assert(live.Hp == 391 and applied == nil)
+live = {Hp=75, Tp=2}
 assert(statsSynced(recipient, {hp=130, maxHp=100, tp=2}, true) and applied==65666)
 assert(statsSynced(recipient, {hp=120, maxHp=100, tp=2}, true) and applied==65656)
 assert(statsSynced(recipient, {hp=90, maxHp=100, tp=2}, true) and applied==-30)

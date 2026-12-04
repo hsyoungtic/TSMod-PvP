@@ -2,14 +2,29 @@ local requestFile = "TSMod_TitlePvP.request"
 local profileFile = "TSMod_TitlePvP.txt"
 local launchKey = "TSMod.TitlePvP.1"
 local function parseTeam(text)
-  if not text or not text:match("^[a-z0-9]+[a-z0-9,]*$") or text:find(",,", 1, true)
+  if not text or not text:match("^[a-z0-9][a-z0-9,:]*$") or text:find(",,", 1, true)
       or text:sub(-1) == "," then return nil end
   local team = {}
   local spent = 0
-  for key in text:gmatch("[a-z0-9]+") do
+  for token in text:gmatch("[^,]+") do
+    local key, rank, level = token:match("^([a-z0-9]+):([a-z]+):(%d+)$")
+    key = key or token
     if not fighters[key] or not prices[key] then return nil end
+    local fighter = fighters[key]
+    if rank then
+      level = tonumber(level)
+      local parameter = fighter.jobParameters and fighter.jobParameters[rank]
+      if not parameter or not level or level < 1 or level > 50 then return nil end
+      if rank ~= fighter.jobRank or level ~= fighter.level then
+        local configured = {}
+        for field, value in pairs(fighter) do configured[field] = value end
+        configured.level = level
+        configured.configuredParam = parameter
+        fighter = configured
+      end
+    end
     spent = spent + prices[key]
-    team[#team + 1] = fighters[key]
+    team[#team + 1] = fighter
   end
   if #team < 1 or #team > maxUnits or spent > budget then return nil end
   return team
@@ -41,12 +56,12 @@ end
 
 local function parseRequest(text)
   local map, left, right, leftCells, rightCells, leftFacing, rightFacing =
-    text:match("^([a-z0-9]+) ([a-z0-9,]+) ([a-z0-9,]+) ([%d:,]+) ([%d:,]+) ([a-z,]+) ([a-z,]+)$")
+    text:match("^([a-z0-9]+) ([a-z0-9,:]+) ([a-z0-9,:]+) ([%d:,]+) ([%d:,]+) ([a-z,]+) ([a-z,]+)$")
   if not map then
     map, left, right, leftCells, rightCells =
-      text:match("^([a-z0-9]+) ([a-z0-9,]+) ([a-z0-9,]+) ([%d:,]+) ([%d:,]+)$")
+      text:match("^([a-z0-9]+) ([a-z0-9,:]+) ([a-z0-9,:]+) ([%d:,]+) ([%d:,]+)$")
   end
-  if not map then map, left, right = text:match("^([a-z0-9]+) ([a-z0-9,]+) ([a-z0-9,]+)$") end
+  if not map then map, left, right = text:match("^([a-z0-9]+) ([a-z0-9,:]+) ([a-z0-9,:]+)$") end
   if not map or not maps[map] then return nil end
   local first, second = parseTeam(left), parseTeam(right)
   if not first or not second then return nil end
@@ -93,7 +108,7 @@ local function readText(name, limit)
 end
 
 local function readLine(name)
-  local data = readText(name, 512)
+  local data = readText(name, 1024)
   return data and data:match("^([^\r\n]+)[\r\n]*$")
 end
 

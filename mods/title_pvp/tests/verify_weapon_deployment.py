@@ -82,6 +82,31 @@ assert(upgrades.PVP1_A == "HP_UP" and upgrades.PVP2_A == "HP_UP")
 print("A shared hero spawns once per side under its own map-unit name.")
 """
 
+
+PROGRESSION = """
+local sameMaster = {master=hero.master, weaponSkill=hero.weaponSkill, weaponAbilities=hero.weaponAbilities,
+  level=27, configuredParam="MiddleParam"}
+hero.level, hero.configuredParam = 1, "BaseParam"
+local previousLaunch = readLaunch
+function readLaunch()
+  local setup = previousLaunch()
+  setup.teams = {{hero}, {sameMaster}}
+  return setup
+end
+local parameters, levels = {}, {}
+function SpawnUnit(name, master, parameter)
+  assert(master == hero.master)
+  spawned[name], parameters[name] = true, parameter
+end
+function LevelUpToTargetLevel(name, level) levels[name] = level end
+%s
+ClassBattle:SpawnUnit_Implementation()
+assert(parameters.PVP1_A == "BaseParam" and parameters.PVP2_A == "MiddleParam")
+assert(levels.PVP1_A == 1 and levels.PVP2_A == 27)
+assert(special.PVP1_A == "OVER_HEAL" and special.PVP2_A == "OVER_HEAL")
+print("Mirrored heroes spawn at their own configured jobs and levels.")
+"""
+
 MIRROR_SETUP = """
 local heroMirrorProbe = {master="Cordelia", parameter="MirrorParam"}
 local position = {
@@ -120,6 +145,7 @@ if __name__ == "__main__":
                            'weaponAbilities={"HP_UP"}, level=50, mirrorParam="MirrorParam"}')
     shared = shared.replace("teams={{hero},{soldier}}", "teams={{hero},{hero}}")
     for case in (SETUP + script + CHECK, SETUP + "\noffline = true\n" + script + MOVE,
-                 shared + script + DUPLICATE, shared + MIRROR_SETUP + script + MIRROR_CHECK):
+                 shared + script + DUPLICATE, shared + MIRROR_SETUP + script + MIRROR_CHECK,
+                 SETUP + PROGRESSION % script):
         subprocess.run([ROOT / "tools/lua51/lua51.exe", "-"],
                        input=case.encode("utf-8"), check=True)

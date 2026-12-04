@@ -126,6 +126,7 @@ button:disabled{cursor:not-allowed;opacity:.45}
 .roster{display:grid;gap:2px;margin-top:8px}
 .rrow{display:flex;gap:7px;align-items:center;border-bottom:1px solid rgba(110,86,46,.22);padding:4px 0;font-size:13px}
 .rrow .nm{font-weight:600}
+.rrow .level{width:3.5rem}
 .rrow .arw{width:28px;border:1px solid #8f7b51;background:rgba(255,252,238,.55);color:var(--ink);font-weight:700;padding:1px 0}
 .rrow .cellno{margin-left:auto;font-family:var(--f-num);color:#6e634d;font-size:12px}
 .rrow .rm{border:0;background:transparent;color:var(--seal);font-weight:700;padding:0 4px}
@@ -293,7 +294,7 @@ function currentMatch() {
   return {
     version: rules.version,
     map: arena,
-    teams: teams.map(team => team.map(slot => ({unit: slot.unit, cell: slot.cell, facing: slot.facing}))),
+    teams: teams.map(team => team.map(slot => ({...slot}))),
   };
 }
 
@@ -351,7 +352,7 @@ function quickDeploy() {
       if (score < bestScore) { best = cell; bestScore = score; }
     }
     free.delete(best);
-    teams[1].push({unit: slot.unit, cell: best, facing: faces[1]});
+    teams[1].push({...slot, cell: best, facing: faces[1]});
   }
 
   move = null;
@@ -418,7 +419,14 @@ function renderRosters() {
     const box = el(`roster${s}`);
     const rows = teams[s].map((slot, index) => {
       const unit = rules.units[slot.unit];
+      const ranks = {base: "初阶", middle: "中阶", high: "最高阶"};
+      const rankOptions = Object.keys(unit.progression ?? {}).map(rank =>
+        `<option value="${rank}" ${rank === (slot.job_rank ?? unit.job_rank) ? "selected" : ""}>${ranks[rank]}</option>`).join("");
+      const progression = rankOptions ?
+        `<select aria-label="${unit.name}的职业" data-rank="${index}">${rankOptions}</select>` +
+        `<input class="level" aria-label="${unit.name}的等级" type="number" min="1" max="50" step="1" data-level="${index}" value="${slot.level ?? unit.level}">` : "";
       return `<div class="rrow"><span class="nm">${unit.name}</span>` +
+        progression +
         `<button class="arw" type="button" data-side="${s}" data-index="${index}" title="切换朝向">${ARROWS[slot.facing]}</button>` +
         `<span class="cellno">${slot.cell || "未部署"}</span>` +
         `<button class="rm" type="button" data-remove="${s}:${index}" title="移除">✕</button></div>`;
@@ -426,6 +434,27 @@ function renderRosters() {
     box.innerHTML = `<p class="meta"><b>${SIDE_NAMES[s]}</b> · ${teams[s].length}/${limit()} 人 · ` +
       `剩余 <span class="money">${rules.budget - spent(s)}</span> 金币</p>` +
       `<div class="roster">${rows || '<div class="rrow empty">尚未放置单位</div>'}</div>`;
+    box.querySelectorAll("[data-rank]").forEach(select => {
+      select.addEventListener("change", () => {
+        const slot = teams[s][Number(select.dataset.rank)];
+        if (select.value === rules.units[slot.unit].job_rank) delete slot.job_rank;
+        else slot.job_rank = select.value;
+      });
+    });
+    box.querySelectorAll("[data-level]").forEach(input => {
+      input.addEventListener("change", () => {
+        const slot = teams[s][Number(input.dataset.level)];
+        const defaultLevel = rules.units[slot.unit].level;
+        if (input.value === "" || !input.validity.valid) {
+          input.value = slot.level ?? defaultLevel;
+          say("等级请填写 1–50 的整数。");
+        } else if (input.valueAsNumber === defaultLevel) {
+          delete slot.level;
+        } else {
+          slot.level = input.valueAsNumber;
+        }
+      });
+    });
     box.querySelectorAll("[data-remove]").forEach(button => {
       button.addEventListener("click", () => {
         const [seat, index] = button.dataset.remove.split(":").map(Number);

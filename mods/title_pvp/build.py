@@ -24,8 +24,8 @@ PREFIX = "Newera_Handling/"
 MIRROR_PARAM_PREFIX = "BATTLE_UNITPARAM_PVP_MIRROR_"
 
 
-def mirror_param(unit):
-    return MIRROR_PARAM_PREFIX + unit["template"]
+def progression_param(unit, rank):
+    return f"BATTLE_UNITPARAM_PVP_ROSTER_{unit['template']}_{rank.upper()}"
 
 
 def write_steam_launchers(out):
@@ -138,8 +138,14 @@ def prepare_rules(rules):
             if not 1 <= unit["level"] <= 50 or not 1 <= unit["weapon_rank"] <= 3:
                 raise ValueError(f"Invalid progression for {unit['name']}")
 
+        jobs = data_table(pak, "GOP_Battle_Job")
+        for unit in rules["units"].values():
+            hero = unit["kind"] == "hero"
+            unit["job_rank"] = "high" if hero else "base"
+            unit["progression"] = {rank: {"param": progression_param(unit, rank)}
+                                   for rank in (("base", "middle", "high") if hero else ("base",))}
         combat_catalog(rules, (
-            data_table(pak, "GOP_Battle_Job"), weapons,
+            jobs, weapons,
             data_table(pak, "GOP_Battle_UnitGrowth"), data_table(pak, "GOP_Battle_Ability"),
             data_table(pak, "GOP_Battle_AttackParam"), params, data_table(pak, "GOP_Battle_CorrectParam"),
         ), (data_table(pak, "GOP_Battle_BuffEffectAtk"), data_table(pak, "GOP_Battle_BuffEffect")),
@@ -155,19 +161,30 @@ def prepare_rules(rules):
     return status_visuals
 
 
-def hero_mirror_edit(params, jobs, weapons, unit):
+def roster_parameter_edit(params, jobs, weapons, growth, unit):
     base = params[unit["param"]]
     job = base["UnitClass"]["v"]
     weapon = base["EquippedWeapon"]["v"]
-    for _ in range(2):
-        job = jobs[job]["JobTypeAfter1"]["v"]
-        weapon = weapons[weapon]["RankUpWeapon"]["v"]
-    if jobs[job]["eJobRank"]["v"] != "EJobRank::HIGH" or weapons[weapon]["Ability"]["v"] != unit["weapon_skill"]:
-        raise ValueError("Unexpected original progression for the mirror hero")
-    return {"table": "Newera/Data/DataTables/GOP_Battle_UnitParam", "add_rows": [{
-        "row": mirror_param(unit), "copy_from": unit["param"],
-        "set": {"UnitClass": job, "EquippedWeapon": weapon},
-    }]}
+    if unit["kind"] == "hero":
+        for _ in range(2):
+            weapon = weapons[weapon]["RankUpWeapon"]["v"]
+        if weapons[weapon]["Ability"]["v"] != unit["weapon_skill"]:
+            raise ValueError("Unexpected original weapon progression")
+    rows = []
+    for rank, profile in unit["progression"].items():
+        column = {"base": "UnitGrowthTable", "middle": "UnitGrowthTable2", "high": "UnitGrowthTable3"}[rank]
+        if rank != "base":
+            job = jobs[job]["JobTypeAfter1"]["v"]
+            if jobs[job]["eJobRank"]["v"] != "EJobRank::" + rank.upper():
+                raise ValueError(f"Unexpected original job progression for {unit['param']}")
+        initial = growth[base[column]["v"] + "_01"]
+        stats = {field: value["v"] for field, value in initial.items() if field.startswith("f") and field in base}
+        rows.append({"row": profile["param"], "copy_from": unit["param"],
+                     "set": dict(stats, UnitClass=job, EquippedWeapon=weapon)})
+    if unit["kind"] == "hero":
+        rows.append({"row": unit["mirror_param"], "copy_from": unit["param"],
+                     "set": {"UnitClass": job, "EquippedWeapon": weapon}})
+    return {"table": "Newera/Data/DataTables/GOP_Battle_UnitParam", "add_rows": rows}
 
 
 def lua(value):
@@ -283,10 +300,11 @@ def main():
         params = data_table(pak, "GOP_Battle_UnitParam")
         jobs = data_table(pak, "GOP_Battle_Job")
         weapons = data_table(pak, "GOP_Battle_Weapon")
+        growth = data_table(pak, "GOP_Battle_UnitGrowth")
         for unit in rules["units"].values():
             if unit["kind"] == "hero":
-                unit["mirror_param"] = mirror_param(unit)
-                mirror_edits.append(hero_mirror_edit(params, jobs, weapons, unit))
+                unit["mirror_param"] = MIRROR_PARAM_PREFIX + unit["template"]
+            mirror_edits.append(roster_parameter_edit(params, jobs, weapons, growth, unit))
         attacks, sequences, tracks = export_attack_catalog(out if animation_research else None,
                                                             data_table(pak, "GOP_Battle_AttackParam"),
                                                             data_table(pak, "AnimationAssetTable"), rules, pak)
@@ -378,6 +396,8 @@ def main():
     for key, unit in rules["units"].items():
         fighter = {"master": unit["master"], "param": unit["param"], "displayName": unit["name"],
                    "level": unit["level"], "weaponRank": unit["weapon_rank"]}
+        fighter["jobRank"] = unit["job_rank"]
+        fighter["jobParameters"] = {rank: profile["param"] for rank, profile in unit["progression"].items()}
         if unit["kind"] == "hero":
             fighter.update(weaponAbilities=unit["weapon_abilities"], weaponSkill=unit["weapon_skill"],
                            mirrorParam=unit["mirror_param"])

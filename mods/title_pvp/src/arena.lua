@@ -58,16 +58,16 @@ if setup and setup.map.level == GetLevelName() then
           local probe = heroMirrorProbe and heroMirrorProbe.master == fighter.master
             and masterCounts[fighter.master] == 2 and setup.teams[1][1].master == fighter.master
             and setup.teams[2][1].master == fighter.master
-          if masterCounts[fighter.master] > 1 and not (probe and side == 1) then
-            local parameter = probe and heroMirrorProbe.parameter
+          if fighter.configuredParam or (masterCounts[fighter.master] > 1 and not (probe and side == 1)) then
+            local parameter = fighter.configuredParam or (probe and heroMirrorProbe.parameter)
               or (masterCounts[fighter.master] > 1 and fighter.mirrorParam) or fighter.param
-            if probe then
+            if probe and not fighter.configuredParam then
               log("Hero mirror spawning " .. name .. " with " .. parameter)
               mirror = {original = fighter.master, copy = name, x = pos[1], y = pos[2]}
             end
             SpawnUnit(name, fighter.master, parameter, pos[1], pos[2], facing, 0, 0)
             LevelUpToTargetLevel(name, fighter.level)
-            LevelUpWeaponOnMapUnit(name, probe and 5 or fighter.weaponRank)
+            LevelUpWeaponOnMapUnit(name, (probe or fighter.configuredParam) and 5 or fighter.weaponRank)
           else
             name = fighter.master
             SpawnUnitByMasterUnit(name, pos[1], pos[2], facing, 0, 0)
@@ -75,7 +75,7 @@ if setup and setup.map.level == GetLevelName() then
           AddWeaponSpecialAbility(name, fighter.weaponSkill)
           AddWeaponAbility(name, fighter.weaponAbilities)
         else
-          SpawnUnit(name, fighter.master, fighter.param, pos[1], pos[2], facing, 0, 0)
+          SpawnUnit(name, fighter.master, fighter.configuredParam or fighter.param, pos[1], pos[2], facing, 0, 0)
           LevelUpToTargetLevel(name, fighter.level)
           LevelUpWeaponOnMapUnit(name, fighter.weaponRank)
         end

@@ -7,6 +7,18 @@ MAX_BATTLE_FUNDS = 100_000
 DIRECTIONS = {"north", "east", "south", "west"}
 
 
+def roster_progression(unit, slot):
+    return slot.get("job_rank", unit.get("job_rank")), slot.get("level", unit.get("level"))
+
+
+def roster_unit_token(rules, slot):
+    key = slot["unit"]
+    if "job_rank" not in slot and "level" not in slot:
+        return key
+    rank, level = roster_progression(rules["units"][key], slot)
+    return f"{key}:{rank}:{level}"
+
+
 def team_limit(rules, arena, side):
     return min(rules["max_units"], len(rules["maps"][arena][side]))
 
@@ -19,11 +31,17 @@ def validate_team(rules, arena, side, team):
     occupied = set()
     spent = 0
     for slot in team:
-        if not isinstance(slot, dict) or set(slot) != {"unit", "cell", "facing"}:
+        if not isinstance(slot, dict) or set(slot) - {"job_rank", "level"} != {"unit", "cell", "facing"}:
             raise ValueError("单位数据格式无效。")
         unit, cell = slot["unit"], slot["cell"]
         if not isinstance(unit, str) or unit not in rules["units"]:
             raise ValueError("兵种不在当前规则目录中。")
+        if "job_rank" in slot or "level" in slot:
+            rank, level = roster_progression(rules["units"][unit], slot)
+            if not isinstance(rank, str) or rank not in rules["units"][unit].get("progression", {}):
+                raise ValueError("该单位没有所选职业。")
+            if type(level) is not int or not 1 <= level <= 50:
+                raise ValueError("等级必须为 1–50 的整数。")
         if not isinstance(cell, str) or cell not in allowed or cell in occupied:
             raise ValueError("部署格无效或重叠。")
         if not isinstance(slot["facing"], str) or slot["facing"] not in DIRECTIONS:
@@ -59,6 +77,7 @@ def validate_match(rules, match):
 def game_profile(rules, match):
     validate_match(rules, match)
     teams = match["teams"]
-    fields = [",".join(slot[field] for slot in team)
-              for field in ("unit", "cell", "facing") for team in teams]
+    fields = [",".join(roster_unit_token(rules, slot) for slot in team) for team in teams]
+    fields.extend(",".join(slot[field] for slot in team)
+                  for field in ("cell", "facing") for team in teams)
     return " ".join([match["map"], *fields]) + "\n"

@@ -14,7 +14,7 @@ import time
 
 from buff_schema import BUFF_IDS
 from field_objects import BLOCKING_KINDS, read_objects, split_object_receipt
-from match_rules import MAX_NATIVE_REPORT_LENGTH, validate_match
+from match_rules import MAX_NATIVE_REPORT_LENGTH, roster_progression, validate_match
 
 HERE = Path(__file__).resolve().parent
 FACINGS = {"north", "east", "south", "west"}
@@ -138,6 +138,9 @@ class Match:
                 fighter = rules["units"][key]
                 hero = fighter["kind"] == "hero"
                 stats = fighter["combat"] if original else None
+                if stats is not None and ("job_rank" in placement or "level" in placement):
+                    rank, level = roster_progression(fighter, placement)
+                    stats = stats | fighter["progression"][rank]["levels"][level - 1]
                 hp = stats["hp"] if stats else (100 if hero else 85)
                 self.stats[f"{seat}-{slot}"] = stats
                 self.units[f"{seat}-{slot}"] = dict(
@@ -329,18 +332,17 @@ class Match:
                     raise ValueError("主机引擎交接单位无效")
                 unit = self.units[key]
                 hp, tp = int(raw_hp), int(raw_tp)
-                # 满血单位的主机报值可以修正阵容估算的上限：专武、装备等会
-                # 让原生上限略高。超量治疗等情况维持原来的越界检查。
+                initial = self.schedule == -1
                 full = unit["hp"] == unit["max_hp"]
                 limit = 9999 if full else max(unit["max_hp"], unit["hp"])
-                if hp > limit or tp > self.stats[key]["max_tp"]:
+                if not initial and (hp > limit or tp > self.stats[key]["max_tp"]):
                     raise ValueError("主机引擎交接数值越界")
                 if hp and (cell in occupied or facing not in FACINGS):
                     raise ValueError("主机引擎交接落点或朝向无效")
                 if hp:
                     occupied.add(cell)
-                updated[key] = dict(unit, hp=hp, tp=tp, cell=cell,
-                                    max_hp=max(unit["max_hp"], hp) if full else unit["max_hp"],
+                max_hp = hp if initial and hp > 0 else max(unit["max_hp"], hp) if full else unit["max_hp"]
+                updated[key] = dict(unit, hp=hp, tp=tp, cell=cell, max_hp=max_hp,
                                     facing=facing if facing in FACINGS else unit["facing"])
             if updated.keys() != living:
                 raise ValueError("主机引擎交接缺少存活单位")

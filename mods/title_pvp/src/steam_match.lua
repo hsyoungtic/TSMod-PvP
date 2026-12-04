@@ -283,11 +283,11 @@ if setup and setup.steam and TSModTitlePvPActive then
     end
   end
 
-  local function syncNativeStats(actor, unit, overhealBridge, revision)
+  local function syncNativeStats(actor, unit, overhealBridge, revision, initial)
     if not setup.nativeAttack or unit.hp == 0 then return true end
     local status = GetUnitStatus(actor.name)
     local changed = false
-    if status and type(status.Hp) == "number" and status.Hp > 0 and status.Hp ~= unit.hp then
+    if not initial and status and type(status.Hp) == "number" and status.Hp > 0 and status.Hp ~= unit.hp then
       if overhealBridge and setup.seat == 2 and unit.maxHp and unit.hp > unit.maxHp then
         AddHP(actor.name, 65536 + unit.hp)
         log("Steam PvP overheal mirror " .. actor.name .. " expected=" .. unit.hp
@@ -302,7 +302,8 @@ if setup and setup.steam and TSModTitlePvPActive then
       changed = true
     end
     if changed then status = GetUnitStatus(actor.name) end
-    local aligned = status ~= nil and status.Hp == unit.hp and status.Tp == unit.tp
+    local aligned = status ~= nil and (initial and type(status.Hp) == "number" and status.Hp > 0
+      or status.Hp == unit.hp) and status.Tp == unit.tp
     if not aligned and revision and actor.statsMismatchRevision ~= revision then
       actor.statsMismatchRevision = revision
       log("Steam PvP stats pending " .. actor.name .. " rev=" .. revision
@@ -1072,7 +1073,8 @@ if setup and setup.steam and TSModTitlePvPActive then
           actor.dead = true
         end
       else
-        if not syncNativeStats(actor, unit, state.overhealBridge, state.revision) then aligned = false end
+        local initial = state.hostActions and state.active == "0-0" and state.winner == 0
+        if not syncNativeStats(actor, unit, state.overhealBridge, state.revision, initial) then aligned = false end
         if not syncPlacement(actor, unit, state.revision) then aligned = false end
         if state.statusBridge and setup.seat == 2 then
           local effects = state.statuses[key] or {}
@@ -3623,7 +3625,7 @@ if setup and setup.steam and TSModTitlePvPActive then
         local aligned = takingHandoff or render(state, advancingGuestScheduler)
         if state.inventory and state.active == "0-0" and not aligned and inventoryDeadline
             and os.time() >= inventoryDeadline then
-          TSModTitlePvPFinish("Steam PvP: battle inventory initialization failed")
+          TSModTitlePvPFinish("Steam PvP: initial battle synchronization timed out")
           break
         end
         if aligned and spectator and not waiting and state.winner == 0 then
