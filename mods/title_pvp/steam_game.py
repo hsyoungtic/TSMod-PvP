@@ -119,6 +119,7 @@ def choose_game_match(game_dir, initial, make_match, *, picker, rules, directory
         if folder is not None:
             paths.extend(path.resolve() for path in sorted(folder.glob("*.json"), key=lambda p: p.name.casefold()))
     choices, rows = {}, []
+    boards = {}
     for path in dict.fromkeys(paths):
         try:
             setup = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -133,7 +134,11 @@ def choose_game_match(game_dir, initial, make_match, *, picker, rules, directory
         label = re.sub(r"[\x00-\x1f<>]", " ", label).strip()[:40] or ident
         choices[ident] = (setup, match)
         teams = [[rules["units"][slot["unit"]]["name"] for slot in team] for team in setup["teams"]]
-        rows.append({"id": ident, "label": label, "map": rules["arenas"][setup["map"]]["name"], "teams": teams})
+        rows.append({"id": ident, "label": label, "map": rules["arenas"][setup["map"]]["name"],
+                     "arena": setup["map"], "teams": teams,
+                     "deploy": [[[slot["cell"], slot["facing"]] for slot in team] for team in setup["teams"]]})
+        boards.setdefault(setup["map"], {"battlefield": rules.get("battlefield", {}).get(setup["map"], {}),
+                                         "zones": rules["maps"][setup["map"]]})
         if len(choices) == MAX_MATCH_CHOICES:
             break
     (game_dir / PROFILE).unlink(missing_ok=True)
@@ -142,7 +147,7 @@ def choose_game_match(game_dir, initial, make_match, *, picker, rules, directory
         atomic(guest_dir / MATCH_OPTIONS, "waiting\n")
     try:
         atomic(game_dir / MATCH_OPTIONS, "browser\n")
-        picker.update(phase="choose", rows=rows)
+        picker.update(phase="choose", rows=rows, boards=boards)
         picker.show()
         while True:
             action = picker.take_action()

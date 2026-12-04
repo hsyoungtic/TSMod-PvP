@@ -51,10 +51,13 @@ def verify():
             assert status == 200 and b"overflow-y: auto" in html
             status, body = request(picker, picker.route + "state")
             assert status == 200 and b"invalid" not in body
-            rows = json.loads(body)["rows"]
+            data = json.loads(body)
+            rows = data["rows"]
             selection = next(row for row in rows if row["label"] == "非对称阵容")
             assert [len(team) for team in selection["teams"]] == [2, 3]
             assert sum(row["map"] == selection["map"] for row in rows) == 2
+            assert all(row["arena"] in data["boards"] and len(row["deploy"]) == 2 for row in rows)
+            assert selection["deploy"][0][0] == ["2:10", "north"]
             action = {"kind": "select", "value": selection["id"]}
             assert request(picker, "/action", action=action)[0] == 403
             assert request(picker, picker.route + "action", action=action, origin="http://other.test")[0] == 403
