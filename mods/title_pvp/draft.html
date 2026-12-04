@@ -268,6 +268,7 @@ button:disabled{cursor:not-allowed;opacity:.45}
     <div class="roomstrip" id="roomStrip" hidden>
       <span>房间</span><b id="roomCode">-</b>
       <button id="copyCode" type="button">复制</button>
+      <button id="leaveRoom" type="button">退出房间</button>
       <span id="seatTag"></span>
     </div>
   </header>
@@ -358,9 +359,10 @@ button:disabled{cursor:not-allowed;opacity:.45}
       <label>道具上限<input name="item_slots" type="number" min="0" max="8"></label>
       <label>每轮时限（秒）<input name="seconds" type="number" min="10" max="180"></label>
       <label>随机人数<input name="random_units" type="number" min="1" max="9"></label>
+      <label>自选人数<input name="free_units" type="number" min="1" max="9"></label>
       <label class="wide"><span>随机模式下地图也随机</span><input name="random_map" type="checkbox"></label>
     </div>
-    <p class="meta">仅准备阶段、由房主修改；随机人数用于随机模式。</p>
+    <p class="meta">仅准备阶段、由房主修改；随机人数用于随机模式，自选人数用于自选模式。</p>
     <div class="actions">
       <button class="btn" value="cancel" formnovalidate>取消</button>
       <button class="btn primary" type="button" id="settingsSave">保存</button>
@@ -373,7 +375,8 @@ const $ = id => document.getElementById(id);
 const FACINGS = {north: "↑", east: "→", south: "↓", west: "←"};
 const FACING_NAMES = {north: "北", east: "东", south: "南", west: "西"};
 const PHASES = {lobby: "准备", unit_nominate: "单位提名", unit_bid: "单位暗标",
-  item_nominate: "物品提名", item_bid: "物品暗标", deploy: "布阵", done: "完成", aborted: "已中止"};
+  item_nominate: "物品提名", item_bid: "物品暗标", free_pick: "自选单位",
+  deploy: "布阵", done: "完成", aborted: "已中止"};
 let token = sessionStorage.getItem("pvp-draft-session");
 let state = null, pending = false, selectedSlot = null, facingChoice = "east";
 let poolFilter = "all", lastKey = "", lastPhase = "";
@@ -452,8 +455,8 @@ function render(next) {
   $("mapWatermark").innerHTML = [...String(next.title || "")].map(ch => "<span>" + esc(ch) + "</span>").join("");
   $("timer").textContent = next.remaining === null ? "" : next.remaining + " 秒";
   $("ledgerNote").textContent = "预算 " + money(next.budget) + " · " +
-    (next.random_mode ? 5 : next.max_units) + " 单位 · " +
-    (next.random_mode ? 0 : next.item_slots) + " 物品";
+    (next.random_mode ? 5 : next.free_mode ? next.free_units : next.max_units) + " 单位 · " +
+    (next.random_mode || next.free_mode ? 0 : next.item_slots) + " 物品";
   $("boardHint").textContent = next.phase === "deploy"
     ? "点选单位后落格；再点已落格单位可重新选择"
     : next.phase === "done" ? "布阵已锁定" : "竞拍阶段地图只读";
@@ -477,6 +480,7 @@ function renderPhase() {
   if (s.phase === "lobby") phaseLobby(own, other);
   else if (s.phase.endsWith("_nominate")) phaseNominate(own, other);
   else if (s.phase.endsWith("_bid")) phaseBid(own, other);
+  else if (s.phase === "free_pick") phaseFreePick(own, other);
   else if (s.phase === "deploy") phaseDeploy(own, other);
   else if (s.phase === "done") phaseDone(own, other);
   else phaseAborted(own, other);
@@ -512,17 +516,23 @@ function phaseLobby(own, other) {
         esc(map.name) + "</option>").join("") + "</select></label>";
     body += '<label class="field check"><input type="checkbox" id="randomToggle"' +
       (s.random_mode ? " checked" : "") + "> 随机模式 · 每人 " + cfg.random_units + " 名英雄</label>";
+    body += '<label class="field check"><input type="checkbox" id="freeToggle"' +
+      (s.free_mode ? " checked" : "") + "> 自选模式 · 每人 " + cfg.free_units + " 个单位</label>";
     body += '<div class="actions"><button class="btn" data-act="settings-open">设置</button>' +
       '<button class="btn primary" data-act="start"' +
-      (joined.length < 2 ? " disabled" : "") + ">" + (s.random_mode ? "随机开局" : "开始竞拍") + "</button></div>";
+      (joined.length < 2 ? " disabled" : "") + ">" +
+      (s.random_mode ? "随机开局" : s.free_mode ? "自选开局" : "开始竞拍") + "</button></div>";
   } else {
     body += '<p class="meta">' + (s.random_mode
       ? "房主已开启随机模式：开局时" + (cfg.random_map ? "随机地图，" : "沿用当前地图，") +
         "双方各 " + cfg.random_units + " 名英雄直接布阵。"
-      : "等待房主选择地图并开始。对局开始前房主可随时换图。") + "</p>";
+      : s.free_mode
+        ? "房主已开启自选模式：开局后双方各自从单位名册挑选 " + cfg.free_units + " 个单位，不用竞拍。"
+        : "等待房主选择地图并开始。对局开始前房主可随时换图。") + "</p>";
   }
   phaseShell("准备阶段", s.random_mode
     ? "随机模式：跳过拍卖，" + (cfg.random_map ? "随机地图" : "沿用当前地图") + "与随机英雄。"
+    : s.free_mode ? "自选模式：跳过拍卖，双方各自挑选 " + cfg.free_units + " 个单位。"
     : "两名玩家入场后，房主选图开局。", body);
 }
 
@@ -575,6 +585,17 @@ function phaseBid(own, other) {
   phaseShell(title, sub, body);
 }
 
+function phaseFreePick(own, other) {
+  const s = state, need = s.free_units;
+  const count = seat => s.players[String(seat)].roster.length;
+  let body = '<p class="meta">从右侧单位名册点选，先到先得；选中后再点一次可取消。双方各选满 ' +
+    need + ' 个后自动进入布阵。</p>';
+  body += '<div class="waits">' +
+    '<span>玩家 1 ' + count(1) + "/" + need + "</span>" +
+    '<span>玩家 2 ' + count(2) + "/" + need + "</span></div>";
+  phaseShell("自选单位", "跳过竞拍，双方自由挑选 " + need + " 个单位。", body);
+}
+
 function phaseDeploy(own, other) {
   const s = state, slot = selectedSlot !== null ? own.roster[selectedSlot] : null;
   const allPlaced = own.roster.length > 0 && own.roster.every(item => item.cell);
@@ -615,14 +636,17 @@ function renderPool() {
   const s = state;
   const available = new Set(s.available_units || []);
   const mine = s.phase === "unit_nominate" && s.nominator === s.seat;
+  const free = s.phase === "free_pick";
+  const myRoster = new Set((s.players[String(s.seat)] || {roster: []}).roster.map(slot => slot.unit));
   const rows = Object.entries(s.units).filter(([, unit]) => poolFilter === "all" || unit.kind === poolFilter);
   const cards = rows.map(([key, unit]) => {
     const owner = s.owner[key];
     const taken = Boolean(owner);
-    const can = mine && available.has(key) && !taken;
+    const own = free && owner === s.seat;
+    const can = free ? (!taken || own) : (mine && available.has(key) && !taken);
     const stats = [unit.hp ? "HP " + unit.hp : "", unit.move ? "移 " + unit.move : "",
       unit.speed ? "速 " + unit.speed : ""].filter(Boolean).join(" · ");
-    return '<button type="button" class="unitcard' + (taken ? " taken" : "") + (can ? " nomineable" : "") +
+    return '<button type="button" class="unitcard' + (taken && !own ? " taken" : "") + (can ? " nomineable" : "") +
       '" data-unit="' + esc(key) + '"' + (can ? "" : " disabled") + ">" +
       '<span class="nm"><span>' + esc(unit.name) + '</span><span class="tag">' +
       (unit.kind === "hero" ? "英雄" : "小兵") + "</span></span>" +
@@ -630,8 +654,9 @@ function renderPool() {
       (taken ? " · 玩家 " + owner + " 已选" : "") + "</span>" +
       (stats ? '<span class="st">' + esc(stats) + "</span>" : "") + "</button>";
   });
-  $("poolTitle").textContent = mine ? "单位名册 · 点选提名" : "单位名册";
-  $("poolCount").textContent = mine ? (available.size + " 名可提名") : (rows.length + " 名");
+  $("poolTitle").textContent = free ? "单位名册 · 点选自选" : mine ? "单位名册 · 点选提名" : "单位名册";
+  $("poolCount").textContent = free ? (s.free_units - myRoster.size + " 个待选")
+    : mine ? (available.size + " 名可提名") : (rows.length + " 名");
   $("pool").innerHTML = cards.join("") || '<p class="meta">没有符合条件的单位。</p>';
 
   const takenItems = new Set();
@@ -817,6 +842,13 @@ $("copyCode").onclick = async () => {
   try { await navigator.clipboard.writeText(state.code); say("房间码已复制。", "ok"); }
   catch { say("复制失败，请手动选中房间码。"); }
 };
+$("leaveRoom").onclick = async () => {
+  if (!token) { resetSession(); return; }
+  if (state && state.phase !== "lobby" && state.phase !== "done" && state.phase !== "aborted") {
+    try { await send("withdraw"); } catch { /* 房间已结束或网络失败，仍退出本地席位 */ }
+  }
+  resetSession();
+};
 
 $("poolFilters").onclick = event => {
   const button = event.target.closest("[data-filter]");
@@ -828,7 +860,14 @@ $("poolFilters").onclick = event => {
 
 $("pool").onclick = event => {
   const button = event.target.closest("[data-unit]");
-  if (button && state) send("nominate", button.dataset.unit);
+  if (!button || !state) return;
+  const key = button.dataset.unit;
+  if (state.phase === "free_pick") {
+    const own = state.players[String(state.seat)].roster.some(slot => slot.unit === key);
+    send(own ? "unpick" : "pick", key);
+    return;
+  }
+  send("nominate", key);
 };
 
 $("itemPool").onclick = event => {
@@ -887,13 +926,14 @@ $("phaseCard").addEventListener("change", event => {
   if (!state) return;
   if (event.target.id === "mapSelect") send("map", event.target.value);
   if (event.target.id === "randomToggle") send("random", event.target.checked);
+  if (event.target.id === "freeToggle") send("free", event.target.checked);
   if (event.target.id === "facingSelect") {
     facingChoice = event.target.value;
     if (selectedSlot !== null) send("facing", selectedSlot + "@" + facingChoice);
   }
 });
 
-const SETTING_KEYS = ["budget", "rounds", "max_units", "item_slots", "seconds", "random_units"];
+const SETTING_KEYS = ["budget", "rounds", "max_units", "item_slots", "seconds", "random_units", "free_units"];
 
 function openSettings() {
   const form = $("settingsForm"), cfg = (state && state.settings) || {};

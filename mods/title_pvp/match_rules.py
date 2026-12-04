@@ -52,10 +52,6 @@ def validate_match(rules, match):
         raise ValueError("比赛需要两支队伍。")
     first, _ = validate_team(rules, arena, 0, teams[0])
     second, _ = validate_team(rules, arena, 1, teams[1])
-    heroes = [rules["units"][slot["unit"]]["master"] for team in teams for slot in team
-              if rules["units"][slot["unit"]]["kind"] == "hero"]
-    if len(heroes) != len(set(heroes)):
-        raise ValueError("同一英雄全场只能出战一次。")
     if first & second:
         raise ValueError("双方出战格不能重叠。")
 

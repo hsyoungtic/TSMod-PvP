@@ -3,6 +3,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import secrets
+import subprocess
+import sys
 from threading import Lock, Thread
 import webbrowser
 
@@ -57,11 +59,29 @@ class MatchPicker:
                 valid = not self.state["inviting"] and any(friend["id"] == value for friend in self.state["friends"])
                 if valid:
                     self.state.update(inviting=True, invite_result="")
+            elif kind == "planner" and phase in ("choose", "room"):
+                valid = self.open_planner()
             else:
                 valid = False
-            if valid:
+            if valid and kind != "planner":
                 self.action = (kind, value)
             return valid
+
+    def open_planner(self):
+        server = Path(__file__).with_name("planner_server.py")
+        if not server.is_file():
+            return False
+        python = Path(sys.executable)
+        windowed = python.with_name("pythonw.exe")
+        try:
+            subprocess.Popen(
+                [str(windowed if windowed.is_file() else python), str(server),
+                 "--matches", str(server.with_name("matches"))],
+                cwd=str(server.parent), close_fds=True,
+            )
+        except OSError:
+            return False
+        return True
 
     def handler(self):
         picker = self

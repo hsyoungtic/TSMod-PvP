@@ -103,6 +103,7 @@ class Draft:
         self.item_slots = int(rules["draft"].get("item_slots", 0))
         self.rounds = self.max_units * 2
         self.random_units = 5
+        self.free_units = 5
         self.random_map = False
         self.items = rules["draft"]["items"]
         self.map = next(iter(rules["maps"]))
@@ -123,6 +124,7 @@ class Draft:
         self.auctions = []
         self.export_dir = False
         self.random_mode = False
+        self.free_mode = False
 
     def new_player(self):
         return dict(budget=self.budget, roster=[], items=[], ready=False)
@@ -188,6 +190,8 @@ class Draft:
 
     def available_units(self, seat):
         taken = set(self.owner)
+        if self.phase == "free_pick":
+            return [key for key in self.rules["units"] if key not in taken]
         return [key for key, unit in self.rules["units"].items()
                 if (unit["kind"] != "hero" or key not in taken) and self.can_acquire(seat, key)]
 
@@ -208,7 +212,9 @@ class Draft:
         # 停在同一个出价轮次，接受这次出价；进入下一轮后旧版本仍然拒绝。
         stale_bid = (action == "bid" and self.phase in ("unit_bid", "item_bid")
                      and data["revision"] == self.revision - 1)
-        if data["revision"] != self.revision and not stale_bid:
+        # 自选阶段双方独立点选，任何一方的选择都会推进版本号；另一方仍应能继续选。
+        stale_free = action in ("pick", "unpick") and self.phase == "free_pick"
+        if data["revision"] != self.revision and not stale_bid and not stale_free:
             raise ValueError("状态已经更新，请重试")
         if action == "start":
             self.start(seat)
@@ -234,6 +240,12 @@ class Draft:
             self.withdraw(seat)
         elif action == "random":
             self.set_random(seat, target)
+        elif action == "free":
+            self.set_free(seat, target)
+        elif action == "pick":
+            self.free_pick(seat, target)
+        elif action == "unpick":
+            self.free_unpick(seat, target)
         elif action == "settings":
             self.set_settings(seat, target)
         else:
@@ -254,6 +266,8 @@ class Draft:
         self.item_round = 0
         if self.random_mode:
             self.begin_random()
+        elif self.free_mode:
+            self.begin_free()
         else:
             self.begin_unit_round()
 
@@ -277,6 +291,8 @@ class Draft:
         self.item_slots = read("item_slots", 0, 8)
         self.seconds = read("seconds", 10, 180)
         self.random_units = read("random_units", 1, 9)
+        if "free_units" in value:
+            self.free_units = read("free_units", 1, 9)
         if "random_map" in value:
             if type(value["random_map"]) is not bool:
                 raise ValueError("random_map 无效")
@@ -285,6 +301,7 @@ class Draft:
             self.players[number]["budget"] = self.budget
         self.record(f"房主修改设置 · 金币 {self.budget} · 轮数 {self.rounds} · "
                     f"角色上限 {self.max_units} · 道具 {self.item_slots} · 随机 {self.random_units} · "
+                    f"自选 {self.free_units} · "
                     f"地图随机 {'开' if self.random_map else '关'}")
 
     def set_random(self, seat, value):
@@ -295,7 +312,67 @@ class Draft:
         if not isinstance(value, bool):
             raise ValueError("随机模式开关无效")
         self.random_mode = value
+        if value:
+            self.free_mode = False
         self.record("房主开启随机模式" if value else "房主关闭随机模式")
+
+    def set_free(self, seat, value):
+        if seat != 1:
+            raise ValueError("只有房主可以切换自选模式")
+        if self.phase != "lobby":
+            raise ValueError("开局后不能切换自选模式")
+        if not isinstance(value, bool):
+            raise ValueError("自选模式开关无效")
+        self.free_mode = value
+        if value:
+            self.random_mode = False
+        self.record("房主开启自选模式" if value else "房主关闭自选模式")
+
+    def begin_free(self):
+        count = self.free_units
+        zones = self.rules["maps"][self.map]
+        if len(zones[0]) < count or len(zones[1]) < count:
+            raise ValueError("该地图部署区放不下角色上限，请换图或调低上限")
+        for player in self.players.values():
+            player["roster"] = []
+            player["items"] = []
+            player["ready"] = False
+        self.owner = {}
+        self.unit_round = 0
+        self.item_round = 0
+        self.nominator = None
+        self.nomination = None
+        self.bids = {}
+        self.deadline = None
+        self.phase = "free_pick"
+        self.record(f"自选模式 · {self.map_name()} · 双方各 {count} 个单位")
+
+    def free_pick(self, seat, key):
+        if self.phase != "free_pick":
+            raise ValueError("当前不是自选阶段")
+        if not isinstance(key, str) or key not in self.rules["units"]:
+            raise ValueError("单位不存在")
+        if key in self.owner:
+            raise ValueError("该单位已被选走")
+        if len(self.players[seat]["roster"]) >= self.free_units:
+            raise ValueError("已经选满")
+        self.players[seat]["roster"].append(dict(unit=key, cell=None, facing=DEFAULT_FACING[seat]))
+        self.owner[key] = seat
+        self.record(f"玩家 {seat} 选择 {self.rules['units'][key]['name']}")
+        if all(len(player["roster"]) >= self.free_units for player in self.players.values()):
+            self.begin_deploy("双方自选完成，开始布阵")
+
+    def free_unpick(self, seat, key):
+        if self.phase != "free_pick":
+            raise ValueError("当前不是自选阶段")
+        roster = self.players[seat]["roster"]
+        for index, slot in enumerate(roster):
+            if slot["unit"] == key:
+                del roster[index]
+                self.owner.pop(key, None)
+                self.record(f"玩家 {seat} 取消 {self.rules['units'][key]['name']}")
+                return
+        raise ValueError("没有选择该单位")
 
     def begin_random(self):
         count = self.random_units
@@ -368,7 +445,7 @@ class Draft:
         self.item_round = 0
         self.begin_item_round()
 
-    def begin_deploy(self):
+    def begin_deploy(self, event="竞拍结束，开始布阵"):
         self.phase = "deploy"
         self.nominator = None
         self.nomination = None
@@ -376,7 +453,7 @@ class Draft:
         self.deadline = None
         for player in self.players.values():
             player["ready"] = False
-        self.record("竞拍结束，开始布阵")
+        self.record(event)
 
     def nominate(self, seat, key):
         if self.phase not in ("unit_nominate", "item_nominate"):
@@ -650,8 +727,11 @@ class Draft:
             teams.append([dict(unit=slot["unit"], cell=slot["cell"], facing=slot["facing"])
                           for slot in roster])
         match = dict(version=self.rules["version"], map=self.map, teams=teams)
-        validate_match(self.rules, match)
-        profile = game_profile(self.rules, match)
+        limit = (self.free_units if self.free_mode
+                 else self.random_units if self.random_mode else self.max_units)
+        rules = dict(self.rules, max_units=limit)
+        validate_match(rules, match)
+        profile = game_profile(rules, match)
         draft = dict(
             version=1,
             map=self.map,
@@ -690,6 +770,8 @@ class Draft:
             phase=self.phase,
             revision=self.revision,
             random_mode=self.random_mode,
+            free_mode=self.free_mode,
+            free_units=self.free_units,
             title=self.map_name(),
             map=self.map,
             maps=[dict(key=key, name=arena.get("name", key))
@@ -705,6 +787,7 @@ class Draft:
             settings=dict(budget=self.budget, rounds=self.rounds, max_units=self.max_units,
                           item_slots=self.item_slots, seconds=self.seconds,
                           random_units=self.random_units,
+                          free_units=self.free_units,
                           random_map=self.random_map),
             unit_round=self.unit_round,
             item_round=self.item_round,
@@ -821,11 +904,18 @@ def serve(draft, port, listen="127.0.0.1", context=None, export_dir=None, stop=N
                     with state_lock:
                         self.session()
                         files = draft.export_files()
+                        if export_dir is not None:
+                            export_dir.mkdir(parents=True, exist_ok=True)
+                            for name, data in files.items():
+                                (export_dir / name).write_bytes(data)
                 except PermissionError as error:
                     self.reply(401, {"error": str(error)})
                     return
                 except ValueError as error:
                     self.reply(400, {"error": str(error)})
+                    return
+                except OSError as error:
+                    self.reply(503, {"error": str(error)})
                     return
                 buffer = BytesIO()
                 with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -902,7 +992,8 @@ def main():
     parser.add_argument("--seconds", type=int, default=None, help="每轮竞价时限（秒）")
     parser.add_argument("--cert", type=Path)
     parser.add_argument("--key", type=Path)
-    parser.add_argument("--export-dir", type=Path, help="房主导出时直接写入该目录")
+    parser.add_argument("--export-dir", type=Path, default=HERE / "matches",
+                        help="房主导出时直接写入该目录（默认为本目录下的 matches）")
     args = parser.parse_args()
     try:
         address = ip_address(args.listen)

@@ -1,4 +1,5 @@
 """Two-player title PvP deployment editor for the Windows test build."""
+import argparse
 import json
 from pathlib import Path
 import tkinter as tk
@@ -23,8 +24,9 @@ PARSEC_HOSTING = "https://support.parsec.app/hc/en-us/articles/32381747079572-Ho
 
 
 class Planner:
-    def __init__(self, root, rules):
+    def __init__(self, root, rules, matches_dir=None):
         self.root, self.rules = root, rules
+        self.matches_dir = Path(matches_dir) if matches_dir else DIRECTORY / "matches"
         self.teams = [[], []]
         self.arenas = {arena["name"]: key for key, arena in rules["arenas"].items()}
         self.arena = tk.StringVar(value=next(iter(self.arenas.values())))
@@ -49,6 +51,7 @@ class Planner:
         header.grid(row=0, column=0, columnspan=2, sticky="ew")
         ttk.Label(header, text="对战布阵", style="Title.TLabel").pack(side="left")
         ttk.Button(header, text="导出对局", command=self.export, style="Gold.TButton").pack(side="right")
+        ttk.Button(header, text="存入对局库", command=self.store).pack(side="right", padx=(8, 0))
         ttk.Button(header, text="打开对局", command=self.load).pack(side="right", padx=(8, 0))
         ttk.Button(header, text="远程共玩", command=self.remote_play).pack(side="right", padx=8)
         picker = ttk.Combobox(header, textvariable=self.arena_name, values=tuple(self.arenas),
@@ -287,11 +290,6 @@ class Planner:
         else:
             team = self.teams[self.side.get()]
             unit = self.unit.get()
-            if self.rules["units"][unit]["kind"] == "hero" and any(
-                slot["unit"] == unit for roster in self.teams for slot in roster
-            ):
-                self.status.set("同一英雄全场只能出战一次。")
-                return
             cost = sum(self.rules["units"][slot["unit"]]["price"] for slot in team)
             if len(team) >= team_limit(self.rules, self.arena.get(), side):
                 self.status.set("已达到本地图出战人数上限。")
@@ -339,15 +337,36 @@ class Planner:
         self.refresh()
         self.status.set(f"已打开 {Path(filename).name}")
 
-    def export(self):
+    def build_match(self):
         match = {"version": self.rules["version"], "map": self.arena.get(), "teams": self.teams}
+        funds = [value.get().strip() for value in self.battle_funds]
+        if any(funds):
+            if not all(value.isascii() and value.isdecimal() and len(value) <= 6 for value in funds):
+                raise ValueError("请填写双方起始战斗余额，或将两项都留空。")
+            match["battle_funds"] = list(map(int, funds))
+        return match, game_profile(self.rules, match)
+
+    def store(self):
         try:
-            funds = [value.get().strip() for value in self.battle_funds]
-            if any(funds):
-                if not all(value.isascii() and value.isdecimal() and len(value) <= 6 for value in funds):
-                    raise ValueError("请填写双方起始战斗余额，或将两项都留空。")
-                match["battle_funds"] = list(map(int, funds))
-            profile = game_profile(self.rules, match)
+            match, _ = self.build_match()
+        except ValueError as error:
+            messagebox.showerror("无法导出", str(error), parent=self.root)
+            return
+        manifest = self.matches_dir / "TSMod_TitlePvP.match.json"
+        if manifest.exists() and not messagebox.askyesno(
+                "覆盖已有配置", "用当前对局替换对局库里的配置？", parent=self.root):
+            return
+        try:
+            self.matches_dir.mkdir(parents=True, exist_ok=True)
+            manifest.write_text(json.dumps(match, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError as error:
+            messagebox.showerror("导出失败", str(error), parent=self.root)
+            return
+        self.status.set(f"已存入对局库：{manifest}")
+
+    def export(self):
+        try:
+            match, profile = self.build_match()
         except ValueError as error:
             messagebox.showerror("无法导出", str(error), parent=self.root)
             return
@@ -375,6 +394,9 @@ class Planner:
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="三角战略 · 对战布阵布局器")
+    parser.add_argument("--matches", type=Path, help="「存入对局库」的目标目录（默认为本目录下 matches）")
+    args = parser.parse_args()
     root = tk.Tk()
-    Planner(root, json.loads((DIRECTORY / "deployment.json").read_text(encoding="utf-8")))
+    Planner(root, json.loads((DIRECTORY / "deployment.json").read_text(encoding="utf-8")), args.matches)
     root.mainloop()

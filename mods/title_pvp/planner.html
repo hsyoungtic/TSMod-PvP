@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>三角战略 · 对战布阵</title>
+<style>
+:root{
+  color-scheme:dark;
+  --ink:#10171b;--ink2:#182226;--ink3:#223036;
+  --paper:#eee3c9;--paper2:#e4d6b6;--paper3:#d6c197;
+  --sea:#1f5f5a;--sea2:#2c7a72;--seal:#a53a2b;--seal2:#c6563f;
+  --gold:#c9a55c;--muted:#766f60;--line:#c6b184;--hair:#35464d;
+  --f-display:"Baskerville","Palatino Linotype","Noto Serif SC","Source Han Serif SC","Songti SC",serif;
+  --f-body:"Iowan Old Style","Palatino Linotype","Noto Serif SC","Source Han Serif SC","Songti SC",serif;
+  --f-num:"Cascadia Mono","Consolas","SFMono-Regular",monospace;
+  --cell:34px;
+}
+*{box-sizing:border-box}
+html{background:#0b1113}
+body{
+  margin:0;color:var(--paper);font:16px/1.55 var(--f-body);
+  background:
+    radial-gradient(circle at 12% -10%, rgba(60,96,104,.5), transparent 46%),
+    radial-gradient(circle at 90% 8%, rgba(90,64,42,.32), transparent 40%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.014) 0 1px, transparent 1px 4px),
+    linear-gradient(165deg,#0d1417,#111b1f 52%,#0a1012);
+  min-height:100vh;
+}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border-radius:2px}
+button:disabled{cursor:not-allowed;opacity:.45}
+:focus-visible{outline:2px solid var(--seal2);outline-offset:2px}
+[hidden]{display:none!important}
+.shell{max-width:1500px;margin:0 auto;padding:22px 26px 48px;animation:arrive .55s cubic-bezier(.2,.7,.2,1) both}
+@keyframes arrive{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.shell{animation:none}*{transition:none!important}}
+
+.masthead{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:20px;align-items:end;
+  padding-bottom:14px;border-bottom:1px solid var(--hair)}
+.brandmark{width:54px;height:54px;display:grid;place-items:center;color:var(--paper);
+  border:1px solid var(--gold);position:relative;font:700 13px/1 var(--f-num);letter-spacing:.12em;
+  background:linear-gradient(145deg,#1d2b31,#121b1f)}
+.brandmark::after{content:"";position:absolute;inset:5px;border:1px solid rgba(201,165,92,.45)}
+.masthead h1{margin:0;font-family:var(--f-display);font-weight:600;font-size:clamp(26px,3.2vw,40px);
+  letter-spacing:.02em;line-height:1.1;color:#f2e7cd}
+.masthead p{margin:6px 0 0;color:#a9b4b4;font-size:14px;max-width:62ch}
+.roomstrip{display:flex;align-items:center;gap:10px;border:1px solid var(--hair);
+  background:rgba(9,14,16,.55);padding:7px 10px}
+.roomstrip span{font-size:12px;color:#94a1a2}
+.roomstrip b{font-family:var(--f-num);font-size:13px;color:var(--gold);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.error{margin:14px 0 0;min-height:24px;color:#ffb4a5;font-size:14px}
+.error:not(:empty){border-left:3px solid var(--seal2);padding-left:10px}
+.error.okmsg{color:#9fd8bd;border-left-color:#4f8f72}
+
+.game{display:grid;grid-template-columns:minmax(0,1fr) 442px;gap:18px;margin-top:18px;align-items:start}
+.map-sheet{position:relative;color:var(--ink);border:1px solid #a68f5f;
+  background:
+    radial-gradient(circle at 18% 20%, rgba(255,252,235,.6), transparent 42%),
+    repeating-linear-gradient(0deg, rgba(120,100,60,.045) 0 1px, transparent 1px 5px),
+    linear-gradient(155deg,var(--paper),var(--paper2));
+  box-shadow:0 22px 55px rgba(0,0,0,.4)}
+.map-sheet::before{content:"";position:absolute;inset:8px;border:1px solid rgba(110,86,46,.28);pointer-events:none;z-index:0}
+.mapbar{position:relative;z-index:1;display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;
+  padding:14px 20px 12px;border-bottom:1px solid rgba(110,86,46,.3)}
+.mapbar .phase{font-family:var(--f-display);font-size:21px;font-weight:600;letter-spacing:.03em}
+.mapbar .mapname{color:#756a55;font-size:13px}
+.mapbar select{margin-left:auto;border:1px solid #8f7b51;background:rgba(255,252,238,.6);padding:5px 8px;color:var(--ink)}
+.board-scroll{position:relative;z-index:1;overflow:auto;max-height:72vh;padding:20px}
+#board{display:grid;gap:2px;width:max-content;grid-auto-rows:var(--cell);margin:auto}
+.cell{width:var(--cell);height:var(--cell);padding:0;border:1px solid rgba(90,70,40,.28);
+  background:rgba(255,250,232,.3);display:flex;align-items:center;justify-content:center;
+  font-family:var(--f-num);font-size:10px;color:#6f6552;overflow:hidden;border-radius:1px;transition:background .12s}
+.cell.void{background:transparent;border-color:transparent}
+.cell.own-zone{background:rgba(31,95,90,.26);border-color:rgba(31,95,90,.5);cursor:pointer}
+.cell.enemy-zone{background:rgba(165,58,43,.22);border-color:rgba(165,58,43,.46)}
+.cell.own-zone:hover{background:rgba(31,95,90,.4)}
+.cell.occ1{background:var(--sea);border-color:#123d3a;color:#f4ead1;font-weight:700;cursor:pointer}
+.cell.occ2{background:var(--seal);border-color:#6f2118;color:#f7e8cd;font-weight:700;cursor:pointer}
+.cell.sel{outline:2px solid var(--gold);outline-offset:-2px;z-index:2}
+.cell .nm{font-size:10px;font-weight:700;line-height:1.1;text-align:center}
+.cell .ar{font-size:11px}
+.maplore{position:relative;z-index:1;display:flex;gap:18px;flex-wrap:wrap;align-items:center;
+  padding:8px 20px 14px;border-top:1px solid rgba(110,86,46,.26);color:#756a55;font-size:12px}
+.maplore i{display:inline-block;width:11px;height:11px;margin-right:5px;vertical-align:-1px;border:1px solid rgba(0,0,0,.18)}
+.maplore i.s1{background:var(--sea)}.maplore i.s2{background:var(--seal)}.maplore i.z{background:rgba(31,95,90,.26)}
+
+.console{display:flex;flex-direction:column;gap:14px}
+.sheet{color:var(--ink);padding:16px 18px;border:1px solid #a68f5f;position:relative;
+  background:
+    repeating-linear-gradient(0deg, rgba(120,100,60,.04) 0 1px, transparent 1px 5px),
+    linear-gradient(160deg,var(--paper),var(--paper2));
+  box-shadow:0 12px 30px rgba(0,0,0,.28)}
+.sheet::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--seal)}
+.sheet.quiet::before{background:var(--sea)}
+.sheet h2{margin:0;font-family:var(--f-display);font-size:20px;font-weight:600;letter-spacing:.02em}
+.sheet .sub{margin:4px 0 10px;font-size:13px;color:#71664f}
+.sheet p{margin:7px 0}
+.meta{font-size:13px;color:#6e634d;line-height:1.7}
+.meta b{font-family:var(--f-num);color:var(--ink)}
+.money{font-family:var(--f-num);font-size:18px;color:var(--seal)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{border:1px solid #8f7b51;background:rgba(255,252,238,.5);color:var(--ink);padding:8px 14px;font-weight:600}
+.btn:hover:not(:disabled){background:#f6ecd5;border-color:var(--ink)}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.btn.primary:hover:not(:disabled){background:#2a383f}
+.btn.seal{background:var(--seal);border-color:var(--seal);color:#f7ead2}
+.btn.seal:hover:not(:disabled){background:var(--seal2)}
+.btn.ghost{background:transparent}
+.btn.small{padding:5px 10px;font-size:13px;font-weight:400}
+.field{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.field select{border:1px solid #8f7b51;background:rgba(255,252,238,.6);padding:7px 9px;color:var(--ink)}
+.field input{border:1px solid #8f7b51;background:rgba(255,252,238,.7);padding:7px 9px;color:var(--ink);width:100%}
+.chip{border:1px solid #a08b5d;background:transparent;color:#6b604b;font-size:12px;padding:3px 9px}
+.chip:hover{border-color:var(--ink);color:var(--ink)}
+.chip.on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.notice{font-size:13px;color:#7a4a25;background:rgba(201,165,92,.2);border:1px solid rgba(160,120,50,.45);
+  padding:7px 9px;margin-top:10px}
+.ok{color:var(--sea);font-weight:600}
+.warn{color:var(--seal)}
+.waits{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:#6e634d}
+
+.sidetabs{display:flex;gap:8px;margin-top:4px}
+.sidetabs .btn{flex:1}
+.sidetabs .on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.roster{display:grid;gap:2px;margin-top:8px}
+.rrow{display:flex;gap:7px;align-items:center;border-bottom:1px solid rgba(110,86,46,.22);padding:4px 0;font-size:13px}
+.rrow .nm{font-weight:600}
+.rrow .arw{width:28px;border:1px solid #8f7b51;background:rgba(255,252,238,.55);color:var(--ink);font-weight:700;padding:1px 0}
+.rrow .cellno{margin-left:auto;font-family:var(--f-num);color:#6e634d;font-size:12px}
+.rrow .rm{border:0;background:transparent;color:var(--seal);font-weight:700;padding:0 4px}
+.rrow.empty{color:#8a7d63;justify-content:center}
+
+.poolblock{margin-top:4px}
+.poolhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:9px}
+.poolhead h2{margin:0;font-family:var(--f-display);font-size:18px;font-weight:600}
+.poolhead span{font-size:11px;color:#8a7d63}
+.poolgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:300px;overflow:auto;padding-right:2px}
+.unitcard{text-align:left;background:rgba(255,252,238,.45);border:1px solid #a08b5d;padding:6px 8px;color:var(--ink)}
+.unitcard:hover:not(:disabled){background:#f6ecd5;border-color:var(--ink)}
+.unitcard.picked{border-color:var(--seal);box-shadow:inset 3px 0 0 var(--seal)}
+.unitcard.used{opacity:.4}
+.unitcard .nm{display:flex;justify-content:space-between;gap:5px;align-items:baseline;font-weight:600;font-size:13px}
+.unitcard .tag{font-size:10px;font-weight:400;color:#7d7159;border:1px solid #b5a27a;padding:0 4px;border-radius:99px}
+.unitcard .price{color:var(--seal);font-family:var(--f-num)}
+@media(max-width:900px){.game{grid-template-columns:1fr}}
+</style>
+<body>
+<div class="shell">
+  <header class="masthead">
+    <div class="brandmark">布<br>阵</div>
+    <div>
+      <h1>对战布阵</h1>
+      <p>左侧点单位，再点己方部署格放置；点已放置的单位可移动，箭头可切换朝向。布好后「存入对局库」写入 matches。</p>
+    </div>
+    <div class="roomstrip"><span>对局库</span><b id="matchesTag">matches</b></div>
+  </header>
+  <div class="error" id="notice" role="status">正在读取部署规则……</div>
+  <div class="game">
+    <div class="map-sheet">
+      <div class="mapbar">
+        <span class="phase">布阵盘</span>
+        <span class="mapname" id="mapName"></span>
+        <select id="mapSelect" aria-label="选择战场"></select>
+      </div>
+      <div class="board-scroll"><div id="board"></div></div>
+      <div class="maplore">
+        <span><i class="s1"></i>玩家 1</span>
+        <span><i class="s2"></i>玩家 2</span>
+        <span id="sideTag">当前：玩家 1</span>
+        <span id="cellTag"></span>
+      </div>
+    </div>
+    <aside class="console">
+      <section class="sheet quiet">
+        <h2>布阵操作</h2>
+        <p class="sub">快速布阵按目录顺序把瑟雷诺亚到艾拉德尔放进当前玩家。</p>
+        <div class="sidetabs" id="sideTabs">
+          <button class="btn on" type="button" data-side="0">玩家 1</button>
+          <button class="btn" type="button" data-side="1">玩家 2</button>
+        </div>
+        <div class="field">
+          <span class="meta">新单位朝向</span>
+          <select id="facingSelect">
+            <option value="east">东 →</option><option value="west">西 ←</option>
+            <option value="north">北 ↑</option><option value="south">南 ↓</option>
+          </select>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="quick" type="button">快速布阵</button>
+          <button class="btn seal" id="save" type="button">存入对局库</button>
+          <button class="btn" id="download" type="button">下载 JSON</button>
+          <button class="btn ghost" id="clearSide" type="button">清空本方</button>
+        </div>
+        <div class="waits" id="counts"></div>
+      </section>
+      <section class="sheet">
+        <h2>阵容</h2>
+        <div id="roster0"></div>
+        <div id="roster1"></div>
+      </section>
+      <section class="sheet quiet poolblock">
+        <div class="poolhead"><h2>单位目录</h2><span id="poolCount"></span></div>
+        <div class="field">
+          <input id="search" type="search" placeholder="搜索单位" aria-label="搜索单位">
+          <button class="chip on" type="button" data-kind="all">全部</button>
+          <button class="chip" type="button" data-kind="hero">英雄</button>
+          <button class="chip" type="button" data-kind="soldier">小兵</button>
+        </div>
+        <div class="poolgrid" id="pool"></div>
+      </section>
+    </aside>
+  </div>
+</div>
+<script>
+const ARROWS = {north: "↑", east: "→", south: "↓", west: "←"};
+const SIDE_NAMES = ["玩家 1", "玩家 2"];
+const START_NAME = "瑟雷诺亚";
+const END_NAME = "艾拉德尔";
+const el = id => document.getElementById(id);
+let rules = null;
+let arena = null;
+let side = 0;
+let facing = "east";
+let selection = null;
+let move = null;
+let teams = [[], []];
+let query = "";
+let kind = "all";
+
+function say(message, ok = false) {
+  el("notice").textContent = message;
+  el("notice").classList.toggle("okmsg", ok);
+}
+
+function zone(sideIndex) { return rules.maps[arena][sideIndex]; }
+
+function limit() {
+  return Math.min(rules.max_units, zone(side).length);
+}
+
+function spent(sideIndex) {
+  return teams[sideIndex].reduce((sum, slot) => sum + rules.units[slot.unit].price, 0);
+}
+
+function ownerAt(cell) {
+  for (let s = 0; s < 2; s++) {
+    const index = teams[s].findIndex(slot => slot.cell === cell);
+    if (index >= 0) return {side: s, index};
+  }
+  return null;
+}
+
+function place(cell) {
+  if (!selection) { say("先在右侧单位目录里选择一个单位。"); return; }
+  const unit = rules.units[selection];
+  if (teams[side].length >= limit()) { say("已达到本地图出战人数上限。"); return; }
+  if (spent(side) + unit.price > rules.budget) { say("金币不足。"); return; }
+  teams[side].push({unit: selection, cell, facing});
+  move = null;
+  say(`已放置 ${unit.name}。`, true);
+  render();
+}
+
+function clickCell(cell) {
+  if (!zone(side).includes(cell)) { say(`请选择${SIDE_NAMES[side]}一端的部署格。`); return; }
+  const owner = ownerAt(cell);
+  if (owner) {
+    if (owner.side !== side) { say("该格被对方占用。"); return; }
+    if (move && move.side === side && move.index === owner.index) {
+      move = null;
+    } else {
+      move = owner;
+      say("已选中该单位，点一个空部署格移动。");
+    }
+    render();
+    return;
+  }
+  if (move) {
+    const slot = teams[move.side][move.index];
+    if (slot) {
+      slot.cell = cell;
+      say(`已移动到 ${cell}。`, true);
+    }
+    move = null;
+    render();
+    return;
+  }
+  place(cell);
+}
+
+function currentMatch() {
+  return {
+    version: rules.version,
+    map: arena,
+    teams: teams.map(team => team.map(slot => ({unit: slot.unit, cell: slot.cell, facing: slot.facing}))),
+  };
+}
+
+function quickDeploy() {
+  const entries = Object.entries(rules.units);
+  let first = entries.findIndex(([, unit]) => unit.name === START_NAME);
+  let last = entries.findIndex(([, unit]) => unit.name === END_NAME);
+  if (first < 0 || last < 0) { say("规则里找不到瑟雷诺亚或艾拉德尔。"); return; }
+  if (last < first) [first, last] = [last, first];
+  const preset = entries.slice(first, last + 1).filter(([, unit]) => unit.kind === "hero").map(([key]) => key);
+  const summary = [];
+  for (let s = 0; s < 2; s++) {
+    const cells = [...zone(s)].sort((a, b) => {
+      const [ax, ay] = a.split(":").map(Number), [bx, by] = b.split(":").map(Number);
+      return ay - by || ax - bx;
+    });
+    const face = s === 0 ? "east" : "west";
+    const max = Math.min(rules.max_units, zone(s).length);
+    teams[s] = [];
+    let index = 0;
+    for (const key of preset) {
+      if (index >= cells.length || teams[s].length >= max) break;
+      if (spent(s) + rules.units[key].price > rules.budget) break;
+      teams[s].push({unit: key, cell: cells[index++], facing: face});
+    }
+    summary.push(`${SIDE_NAMES[s]} ${teams[s].length} 个`);
+  }
+  move = null;
+  say(`快速布阵：${summary.join("，")}。`, true);
+  render();
+}
+
+const TERRAIN_PALETTE = ["#2b3639", "#33403a", "#3d4436", "#46402f", "#3a3f4a", "#2f3d42", "#453a33", "#3d3a45"];
+function terrainColor(value) {
+  return TERRAIN_PALETTE[Math.abs(value) % TERRAIN_PALETTE.length];
+}
+
+function renderBoard() {
+  const board = el("board");
+  const rawTerrain = rules.battlefield && rules.battlefield[arena];
+  const terrain = rawTerrain && typeof rawTerrain === "object" && !Array.isArray(rawTerrain) ? rawTerrain : {};
+  const cellSet = new Set(Object.keys(terrain));
+  for (const zoneCells of [zone(0), zone(1)]) for (const cell of zoneCells) cellSet.add(cell);
+  const cells = [...cellSet];
+  if (!cells.length) { board.innerHTML = '<p class="meta">暂无地图数据。</p>'; return; }
+  const coords = cells.map(cell => cell.split(":").map(Number));
+  const minX = Math.min(...coords.map(([x]) => x)), maxX = Math.max(...coords.map(([x]) => x));
+  const minY = Math.min(...coords.map(([, y]) => y)), maxY = Math.max(...coords.map(([, y]) => y));
+  const cols = maxX - minX + 1, rows = maxY - minY + 1;
+  const maxW = Math.max(320, board.parentElement.clientWidth - 44);
+  const maxH = Math.max(300, Math.min(window.innerHeight * 0.64, 760));
+  const size = Math.max(18, Math.min(56, Math.floor(Math.min((maxW - cols * 2) / cols, (maxH - rows * 2) / rows))));
+  board.style.setProperty("--cell", size + "px");
+  board.style.gridTemplateColumns = `repeat(${cols}, var(--cell))`;
+  board.innerHTML = "";
+  const zoneOf = {};
+  zone(0).forEach(cell => { zoneOf[cell] = 1; });
+  zone(1).forEach(cell => { zoneOf[cell] = 2; });
+  for (const cell of cells) {
+    const [x, y] = cell.split(":").map(Number);
+    const owner = ownerAt(cell), zoneSide = zoneOf[cell];
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "cell " + (zoneSide === 1 ? "own-zone" : zoneSide === 2 ? "enemy-zone" : "field");
+    button.style.gridColumn = x - minX + 1;
+    button.style.gridRow = y - minY + 1;
+    if (owner) {
+      const slot = teams[owner.side][owner.index];
+      button.classList.add(owner.side === 0 ? "occ1" : "occ2");
+      if (move && move.side === owner.side && move.index === owner.index) button.classList.add("sel");
+      button.innerHTML = `${rules.units[slot.unit].name.slice(0, 1)}<span class="ar">${ARROWS[slot.facing]}</span>`;
+      button.title = `${cell} · ${rules.units[slot.unit].name}`;
+    } else if (!zoneSide && typeof terrain[cell] === "number" && terrain[cell] !== 0) {
+      button.style.background = terrainColor(terrain[cell]);
+      button.title = `${cell} · 地形 ${terrain[cell]}`;
+    } else {
+      button.title = cell + (zoneSide ? " · 部署区" : " · 地图");
+    }
+    button.addEventListener("click", () => clickCell(cell));
+    button.addEventListener("mouseenter", () => {
+      el("cellTag").textContent = cell + (zoneSide ? ` · 玩家 ${zoneSide} 部署区` : " · 地图");
+    });
+    board.appendChild(button);
+  }
+}
+
+function renderRosters() {
+  for (let s = 0; s < 2; s++) {
+    const box = el(`roster${s}`);
+    const rows = teams[s].map((slot, index) => {
+      const unit = rules.units[slot.unit];
+      return `<div class="rrow"><span class="nm">${unit.name}</span>` +
+        `<button class="arw" type="button" data-side="${s}" data-index="${index}" title="切换朝向">${ARROWS[slot.facing]}</button>` +
+        `<span class="cellno">${slot.cell || "未部署"}</span>` +
+        `<button class="rm" type="button" data-remove="${s}:${index}" title="移除">✕</button></div>`;
+    }).join("");
+    box.innerHTML = `<p class="meta"><b>${SIDE_NAMES[s]}</b> · ${teams[s].length}/${limit()} 人 · ` +
+      `剩余 <span class="money">${rules.budget - spent(s)}</span> 金币</p>` +
+      `<div class="roster">${rows || '<div class="rrow empty">尚未放置单位</div>'}</div>`;
+    box.querySelectorAll("[data-remove]").forEach(button => {
+      button.addEventListener("click", () => {
+        const [seat, index] = button.dataset.remove.split(":").map(Number);
+        teams[seat].splice(index, 1);
+        move = null;
+        render();
+      });
+    });
+    box.querySelectorAll(".arw").forEach(button => {
+      button.addEventListener("click", () => {
+        const order = ["east", "south", "west", "north"];
+        const slot = teams[Number(button.dataset.side)][Number(button.dataset.index)];
+        slot.facing = order[(order.indexOf(slot.facing) + 1) % 4];
+        render();
+      });
+    });
+  }
+}
+
+function renderPool() {
+  const rows = Object.entries(rules.units).filter(([, unit]) => {
+    if (kind !== "all" && unit.kind !== kind) return false;
+    const text = unit.name;
+    return !query || text.includes(query);
+  });
+  el("poolCount").textContent = `${rows.length} 个 · 选中 ${selection ? rules.units[selection].name : "无"}`;
+  el("pool").innerHTML = rows.map(([key, unit]) => {
+    const picked = key === selection;
+    return `<button class="unitcard${picked ? " picked" : ""}" type="button" data-unit="${key}">` +
+      `<span class="nm"><span>${unit.name}</span><span class="tag">${unit.kind === "hero" ? "英雄" : "小兵"}</span></span>` +
+      `<span class="price">${unit.price} 金币</span></button>`;
+  }).join("");
+  el("pool").querySelectorAll("[data-unit]").forEach(button => {
+    button.addEventListener("click", () => {
+      selection = button.dataset.unit;
+      move = null;
+      say(`已选择 ${rules.units[selection].name}，点${SIDE_NAMES[side]}部署格放置。`);
+      renderPool();
+    });
+  });
+}
+
+function render() {
+  el("mapName").textContent = rules.arenas[arena] ? rules.arenas[arena].name : arena;
+  el("sideTag").textContent = `当前：${SIDE_NAMES[side]}`;
+  el("sideTabs").querySelectorAll("[data-side]").forEach(button => {
+    button.classList.toggle("on", Number(button.dataset.side) === side);
+  });
+  el("counts").innerHTML = [0, 1].map(s =>
+    `<span>${SIDE_NAMES[s]} ${teams[s].length}/${Math.min(rules.max_units, zone(s).length)} 人</span>`).join("");
+  renderBoard();
+  renderRosters();
+  renderPool();
+}
+
+async function boot() {
+  try {
+    const response = await fetch("rules", {cache: "no-store"});
+    if (!response.ok) throw new Error(response.status);
+    rules = await response.json();
+    arena = Object.keys(rules.maps)[0];
+    for (const [key, info] of Object.entries(rules.arenas || {})) {
+      const option = document.createElement("option");
+      option.value = key;
+      option.textContent = info.name || key;
+      el("mapSelect").appendChild(option);
+    }
+    el("mapSelect").value = arena;
+    say("选择单位后点部署格放置；布好后存入对局库。");
+    render();
+  } catch (error) {
+    say(`读取部署规则失败：${error.message}`);
+  }
+}
+
+el("mapSelect").addEventListener("change", event => {
+  arena = event.target.value;
+  teams = [[], []];
+  move = null;
+  say("已换图，请重新布阵。");
+  render();
+});
+el("sideTabs").addEventListener("click", event => {
+  const button = event.target.closest("[data-side]");
+  if (!button) return;
+  side = Number(button.dataset.side);
+  facing = side === 0 ? "east" : "west";
+  el("facingSelect").value = facing;
+  move = null;
+  render();
+});
+el("facingSelect").addEventListener("change", event => { facing = event.target.value; });
+el("search").addEventListener("input", event => { query = event.target.value.trim(); renderPool(); });
+document.querySelectorAll("[data-kind]").forEach(button => {
+  button.addEventListener("click", () => {
+    kind = button.dataset.kind;
+    document.querySelectorAll("[data-kind]").forEach(other => other.classList.toggle("on", other === button));
+    renderPool();
+  });
+});
+el("quick").addEventListener("click", quickDeploy);
+el("clearSide").addEventListener("click", () => {
+  teams[side] = [];
+  move = null;
+  say(`已清空${SIDE_NAMES[side]}。`);
+  render();
+});
+el("download").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(currentMatch(), null, 2)], {type: "application/json"});
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "TSMod_TitlePvP.match.json";
+  link.click();
+  URL.revokeObjectURL(link.href);
+});
+el("save").addEventListener("click", async () => {
+  el("save").disabled = true;
+  try {
+    const response = await fetch("save", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(currentMatch()),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || response.status);
+    say(`已存入对局库：${data.path}`, true);
+  } catch (error) {
+    say(`存入失败：${error.message}`);
+  } finally {
+    el("save").disabled = false;
+  }
+});
+boot();
+</script>
+</body>
+</html>

@@ -144,15 +144,6 @@ function validateMatch(rules, match) {
   }
   const first = validateTeam(rules, arena, 0, teams[0]);
   const second = validateTeam(rules, arena, 1, teams[1]);
-  const heroes = [];
-  for (const team of teams) {
-    for (const slot of team) {
-      if (rules.units[slot.unit].kind === 'hero') heroes.push(rules.units[slot.unit].master);
-    }
-  }
-  if (heroes.length !== new Set(heroes).size) {
-    throw new ValueError('同一英雄全场只能出战一次。');
-  }
   for (const cell of first.occupied) {
     if (second.occupied.has(cell)) throw new ValueError('双方出战格不能重叠。');
   }
@@ -259,6 +250,7 @@ class Draft {
     this.itemSlots = Math.trunc(rules.draft.item_slots ?? 0);
     this.rounds = this.maxUnits * 2;
     this.randomUnits = 5;
+    this.freeUnits = 5;
     this.randomMap = false;
     this.items = rules.draft.items;
     this.map = Object.keys(rules.maps)[0];
@@ -282,6 +274,7 @@ class Draft {
     this.auctions = [];
     this.exportDir = false;
     this.randomMode = false;
+    this.freeMode = false;
   }
 
   newPlayer() {
@@ -360,6 +353,9 @@ class Draft {
 
   availableUnits(seat) {
     const taken = new Set(Object.keys(this.owner));
+    if (this.phase === 'free_pick') {
+      return Object.keys(this.rules.units).filter((key) => !taken.has(key));
+    }
     return Object.entries(this.rules.units)
       .filter(([key, unit]) => (unit.kind !== 'hero' || !taken.has(key)) && this.canAcquire(seat, key))
       .map(([key]) => key);
@@ -388,7 +384,9 @@ class Draft {
     // 停在同一个出价轮次，接受这次出价；进入下一轮后旧版本仍然拒绝。
     const staleBid = action === 'bid' && (this.phase === 'unit_bid' || this.phase === 'item_bid')
       && data.revision === this.revision - 1;
-    if (data.revision !== this.revision && !staleBid) {
+    // 自选阶段双方独立点选，任何一方的选择都会推进版本号；另一方仍应能继续选。
+    const staleFree = (action === 'pick' || action === 'unpick') && this.phase === 'free_pick';
+    if (data.revision !== this.revision && !staleBid && !staleFree) {
       throw new ValueError('状态已经更新，请重试');
     }
     switch (action) {
@@ -404,6 +402,9 @@ class Draft {
       case 'reset': this.reset(seat); break;
       case 'withdraw': this.withdraw(seat); break;
       case 'random': this.setRandom(seat, target); break;
+      case 'free': this.setFree(seat, target); break;
+      case 'pick': this.freePick(seat, target); break;
+      case 'unpick': this.freeUnpick(seat, target); break;
       case 'settings': this.setSettings(seat, target); break;
       default: throw new ValueError('未知指令');
     }
@@ -424,6 +425,7 @@ class Draft {
     this.unitRound = 0;
     this.itemRound = 0;
     if (this.randomMode) this.beginRandom();
+    else if (this.freeMode) this.beginFree();
     else this.beginUnitRound();
   }
 
@@ -444,6 +446,7 @@ class Draft {
     this.itemSlots = read('item_slots', 0, 8);
     this.seconds = read('seconds', 10, 180);
     this.randomUnits = read('random_units', 1, 9);
+    if ('free_units' in value) this.freeUnits = read('free_units', 1, 9);
     if ('random_map' in value) {
       if (typeof value.random_map !== 'boolean') throw new ValueError('random_map 无效');
       this.randomMap = value.random_map;
@@ -457,7 +460,62 @@ class Draft {
     if (this.phase !== 'lobby') throw new ValueError('竞拍开始后不能切换随机模式');
     if (typeof value !== 'boolean') throw new ValueError('随机模式开关无效');
     this.randomMode = value;
+    if (value) this.freeMode = false;
     this.record(value ? '房主开启随机模式' : '房主关闭随机模式');
+  }
+
+  setFree(seat, value) {
+    if (seat !== 1) throw new ValueError('只有房主可以切换自选模式');
+    if (this.phase !== 'lobby') throw new ValueError('开局后不能切换自选模式');
+    if (typeof value !== 'boolean') throw new ValueError('自选模式开关无效');
+    this.freeMode = value;
+    if (value) this.randomMode = false;
+    this.record(value ? '房主开启自选模式' : '房主关闭自选模式');
+  }
+
+  beginFree() {
+    const count = this.freeUnits;
+    const zones = this.rules.maps[this.map];
+    if (zones[0].length < count || zones[1].length < count) {
+      throw new ValueError('该地图部署区放不下自选人数，请换图或调低自选人数');
+    }
+    for (const player of Object.values(this.players)) {
+      player.roster = [];
+      player.items = [];
+      player.ready = false;
+    }
+    this.owner = {};
+    this.unitRound = 0;
+    this.itemRound = 0;
+    this.nominator = null;
+    this.nomination = null;
+    this.bids = {};
+    this.deadline = null;
+    this.phase = 'free_pick';
+    this.record(`自选模式 · ${this.mapName()} · 双方各 ${count} 个单位`);
+  }
+
+  freePick(seat, key) {
+    if (this.phase !== 'free_pick') throw new ValueError('当前不是自选阶段');
+    if (typeof key !== 'string' || !(key in this.rules.units)) throw new ValueError('单位不存在');
+    if (key in this.owner) throw new ValueError('该单位已被选走');
+    if (this.players[seat].roster.length >= this.freeUnits) throw new ValueError('已经选满');
+    this.players[seat].roster.push({ unit: key, cell: null, facing: DEFAULT_FACING[seat] });
+    this.owner[key] = seat;
+    this.record(`玩家 ${seat} 选择 ${this.rules.units[key].name}`);
+    if (Object.values(this.players).every((player) => player.roster.length >= this.freeUnits)) {
+      this.beginDeploy('双方自选完成，开始布阵');
+    }
+  }
+
+  freeUnpick(seat, key) {
+    if (this.phase !== 'free_pick') throw new ValueError('当前不是自选阶段');
+    const roster = this.players[seat].roster;
+    const index = roster.findIndex((slot) => slot.unit === key);
+    if (index < 0) throw new ValueError('没有选择该单位');
+    roster.splice(index, 1);
+    delete this.owner[key];
+    this.record(`玩家 ${seat} 取消 ${this.rules.units[key].name}`);
   }
 
   beginRandom() {
@@ -541,14 +599,14 @@ class Draft {
     this.beginItemRound();
   }
 
-  beginDeploy() {
+  beginDeploy(event = '竞拍结束，开始布阵') {
     this.phase = 'deploy';
     this.nominator = null;
     this.nomination = null;
     this.bids = {};
     this.deadline = null;
     for (const player of Object.values(this.players)) player.ready = false;
-    this.record('竞拍结束，开始布阵');
+    this.record(event);
   }
 
   nominate(seat, key) {
@@ -839,8 +897,10 @@ class Draft {
       unit: slot.unit, cell: slot.cell, facing: slot.facing,
     })));
     const match = { version: this.rules.version, map: this.map, teams };
-    validateMatch(this.rules, match);
-    const profile = gameProfile(this.rules, match);
+    const limit = this.freeMode ? this.freeUnits : this.randomMode ? this.randomUnits : this.maxUnits;
+    const rules = { ...this.rules, max_units: limit };
+    validateMatch(rules, match);
+    const profile = gameProfile(rules, match);
     const draft = {
       version: 1,
       map: this.map,
@@ -919,6 +979,8 @@ class Draft {
       phase: this.phase,
       revision: this.revision,
       random_mode: this.randomMode,
+      free_mode: this.freeMode,
+      free_units: this.freeUnits,
       title: this.mapName(),
       map: this.map,
       maps: Object.entries(this.rules.arenas).map(([key, arena]) => ({ key, name: arena.name ?? key })),
@@ -937,6 +999,7 @@ class Draft {
         item_slots: this.itemSlots,
         seconds: this.seconds,
         random_units: this.randomUnits,
+        free_units: this.freeUnits,
         random_map: this.randomMap,
       },
       unit_round: this.unitRound,

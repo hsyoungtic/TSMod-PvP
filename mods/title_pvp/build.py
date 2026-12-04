@@ -278,7 +278,8 @@ def main():
         animation_attack_probe = {"skill": skill, "clips": clips, "hit": options.animation_hit_probe,
                                   "hitDelay": options.animation_hit_delay_ms / 1000}
     (out / "deployment.json").write_text(json.dumps(rules, indent=2), encoding="utf-8")
-    for name in ("planner.py", "match_rules.py", "match_picker.py", "match_picker.html",
+    for name in ("planner.py", "planner.html", "planner_server.py", "打开布局器.cmd",
+                 "match_rules.py", "match_picker.py", "match_picker.html",
                  "sync_match.py", "sync_match.html",
                  "draft_server.py", "draft.html",
                  "steam_native.py", "steam_pvp.py", "steam_game.py", "optional_host.py", "terrain_lab.py",
