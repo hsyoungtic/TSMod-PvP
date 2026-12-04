@@ -3,7 +3,9 @@ import json
 from pathlib import Path
 import re
 import secrets
+import shutil
 import time
+import zipfile
 
 from field_objects import encode_objects
 from match_picker import MatchPicker
@@ -44,7 +46,72 @@ def atomic(path, value, encoding="ascii"):
     temporary.replace(path)
 
 
-def choose_game_match(game_dir, initial, make_match, *, picker, rules, directory=None, guest_dir=None, pump=None):
+class DraftWait:
+    """Poll the Downloads folder for an archive exported by the local draft page."""
+
+    def __init__(self, downloads, handoff):
+        self.downloads = Path(downloads)
+        self.handoff = Path(handoff)
+        self.started = time.time()
+        self.next_check = 0.0
+        self.seen = set()
+
+    def poll(self):
+        now = time.time()
+        if now < self.next_check:
+            return None
+        self.next_check = now + 1.0
+        if not self.downloads.is_dir():
+            return None
+        archives = []
+        for archive in self.downloads.glob("TSMod_TitlePvP*.zip"):
+            try:
+                stat = archive.stat()
+            except OSError:
+                continue
+            if stat.st_size > 0 and stat.st_mtime >= self.started - 10:
+                archives.append((stat.st_mtime, archive))
+        for _, archive in sorted(archives, reverse=True):
+            if archive in self.seen:
+                continue
+            try:
+                setup = self.extract(archive)
+            except (OSError, ValueError, zipfile.BadZipFile):
+                self.seen.add(archive)
+                continue
+            if setup is not None:
+                return setup
+        return None
+
+    def extract(self, archive):
+        # Wait for the browser to finish writing before reading the archive.
+        size = archive.stat().st_size
+        time.sleep(0.2)
+        if archive.stat().st_size != size:
+            return None
+        if self.handoff.exists():
+            shutil.rmtree(self.handoff)
+        self.handoff.mkdir(parents=True)
+        root = self.handoff.resolve()
+        with zipfile.ZipFile(archive) as zipped:
+            for member in zipped.infolist():
+                target = (root / member.filename).resolve()
+                if root != target and root not in target.parents:
+                    continue
+                if member.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(zipped.read(member))
+        match = next(self.handoff.rglob("TSMod_TitlePvP.match.json"), None)
+        if match is None:
+            self.seen.add(archive)
+            return None
+        return json.loads(match.read_text(encoding="utf-8-sig"))
+
+
+def choose_game_match(game_dir, initial, make_match, *, picker, rules, directory=None, guest_dir=None, pump=None,
+                      draft=None):
     if directory is not None and not directory.is_dir():
         raise ValueError(f"Match directory does not exist: {directory}")
     paths = [initial.resolve()]
@@ -81,6 +148,10 @@ def choose_game_match(game_dir, initial, make_match, *, picker, rules, directory
             action = picker.take_action()
             if action is not None:
                 return choices[action[1]]
+            if draft is not None:
+                setup = draft.poll()
+                if setup is not None:
+                    return setup, make_match(setup)
             if pump is not None:
                 pump()
             time.sleep(0.05)

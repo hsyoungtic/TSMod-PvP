@@ -19,8 +19,7 @@ param(
     [switch]$ChooseMatch,
     [string]$MatchDirectory,
     [switch]$NoDraft,
-    [string]$DraftUrl = 'https://37njhcia072r01wwk6l.traesite.cn',
-    [int]$DraftTimeoutMinutes = 180,
+    [string]$DraftUrl = 'https://37njhcia072r01wwk6l.traesite.cn/',
     [switch]$StatusBridge,
     [switch]$BuffRead,
     [switch]$SkillBridge,
@@ -191,45 +190,18 @@ if ($MatchDirectory) {
     }
     $matchMenuOptions += '--match-directory', $matchDirectoryPath
 }
-$running = Get-Process 'TRIANGLE_STRATEGY-Win64-Shipping' -ErrorAction SilentlyContinue
-if ($running) {
-    throw '检测到游戏已在运行。请先关闭所有 Triangle Strategy 窗口再启动。'
-}
-
+$draftOptions = @()
 if ($useDraft) {
     $downloads = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
     if (-not $downloads -or -not (Test-Path -LiteralPath $downloads)) {
         $downloads = Join-Path $env:USERPROFILE 'Downloads'
     }
-    $started = Get-Date
-    Start-Process $DraftUrl
-    Write-Host "已打开竞价页面：$DraftUrl" -ForegroundColor Cyan
-    Write-Host '完成竞价或随机开局后点「下载 ZIP」，脚本会自动提取对局并启动游戏；加 -NoDraft 可恢复本地选择页。' -ForegroundColor DarkGray
-    $deadline = $started.AddMinutes($DraftTimeoutMinutes)
-    $archive = $null
-    while ((Get-Date) -lt $deadline) {
-        $candidate = Get-ChildItem -LiteralPath $downloads -Filter 'TSMod_TitlePvP*.zip' -File -ErrorAction SilentlyContinue |
-            Where-Object { $_.LastWriteTime -ge $started.AddSeconds(-10) } |
-            Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if ($candidate -and $candidate.Length -gt 0) {
-            $size = $candidate.Length
-            Start-Sleep -Seconds 2
-            $stable = Get-Item -LiteralPath $candidate.FullName -ErrorAction SilentlyContinue
-            if ($stable -and $stable.Length -eq $size) { $archive = $stable; break }
-        }
-        Start-Sleep -Seconds 2
-    }
-    if (-not $archive) { throw "等待竞价导出超时（$DraftTimeoutMinutes 分钟）" }
-    $handoff = Join-Path $PSScriptRoot 'build\draft_handoff'
-    Remove-Item -Recurse -Force $handoff -ErrorAction SilentlyContinue
-    Expand-Archive -LiteralPath $archive.FullName -DestinationPath $handoff -Force
-    $matchFile = Get-ChildItem -LiteralPath $handoff -Filter 'TSMod_TitlePvP.match.json' -Recurse |
-        Select-Object -First 1
-    if (-not $matchFile) { throw '竞价压缩包里没有 TSMod_TitlePvP.match.json' }
-    $Match = $matchFile.FullName
-    $showMatchMenu = $false
-    $matchMenuOptions = @()
-    Write-Host "已读取竞价对局：$($archive.Name)" -ForegroundColor Green
+    $draftOptions = @('--draft-url', $DraftUrl, '--draft-downloads', $downloads,
+                      '--draft-handoff', (Join-Path $PSScriptRoot 'build\draft_handoff'))
+}
+$running = Get-Process 'TRIANGLE_STRATEGY-Win64-Shipping' -ErrorAction SilentlyContinue
+if ($running) {
+    throw '检测到游戏已在运行。请先关闭所有 Triangle Strategy 窗口再启动。'
 }
 
 if (-not $steamPeer) {
@@ -355,11 +327,16 @@ if ($steamMode) {
         $runtimeOptions = $hostOptions
         $steamOptions = @('host', $matchPath, '--game-dir', $hostBin, '--all-skills')
         $steamOptions += $matchMenuOptions
+        $steamOptions += $draftOptions
         if ($SteamInviteFriend) { $steamOptions += '--invite-friend', "$SteamInviteFriend" }
     } else {
         $runtimeOptions = $guestOptions
         $steamOptions = @('join', '--game-dir', $guestBin, '--all-skills')
         if ($SteamGuest) { $steamOptions += '--invite' } else { $steamOptions += "$SteamLobby" }
+    }
+    if ($useDraft) {
+        Write-Host "本地选图页会提供「打开竞价网页」入口：$DraftUrl" -ForegroundColor Cyan
+        Write-Host '竞价完成后点「下载 ZIP」，本窗口会自动读取。' -ForegroundColor DarkGray
     }
     Write-Host '启动 Steam 全技能隔离运行时，请保持本窗口运行。' -ForegroundColor Cyan
     py mods/tavern_pvp/lab/lab.py launch title-pvp --test-pak $pakPath @runtimeOptions

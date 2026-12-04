@@ -60,6 +60,8 @@ input, select, button { font: inherit }
 .action:disabled { opacity: .48; cursor: default }
 .action:focus-visible { outline-color: #252319 }
 .detail .action { margin-top: auto }
+.draft { margin-top: 14px }
+.draft a { display: inline-block; text-decoration: none }
 .room { margin-top: 20px; padding: 20px; display: grid; gap: 16px; max-width: 630px }
 .room-form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
 .room-form select { flex: 1 1 220px }
@@ -76,6 +78,7 @@ input, select, button { font: inherit }
 <body>
 <main>
   <h1 id="heading">选择对局存档</h1>
+  <p id="draft" class="draft" hidden><a id="draft-link" class="action" target="_blank" rel="noopener noreferrer">打开竞价网页</a></p>
   <div id="picker" class="picker" hidden>
     <section class="panel records" aria-label="对局存档">
       <div class="search"><input id="filter" type="search" placeholder="搜索存档、地图或角色" aria-label="搜索存档、地图或角色"></div>
@@ -160,6 +163,9 @@ function renderList() {
 }
 
 function render(state) {
+  const draft = state.draftUrl || "";
+  el("draft").hidden = !draft;
+  if (draft) el("draft-link").href = draft;
   if (state.phase !== phase) {
     phase = state.phase;
     el("picker").hidden = phase !== "choose";

@@ -13,7 +13,7 @@ import time
 
 from steam_native import DLL, Steam, find_dll
 from steam_game import (
-    ALL_SKILLS_MATCH_OPTIONS, EXE, MATCH_OPTIONS, PROFILE, GameBridge, MatchPicker, atomic,
+    ALL_SKILLS_MATCH_OPTIONS, EXE, MATCH_OPTIONS, PROFILE, DraftWait, GameBridge, MatchPicker, atomic,
     choose_game_match, verify_all_skills_runtime,
 )
 from sync_match import Match, serve
@@ -260,6 +260,12 @@ def main():
                                           help="select a saved match on the local host page")
     commands.choices["host"].add_argument("--match-directory", type=Path,
                                           help="include additional saved match JSON files")
+    commands.choices["host"].add_argument("--draft-url",
+                                          help="show a button on the local picker that opens this draft page")
+    commands.choices["host"].add_argument("--draft-downloads", type=Path, default=Path.home() / "Downloads",
+                                          help="folder watched for the exported draft archive")
+    commands.choices["host"].add_argument("--draft-handoff", type=Path, default=Path.cwd() / "build" / "draft_handoff",
+                                          help="folder used to unpack the exported draft archive")
     commands.choices["join"].add_argument("--invite", action="store_true", help="wait for a Steam lobby invitation")
     commands.choices["host"].add_argument("--native-attack", action="store_true")
     commands.choices["host"].add_argument("--engine-order", action="store_true")
@@ -317,8 +323,10 @@ def main():
     choose_match = args.mode == "host" and (args.choose_match or args.match_directory is not None)
     if choose_match and (args.probe or not args.game_dir):
         parser.error("the saved-match list requires an isolated game runtime")
+    if args.mode == "host" and args.draft_url and not choose_match:
+        parser.error("--draft-url requires --choose-match")
     try:
-        page = MatchPicker() if args.mode == "host" and args.game_dir else nullcontext()
+        page = MatchPicker(draft_url=args.draft_url) if args.mode == "host" and args.game_dir else nullcontext()
         with Steam(resolve_dll(args.dll)) as steam, page as picker:
             if args.mode == "host":
                 setup_data = None
@@ -336,9 +344,10 @@ def main():
                         return Match(rules, setup, 60, original=bool(args.game_dir), **options)
 
                     if choose_match:
+                        draft = DraftWait(args.draft_downloads, args.draft_handoff) if args.draft_url else None
                         setup, match = choose_game_match(args.game_dir, args.match, make_match,
                                                          picker=picker, rules=rules, directory=args.match_directory,
-                                                         pump=steam.callbacks)
+                                                         pump=steam.callbacks, draft=draft)
                     else:
                         setup = json.loads(args.match.read_bytes())
                         match = make_match(setup)

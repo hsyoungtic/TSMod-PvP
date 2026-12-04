@@ -8,9 +8,11 @@ import webbrowser
 
 
 class MatchPicker:
-    def __init__(self):
+    def __init__(self, draft_url=None):
         self.lock = Lock()
         self.state = {"phase": "starting"}
+        if draft_url:
+            self.state["draftUrl"] = draft_url
         self.action = None
         self.route = f"/{secrets.token_urlsafe(24)}/"
         self.html = Path(__file__).with_suffix(".html").read_bytes()

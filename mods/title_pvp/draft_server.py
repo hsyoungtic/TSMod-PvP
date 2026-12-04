@@ -222,6 +222,8 @@ class Draft:
             self.place(seat, target)
         elif action == "unplace":
             self.unplace(seat, target)
+        elif action == "shuffle":
+            self.shuffle(seat)
         elif action == "facing":
             self.change_facing(seat, target)
         elif action == "ready":
@@ -543,6 +545,23 @@ class Draft:
         roster[slot]["cell"] = None
         self.players[seat]["ready"] = False
         self.revision += 1
+
+    def shuffle(self, seat):
+        if self.phase != "deploy":
+            raise ValueError("当前不是布阵阶段")
+        roster = self.players[seat]["roster"]
+        if not roster:
+            raise ValueError("没有可部署的单位")
+        rivals = {slot["cell"] for number, player in self.players.items() if number != seat
+                  for slot in player["roster"] if slot["cell"]}
+        free = [cell for cell in self.rules["maps"][self.map][seat - 1] if cell not in rivals]
+        if len(free) < len(roster):
+            raise ValueError("部署区放不下全部单位")
+        for slot, cell in zip(roster, random.sample(free, len(roster))):
+            slot["cell"] = cell
+            slot["facing"] = DEFAULT_FACING[seat]
+        self.players[seat]["ready"] = False
+        self.record(f"玩家 {seat} 随机布阵")
 
     def change_facing(self, seat, target):
         if self.phase != "deploy" or not isinstance(target, str) or "@" not in target:

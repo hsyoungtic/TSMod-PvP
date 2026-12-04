@@ -398,6 +398,7 @@ class Draft {
       case 'bid': this.bid(seat, target); break;
       case 'place': this.place(seat, target); break;
       case 'unplace': this.unplace(seat, target); break;
+      case 'shuffle': this.shuffle(seat); break;
       case 'facing': this.changeFacing(seat, target); break;
       case 'ready': this.ready(seat); break;
       case 'reset': this.reset(seat); break;
@@ -731,6 +732,29 @@ class Draft {
     roster[slot].cell = null;
     this.players[seat].ready = false;
     this.revision += 1;
+  }
+
+  shuffle(seat) {
+    if (this.phase !== 'deploy') throw new ValueError('当前不是布阵阶段');
+    const roster = this.players[seat].roster;
+    if (!roster.length) throw new ValueError('没有可部署的单位');
+    const rivals = new Set();
+    for (const [number, player] of Object.entries(this.players)) {
+      if (Number(number) === seat) continue;
+      for (const slot of player.roster) if (slot.cell) rivals.add(slot.cell);
+    }
+    const free = this.rules.maps[this.map][seat - 1].filter((cell) => !rivals.has(cell));
+    if (free.length < roster.length) throw new ValueError('部署区放不下全部单位');
+    for (let i = free.length - 1; i > 0; i -= 1) {
+      const j = randomInt(i + 1);
+      [free[i], free[j]] = [free[j], free[i]];
+    }
+    roster.forEach((slot, index) => {
+      slot.cell = free[index];
+      slot.facing = DEFAULT_FACING[seat];
+    });
+    this.players[seat].ready = false;
+    this.record(`玩家 ${seat} 随机布阵`);
   }
 
   changeFacing(seat, target) {
