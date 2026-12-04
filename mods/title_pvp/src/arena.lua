@@ -59,7 +59,8 @@ if setup and setup.map.level == GetLevelName() then
             and masterCounts[fighter.master] == 2 and setup.teams[1][1].master == fighter.master
             and setup.teams[2][1].master == fighter.master
           if masterCounts[fighter.master] > 1 and not (probe and side == 1) then
-            local parameter = probe and heroMirrorProbe.parameter or fighter.param
+            local parameter = probe and heroMirrorProbe.parameter
+              or (masterCounts[fighter.master] > 1 and fighter.mirrorParam) or fighter.param
             if probe then
               log("Hero mirror spawning " .. name .. " with " .. parameter)
               mirror = {original = fighter.master, copy = name, x = pos[1], y = pos[2]}

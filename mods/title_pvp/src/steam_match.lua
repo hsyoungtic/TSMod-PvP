@@ -3547,7 +3547,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     openBattleMenus()
     local started = os.time()
     local lastState = started
-    local inventoryDeadline = started + 8
+    local inventoryDeadline = nil
     local prepared, skipped = false, false
     local lobbyReadySent = false
     while g_GameEnd == 0 do
@@ -3597,6 +3597,12 @@ if setup and setup.steam and TSModTitlePvPActive then
         local hostBusy = setup.seat == 1 and (state.schedule ~= nil or state.remote ~= nil)
         local pending = waitingForGuestOrder(state)
         local ready = state.ready:find(tostring(setup.seat), 1, true)
+        -- Inventory initialization only has a deadline once both sides are ready.
+        -- Waiting alone (or while the other side is still in the menu) must not time out.
+        local bothReady = state.ready:find("1", 1, true) and state.ready:find("2", 1, true)
+        if state.inventory and state.active == "0-0" and bothReady and not inventoryDeadline then
+          inventoryDeadline = os.time() + 8
+        end
         local waiting = state.winner == 0 and not hostBusy and (pending
           or state.active ~= "0-0" and (not ownSeat or state.schedule ~= nil or state.remote ~= nil)
           or state.active == "0-0" and (lobbyReadySent or ready ~= nil))
@@ -3615,7 +3621,8 @@ if setup and setup.steam and TSModTitlePvPActive then
         local advancingGuestScheduler = setup.seat == 2 and ownSeat and state.schedule == nil
           and not state.remote and nativeActor ~= steamActors[state.active].name
         local aligned = takingHandoff or render(state, advancingGuestScheduler)
-        if state.inventory and state.active == "0-0" and not aligned and os.time() >= inventoryDeadline then
+        if state.inventory and state.active == "0-0" and not aligned and inventoryDeadline
+            and os.time() >= inventoryDeadline then
           TSModTitlePvPFinish("Steam PvP: battle inventory initialization failed")
           break
         end

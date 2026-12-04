@@ -72,8 +72,11 @@ print("Offline movement refreshes the active unit before entering native movemen
 """
 
 DUPLICATE = """
+local parameter
+function SpawnUnit(name, master, value) spawned[name] = true; parameter = value end
 ClassBattle:SpawnUnit_Implementation()
 assert(spawned.PVP1_A and spawned.PVP2_A and not spawned.Cordelia)
+assert(parameter == "MirrorParam")
 assert(special.PVP1_A == "OVER_HEAL" and special.PVP2_A == "OVER_HEAL")
 assert(upgrades.PVP1_A == "HP_UP" and upgrades.PVP2_A == "HP_UP")
 print("A shared hero spawns once per side under its own map-unit name.")
@@ -113,7 +116,9 @@ print("The experimental row selects a separate map instance and logs reversible 
 
 if __name__ == "__main__":
     script = (MOD / "src/arena.lua").read_text(encoding="utf-8")
-    shared = SETUP.replace("teams={{hero},{soldier}}", "teams={{hero},{hero}}")
+    shared = SETUP.replace('weaponAbilities={"HP_UP"}, level=50}',
+                           'weaponAbilities={"HP_UP"}, level=50, mirrorParam="MirrorParam"}')
+    shared = shared.replace("teams={{hero},{soldier}}", "teams={{hero},{hero}}")
     for case in (SETUP + script + CHECK, SETUP + "\noffline = true\n" + script + MOVE,
                  shared + script + DUPLICATE, shared + MIRROR_SETUP + script + MIRROR_CHECK):
         subprocess.run([ROOT / "tools/lua51/lua51.exe", "-"],
