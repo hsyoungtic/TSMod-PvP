@@ -18,6 +18,7 @@ from match_rules import MAX_NATIVE_REPORT_LENGTH, validate_match
 
 HERE = Path(__file__).resolve().parent
 FACINGS = {"north", "east", "south", "west"}
+COMMAND_CELL = re.compile(r"(?:0|[1-9][0-9]{0,2}):(?:0|[1-9][0-9]{0,2})")
 FIRE_TERRAIN = {"fire_area", "fire_point", "fire_front5", "fire_line"}
 NATIVE_UNIT = re.compile(r"([12]-[1-9]):([0-9]{1,5}):([0-9]{1,5}):([0-9]{1,3}):([0-9]{1,3}):([0-9]{1,4}:[0-9]{1,4}):(north|east|south|west|none)")
 HANDOFF_UNIT = re.compile(r"([12]-[1-9]):([0-9]{1,5}):([0-9]{1,3}):([0-9]{1,4}:[0-9]{1,4}):(north|east|south|west|none)")
@@ -321,8 +322,8 @@ class Match:
                 if not match:
                     raise ValueError("主机引擎交接格式无效")
                 key, raw_hp, raw_tp, cell, facing = match.groups()
-                if key not in living or key in updated or cell not in self.board:
-                    raise ValueError("主机引擎交接单位或坐标无效")
+                if key not in living or key in updated:
+                    raise ValueError("主机引擎交接单位无效")
                 unit = self.units[key]
                 hp, tp = int(raw_hp), int(raw_tp)
                 # 满血单位的主机报值可以修正阵容估算的上限：专武、装备等会
@@ -401,6 +402,11 @@ class Match:
     def xy(cell):
         return tuple(int(n) for n in cell.split(":"))
 
+    @classmethod
+    def valid_native_cell(cls, cell):
+        return (isinstance(cell, str) and COMMAND_CELL.fullmatch(cell) is not None
+                and max(cls.xy(cell)) <= 255)
+
     def field_walls(self):
         return {obj.cell for obj in (self.field_objects or {}).values() if obj.kind == "wall"}
 
@@ -411,6 +417,8 @@ class Match:
         if "I" in self.statuses.get(self.active, {}):
             return set()
         origin = self.units[self.active]["cell"]
+        if origin not in self.board:
+            return set()
         active_seat = self.units[self.active]["seat"]
         occupied = {unit["cell"]: unit["seat"] for unit in self.units.values() if unit["hp"] > 0}
         blocked = self.blocking_field_cells()
@@ -429,7 +437,8 @@ class Match:
             height = self.board[origin]
             for cell, seat in occupied.items():
                 enemy_x, enemy_y = self.xy(cell)
-                if (seat != active_seat and abs(enemy_x - x) + abs(enemy_y - y) <= passive["range"]
+                if (seat != active_seat and cell in self.board
+                        and abs(enemy_x - x) + abs(enemy_y - y) <= passive["range"]
                         and -passive["drop"] <= self.board[cell] - height <= passive["rise"]):
                     budget += passive["bonus"]
                     break
@@ -643,17 +652,8 @@ class Match:
                         maximum=original.get("mimic_maximum", original["maximum"]))
         return None
 
-    def begin_native(self, seat, order, *, replay_on_host=False):
-        if self.actions_left <= 0:
-            raise ValueError("本回合的攻击指令已用完")
-        key, _, cell = order.partition("@")
-        if not cell:
-            key, cell = "basic", key
-        cell, separator, destination = cell.partition("@")
-        actor = self.units[self.active]
+    def native_command(self, key):
         stats = self.stats[self.active]
-        if key != "basic" and not self.double_item_pending and "E" in self.statuses.get(self.active, {}):
-            raise ValueError("沉默期间不能使用技能")
         attack = stats["native_moves"].get(key)
         copy = self.mimic_copies.get(self.active)
         if copy and key == copy[1]:
@@ -662,7 +662,34 @@ class Match:
             attack = dict(original, mimic_source=source) if original else None
         if attack is None and self.inventory is not None:
             attack = stats.get("item_moves", {}).get(key)
-        if not attack or cell not in self.board:
+        return attack
+
+    def check_native_action_budget(self, attack):
+        if self.actions_left <= 0:
+            raise ValueError("本回合的攻击指令已用完")
+        if self.free_action_used and attack and attack.get("continues"):
+            raise ValueError("本回合已使用过一次不结束行动的技能")
+
+    def begin_native(self, seat, order, *, replay_on_host=False):
+        key, _, cell = order.partition("@")
+        if not cell:
+            key, cell = "basic", key
+        cell, separator, destination = cell.partition("@")
+        actor = self.units[self.active]
+        stats = self.stats[self.active]
+        if (not self.host_actions and key != "basic" and not self.double_item_pending
+                and "E" in self.statuses.get(self.active, {})):
+            raise ValueError("沉默期间不能使用技能")
+        attack = self.native_command(key)
+        self.check_native_action_budget(attack)
+        if not attack:
+            raise ValueError("此原版招式或目标尚不支持")
+        if self.host_actions:
+            if not self.valid_native_cell(cell):
+                raise ValueError("技能目标坐标格式无效")
+            if cell not in self.board and (attack.get("terrain") or attack.get("field_object")):
+                raise ValueError("当前同步桥无法记录此格的地形或场地对象")
+        elif cell not in self.board:
             raise ValueError("此原版招式或目标尚不支持")
         if attack.get("mimic_copy") and not (self.mimic_enabled and self.status_bridge):
             raise ValueError("其人之道需要主机原版结算和状态同步")
@@ -694,7 +721,8 @@ class Match:
             if self.inventory[seat].get(cost["item"], 0) < cost["count"]:
                 raise ValueError("战斗库存不足")
         if attack.get("secondary") == "move":
-            if not self.optional_targets or not separator or destination not in self.board:
+            valid_destination = self.valid_native_cell(destination) if self.host_actions else destination in self.board
+            if not self.optional_targets or not separator or not valid_destination:
                 raise ValueError("此技能需要有效的第二落点")
             if not self.host_actions and (destination in self.blocking_field_cells()
                     or any(u["hp"] > 0 and u["cell"] == destination for u in self.units.values())):
@@ -735,22 +763,8 @@ class Match:
         if (attack.get("delays_turn") or attack.get("impact") == "DELAY_TURN") and not self.host_actions:
             raise ValueError("推迟行动需要主机原版行动顺序")
         terrain = attack.get("terrain")
-        if terrain == "ice_wall":
-            if self.field_objects is None or not self.terrain_bridge:
-                raise ValueError("冰墙需要场地单位和地形同步")
-            if cell in self.blocking_field_cells() or any(unit["hp"] > 0 and unit["cell"] == cell for unit in self.units.values()):
-                raise ValueError("冰墙需要空目标格")
-        if field_command in {"decoy_spawn", "ladder", "trap", "turret"} and (
-                cell in self.blocking_field_cells()
-                or any(unit["hp"] > 0 and unit["cell"] == cell for unit in self.units.values())):
-            raise ValueError("场地技能需要空目标格")
-        if field_command == "trap" and any(obj.kind == "trap" and obj.cell == cell for obj in self.field_objects.values()):
-            raise ValueError("目标格已有陷阱")
-        if field_command == "turret" and any(obj.kind == "trap" and obj.cell == cell for obj in self.field_objects.values()):
-            raise ValueError("炮塔不能占用陷阱格")
-        if decoy_swap and not any(obj.kind == "decoy" and obj.cell == cell and obj.source == self.active
-                                 for obj in self.field_objects.values()):
-            raise ValueError("诱饵换位需要选中施术者的诱饵")
+        if terrain == "ice_wall" and (self.field_objects is None or not self.terrain_bridge):
+            raise ValueError("冰墙需要场地单位和地形同步")
         if terrain in {"ice_tomb", "ice_line", "fire_line"} and not self.terrain_bridge:
             raise ValueError("此招式需要隔离地形桥")
         if attack.get("delayed") and terrain and not self.terrain_bridge:
@@ -761,9 +775,7 @@ class Match:
             raise ValueError("此属性增益需要隔离原版增益桥")
         if terrain and not self.ice_test:
             raise ValueError("此招式仅在地形实验模式开放")
-        if attack.get("continues") and self.free_action_used:
-            raise ValueError("本回合已使用过一次不结束行动的技能")
-        if actor["tp"] < attack["tp"]:
+        if not self.host_actions and actor["tp"] < attack["tp"]:
             raise ValueError("TP 不足")
         cx, cy = self.xy(cell)
         if mixed_hp_line:
@@ -1179,7 +1191,7 @@ class Match:
             before_hp, after_hp, before_tp, after_tp = map(int, data.groups()[1:5])
             unit = self.units[key]
             max_tp = self.stats[key]["max_tp"]
-            if before_tp > max_tp or after_tp > max_tp or cell not in self.board:
+            if before_tp > max_tp or after_tp > max_tp or (not self.host_actions and cell not in self.board):
                 raise ValueError("原版结算的 TP 或坐标无效")
             if (effect == "ice_wall" or funds_cost or attack.get("field_object") or attack.get("wind")
                     or attack.get("rain") or attack.get("stock_item")) and key == actor and before_tp - after_tp != attack["tp"]:
@@ -1484,17 +1496,20 @@ class Match:
             facing = None
             followup = None
             if action == "move_cast":
-                if not self.host_actions or self.actions_left <= 0 or not isinstance(target, str):
+                if not self.host_actions or not isinstance(target, str):
                     raise ValueError("当前无法在移动后施放原版技能")
                 target, _, followup = target.partition("@")
                 if not re.fullmatch(r"[A-Za-z0-9_]+@\d{1,3}:\d{1,3}(?:@(?:\d{1,3}:\d{1,3}|d[0-7]))?", followup):
                     raise ValueError("移动后的原版攻击格式无效")
+                self.check_native_action_budget(self.native_command(followup.split("@", 1)[0]))
             if action == "move_wait" and isinstance(target, str) and "@" in target:
                 target, facing = target.split("@", 1)
                 if facing not in FACINGS:
                     raise ValueError("无效朝向")
-            if self.moved or not isinstance(target, str) or target not in self.board or target == unit["cell"]:
-                raise ValueError("目标格不可到达")
+            if self.moved:
+                raise ValueError("本回合已移动")
+            if not self.valid_native_cell(target):
+                raise ValueError("移动坐标格式无效")
             if self.host_actions:
                 if action == "move_wait" and facing is None:
                     facing = unit["facing"]

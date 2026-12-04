@@ -9,6 +9,7 @@ sys_info = {}
 function GetActorNameOnMapGrid() return nil end
 function SetActionInputMode() end
 function SetBattleCursorMoveLock(value) assert(value == false) end
+function SetUsedNotEndAction(name, used) assert(name == expected[1] and used == (mode == "confirmed")) end
 function AttachBattleCursorToActiveUnit() assert(calls[1] == "action") end
 function SetCurrentAttackCommand(name, verb, category, id)
   assert(name == expected[1] and verb == "UNIT_ATTACK")
@@ -65,6 +66,7 @@ for _, case in ipairs(cases) do
   local state = {active = "2-1", remote = skill .. "@" .. target, revision = 42, moved = true, actionsLeft = 1}
   for _, sample in ipairs({"confirmed", "refused", "wrong_parameter", "wrong_cell"}) do
     mode, calls = sample, {}
+    state.freeActionUsed = sample == "confirmed"
     remote(state, unit)
     local result = sample == "confirmed" and "action,start,execute" or "action,native_reject"
     assert(table.concat(calls, ",") == result, unit .. "/" .. skill .. " " .. sample)

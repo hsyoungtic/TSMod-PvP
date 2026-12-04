@@ -944,9 +944,13 @@ assert(turnStartInterrupts == 1)
 TSModTitlePvPActive = true
 print("Guest catch-up advances the native clock and skips stock turn-end and turn-start settlement.")
 local facing = upvalue(upvalue(order, "standby"), "chooseFacing")
+local cursorPosition = {X=8, Y=10}
+function GetBattleCursorMapCoordinate() return cursorPosition end
+function MoveBattleCursor(x, y) cursorPosition = {X=x, Y=y} end
+function WaitFrame() end
 function SYS_WaitRefreshDangerArea() assert(locked and not attackContext); return true end
 function ChangeBattleUnitRotateMode()
-  assert(locked and not attackContext)
+  assert(locked and not attackContext and cursorPosition.X == 9 and cursorPosition.Y == 10)
   return true
 end
 function SetSelectedDirection(name) assert(name == "Serenoa") end
@@ -956,6 +960,23 @@ upvalue(facing, "awaitInput", function() return "UNIT_WORK_END" end)
 attackContext = "Serenoa"
 assert(facing({}, "Serenoa") == "north")
 assert(locked and not cursor)
+sys_info[SysInfo.BATTLE_ACTIVE_UNIT] = "Roland"
+assert(facing({}, "Serenoa") == nil)
+sys_info[SysInfo.BATTLE_ACTIVE_UNIT] = "Serenoa"
+upvalue(facing, "awaitInput", function()
+  sys_info[SysInfo.BATTLE_ACTIVE_UNIT] = "Roland"
+  return "UNIT_WORK_END"
+end)
+function SetSelectedDirection() error("a stale rotation must not commit") end
+assert(facing({}, "Serenoa") == nil and locked and not cursor)
+sys_info[SysInfo.BATTLE_ACTIVE_UNIT] = "Serenoa"
+function SetSelectedDirection(name) assert(name == "Serenoa") end
+upvalue(facing, "awaitInput", function() return "UNIT_WORK_END" end)
+local usedFreeAction
+function SetUsedNotEndAction(name, used)
+  assert(name == "Serenoa")
+  usedFreeAction = used
+end
 local selectCommand = upvalue(order, "selectNativeCommand")
 local clearCell = ClearCellInfo
 local resetAttack = ResetCurrentAttackCommand
@@ -965,13 +986,14 @@ function BattleActionPanelReset() end
 function OpenBattleCommandMenu() return "UNIT_STANDBY" end
 function ResetCurrentAttackCommand(name) assert(name == "Serenoa" and not simulationOpen) end
 attackContext, simulationOpen = "Serenoa", true
-local nextOrder, nextFacing = selectCommand({revision=8}, "Serenoa")
-assert(nextOrder == "wait" and nextFacing == "north" and cellClears == 1)
+local nextOrder, nextFacing = selectCommand({revision=8, freeActionUsed=true}, "Serenoa")
+assert(nextOrder == "wait" and nextFacing == "north" and cellClears == 1 and usedFreeAction)
 assert(locked and not cursor and not simulationOpen and not attackContext)
 function OpenBattleCommandMenu() return "MENU_CANCEL" end
 assert(selectCommand({revision=9, active="1-1", previewCell="8:10"}, "Serenoa") == "cancel_move_preview")
 assert(selectCommand({revision=9, active="1-1", undoMove=true}, "Serenoa") == "undo_move")
 assert(selectCommand({revision=10, active="1-1", undoMove=false}, "Serenoa") == nil)
+assert(not usedFreeAction)
 print("Right click requests undo only while the host snapshot permits it.")
 ClearCellInfo = clearCell
 ResetCurrentAttackCommand = resetAttack

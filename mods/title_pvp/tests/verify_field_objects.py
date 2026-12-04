@@ -182,8 +182,10 @@ def verify_decoy_commands(folder):
         command(1, "ready")
         command(2, "ready")
         command(1, "engine_next", f"{actor}@OBJ:-")
-        reject(seat, "native_begin", "BATTLE_ABILITY_DECOY@9:11")
-        reject(seat, "native_begin", f"BATTLE_ABILITY_SWAP_DECOY@{first}")
+        for order in ("BATTLE_ABILITY_DECOY@9:11", f"BATTLE_ABILITY_SWAP_DECOY@{first}"):
+            command(seat, "native_begin", order)
+            command(1, "native_reject")
+            assert not room.field_objects and room.actions_left == 1
         command(seat, "native_begin", f"BATTLE_ABILITY_DECOY@{first}")
         reject(1, "native_result", receipt(actor, 3, row("D1", second)))
         reject(1, "native_result", receipt(actor, 2, row("D1", first)))
@@ -215,7 +217,7 @@ def verify_field_moves(folder):
     order = read_order(StringIO("123456789abc 1 4 move_cast 9:9@basic@8:9\n"))
     assert order and order.group(4, 5) == ("move_cast", "9:9@basic@8:9")
     for seat in (1, 2):
-        for outcome in ("arrived", "wait", "trap", "cast", "cast_trap", "cast_interrupt", "cast_invalid"):
+        for outcome in ("arrived", "wait", "trap", "cast", "cast_below_tp", "cast_trap", "cast_interrupt", "cast_invalid"):
             room = Match(rules, setup, 60, original=True, native=True, host_actions=True, field_objects=True)
             actor = f"{seat}-1"
             foe = f"{3 - seat}-1"
@@ -239,6 +241,10 @@ def verify_field_moves(folder):
             command(1, "engine_next", f"{actor}@OBJ:{trap}")
             compound = outcome.startswith("cast")
             skill = "unsupported" if outcome == "cast_invalid" else "basic"
+            if outcome == "cast_below_tp":
+                skill = "BATTLE_ABILITY_ASSAULT" if seat == 1 else "BATTLE_ABILITY_TWO_STAGE_THRUST"
+                room.units[actor]["tp"] = 0
+                assert room.stats[actor]["native_moves"][skill]["tp"] > 0
             action = "move_cast" if compound else "move_wait" if outcome == "wait" else "move"
             target = f"9:9@{skill}@8:9" if compound else "9:9@west" if outcome == "wait" else "9:9"
             reject(seat, "move_cast", "9:9@basic")
@@ -277,9 +283,9 @@ def verify_field_moves(folder):
                 assert room.units[actor]["cell"] == "9:9" and room.units[actor]["hp"] == hp
                 assert room.moved and room.actions_left == actions
                 assert room.schedule == (1 if outcome == "wait" else None)
-            if outcome == "cast":
+            if outcome in {"cast", "cast_below_tp"}:
                 assert room.native_pending[:2] == (seat, actor)
-                assert room.remote_order == {"skill": "basic", "cell": "8:9"}
+                assert room.remote_order == {"skill": skill, "cell": "8:9"}
                 assert room.move_origin is None
                 reject(seat, "undo_move")
                 command(1, "native_reject")

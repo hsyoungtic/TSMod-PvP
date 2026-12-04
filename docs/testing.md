@@ -29,6 +29,8 @@ py -B -X utf8 mods/title_pvp/tests/verify_skill_contract.py $build
 
 自动回归命令为 `py -X utf8 mods/title_pvp/tests/verify_steam_all_skills.py $build` 和 `py mods/title_pvp/tests/verify_field_bridge_section.py`。前者验证打包桥的邀请接受回调、同构建检查和 Ready，后者验证原版隔离 EXE 的主客桥及 Windows 映射。Steam 客户端已实测初始化回调与建房。跨机验收需要记录好友邀请的实际投递、加载、Ready、双方各一次技能结算与行动者交接，并比对两端的 `TSMod_TitlePvP.log`。
 
+盐湖移动回归用客机琥珀从 `21:18` 移到 `17:18` 后待机，再用翠西从 `19:19` 移到 `16:19` 并向 `14:16` 使用钩索。两格均不在旧房间地图表，房间模拟已接受主机到达回报。月之跃回归用主机蜜萝落地后尝试重复施放，再选择待机，核对方向选择器仍在蜜萝格。房间及 Lua 桩已覆盖指令次数、落点交接、光标重新定位和活动单位变化，双端画面待复测。
+
 ## 双端本地回环
 
 先启动 Steam，关闭正式游戏和上一轮隔离窗口，确认上一轮文件桥已退出。显式指定同一构建的 PAK 和本次阵容。

@@ -62,6 +62,25 @@ def verify(folder):
         )
         return f"none@{rows}@MV:arrived"
 
+    pending_move = deepcopy(room)
+    order(1, "native_reject")
+    outside_board = "99:99"
+    assert outside_board not in room.board
+    order(2, "move", outside_board)
+    assert room.remote_order == {"skill": "field_move", "cell": outside_board, "destination": None}
+    order(1, "native_result", move_result(outside_board))
+    assert room.view(2)["units"]["2-1"]["cell"] == outside_board
+    reject(2, "move", far_tile)
+    order(2, "wait")
+    order(1, "engine_next", handoff("1-1"))
+    order(1, "native_begin", f"basic@{outside_board}")
+    order(1, "native_reject")
+    assert "98:99" not in room.board
+    order(1, "native_begin", "basic@98:99")
+    order(1, "native_reject")
+    reject(1, "native_begin", "basic@999:999")
+    room = pending_move
+
     reject(1, "native_result", "confirmed")
     reject(1, "native_result", move_result(origin))
     reject(2, "native_result", move_result(far_tile))
@@ -721,12 +740,9 @@ def verify_double_item(folder):
             unit = room.units[actor]
             unit["tp"] = 2
             order = f"{item}@{unit['cell']}"
-            try:
-                room.begin_native(seat, order)
-            except ValueError as error:
-                assert "TP 不足" in str(error) and room.native_pending is None
-            else:
-                raise AssertionError("Double Item accepted at 2 TP")
+            room.begin_native(seat, order)
+            room.command(1, dict(action="native_reject", revision=room.revision))
+            assert unit["tp"] == 2 and room.native_pending is None and room.actions_left == 1
             unit["tp"] = 3
             for count in (2, 1):
                 room.begin_native(seat, order)
@@ -900,12 +916,9 @@ def verify_mimic_special_commands(folder):
     room.units["2-1"].update(cell="9:10", tp=0)
     skill = "BATTLE_ABILITY_HOOK_MOVE"
     room.mimic_copies["2-1"] = ("1-1", skill)
-    try:
-        room.begin_native(2, f"{skill}@9:11")
-    except ValueError as error:
-        assert str(error) == "TP 不足", str(error)
-    else:
-        raise AssertionError("copied command inherited the source's weapon upgrade")
+    room.begin_native(2, f"{skill}@9:11")
+    assert room.native_pending[3]["tp"] > room.units["2-1"]["tp"]
+    room.command(1, dict(action="native_reject", revision=room.revision))
     assert room.mimic_copies["2-1"] == ("1-1", skill)
     print("Original registration flags, charge lifecycle and source-only upgrades verified.")
 
@@ -1534,16 +1547,15 @@ def verify_disabling_statuses(folder):
             assert room.frozen == ({"9:11"} if terrain else set())
             if kind == "E":
                 room.begin_turn(target)
-                try:
-                    room.begin_native(3 - seat, "BATTLE_ABILITY_ANY@9:10")
-                except ValueError as error:
-                    assert "沉默" in str(error)
-                else:
-                    raise AssertionError("Silence let an ability through")
+                actions = room.actions_left
+                candidate = "HAWK_SHOT" if target == "2-1" else "VERTICAL_JUMP"
+                room.begin_native(3 - seat, f"BATTLE_ABILITY_{candidate}@9:10")
+                room.command(1, dict(action="native_reject", revision=room.revision))
+                assert "E" in room.statuses[target] and room.actions_left == actions
                 assert room.reachable()
                 room.begin_native(3 - seat, "basic@9:10")
                 assert room.native_pending
-    print("Both seats settle Paralysis and Silence, including point ice and silenced command gating.")
+    print("Both seats settle Paralysis and Silence, and the room forwards skills for host confirmation.")
 
 
 def verify_speech(folder):
@@ -1915,9 +1927,61 @@ def verify_special_skill_receipts(folder):
     print("Rewinds deliver historical position, HP, TP and exact effects with every skill bridge enabled.")
 
 
+def verify_nonending_action_limit(folder):
+    rules = json.loads((folder / "deployment.json").read_bytes())
+    setup = json.loads((folder / "demo-host-actions.json").read_bytes())
+    setup["teams"][1][0]["unit"] = "p012"
+    room = Match(rules, setup, 60, original=True, native=True, host_actions=True, optional_targets=True)
+
+    def command(seat, action, target=None):
+        room.command(seat, dict(action=action, target=target, revision=room.revision))
+
+    def receipt(landing, *, handoff=False):
+        rows = []
+        for key, unit in room.units.items():
+            hp, tp = unit["hp"], int(unit["tp"])
+            if handoff:
+                rows.append(f"{key}:{hp}:{tp}:{unit['cell']}:{unit['facing']}")
+            else:
+                own = key == "2-1"
+                rows.append(f"{key}:{hp}:{hp}:{tp}:{tp - int(own)}:"
+                            f"{landing if own else unit['cell']}:{unit['facing']}")
+        return ("2-1" if handoff else "west") + "@" + ";".join(rows)
+
+    moon = "BATTLE_ABILITY_MOON_JUMP"
+    command(1, "ready")
+    command(2, "ready")
+    command(1, "engine_next", "2-1")
+    room.units["2-1"].update(cell="9:7", tp=3)
+    command(2, "native_begin", f"{moon}@10:7")
+    command(1, "native_reject")
+    assert not room.free_action_used
+    command(2, "native_begin", f"{moon}@10:7")
+    command(1, "native_result", receipt("10:7"))
+    assert room.active == "2-1" and room.free_action_used and room.actions_left == 1 and not room.moved
+
+    for action, target in (("native_begin", f"{moon}@10:8"), ("move_cast", f"9:7@{moon}@10:8")):
+        revision = room.revision
+        try:
+            command(2, action, target)
+        except ValueError as exc:
+            assert "不结束行动" in str(exc)
+        else:
+            raise AssertionError(f"Moon Jump repeated through {action}")
+        assert room.revision == revision and room.native_pending is None and not room.moved
+    command(2, "native_begin", f"basic@{room.units['1-1']['cell']}")
+    command(1, "native_reject")
+    command(2, "wait")
+    command(1, "engine_next", receipt(None, handoff=True))
+    assert not room.free_action_used
+    command(2, "native_begin", f"{moon}@10:8")
+    print("Non-ending skills share one turn budget; Moon Jump cannot repeat even through a queued move.")
+
+
 if __name__ == "__main__":
     folder = Path(sys.argv[1])
     verify(folder)
+    verify_nonending_action_limit(folder)
     verify_added_heroes(folder)
     verify_overheal_transport(folder)
     verify_status_receipts(folder)

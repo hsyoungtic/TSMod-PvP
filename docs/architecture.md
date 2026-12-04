@@ -24,7 +24,7 @@
 
 ## 主机权威
 
-主机选招和客机选招都使用原版指令面板与目标光标。客机选择成功后先退出本地施法上下文，将技能 ID、目标格，以及 Teleport 的第二落点交给房间。`native_begin` 校验活动单位、版本、动作余额、TP、支持目录、格子和部分预检射程。房间的几何预检目前仍可能对带属性变化的原版目标过严。获得执行权后，主机验证活动 actor，使用 `SetCurrentAttackCommand(name,"UNIT_ATTACK",category,commandId,"")`、`ChangeBattleUnitAttackMode(category,commandId)`、`MoveBattleCursor(x,y)`、`DecideAITarget()` 和原版消息确认。读取 `GetCurrentAttackCommand()` 的类别和攻击参数，防止 Lua 选单与引擎参数错配。房间使用 `native_pending` 保存发动席、施术者、对象、攻击表、剩余时间、初次格和目的格。
+主机选招和客机选招都使用原版指令面板与目标光标。客机选择成功后先退出本地施法上下文，将技能 ID、目标格，以及 Teleport 的第二落点交给房间。主机权威模式下，房间按坐标格式转发普通技能目标和第二落点。获得执行权后，主机验证活动单位，使用 `SetCurrentAttackCommand(name,"UNIT_ATTACK",category,commandId,"")`、`ChangeBattleUnitAttackMode(category,commandId)`、`MoveBattleCursor(x,y)`、`DecideAITarget()` 和原版消息确认。读取 `GetCurrentAttackCommand()` 的类别和攻击参数，防止 Lua 选单与引擎参数错配。房间使用 `native_pending` 保存发动席、施术者、对象、攻击表、剩余时间、初次格和目的格。主机权威模式中，房间转发技能时不重复判断 TP、沉默和场地占用。地形及场地对象的结算仍要求同步桥能表达原版回报。
 
 - 原版即时结算由 `BeginPlaySequenceForBattle(name,index,Category,InfoGopId)` 执行。Lua 执行原版 `OnStartUnitAction`、保留面向、等陷阱和处置伤害/未命中、动作后的连锁与动作结束事件。Swap Unit 先用 `IsAssignUnitSelectAbility`、`GetDefenderInfo()[1].Id` 验证实际目标，再 `SwapUnitPosition` 后运行原版序列及原版收尾。
 - 施法前后遍历存活单位。已知只纳入 HP、TP、位置、朝向及少数专项效果；数目变化且无法解释的异常状态使行动中止，避免默默接受遗漏状态。房间以 before/after 的差更新 HP、TP 并做范围/占位检查。原版状态缺失时可以失败。没有把原版伤害公式移植到这条路径。
@@ -54,6 +54,8 @@
 主机原版结算模式下，行动端用原版 `GhostPlayer` 在本地预览落点，并从预览格打开技能菜单。菜单右键取消会恢复起点。确认技能后，行动端恢复起点并发送一条 `move_cast`，包含移动格、技能、目标格和原版要求的二次选择。移动后待机使用 `move_wait`。
 
 主机确认并执行原版 `field_move` 路径和移动结束事件，再以 `native_result` 回报实际战场状态。移动成功到达且行动者仍可施放时，房间直接登记待执行技能，主机从实际落点重新确认目标。陷阱或移动中断按原版移动回报推进回合。技能重新确认失败时，保留已经结算的移动，恢复当回合剩余操作。独立的 `move` 仍可用于探针。房间可达格用于诊断和浏览器模式。
+
+Steam 房间检查移动指令的格式、回合归属和普通移动次数。房间地图表之外的落点也交主机确认，实际落点随原版结算和回合交接同步。原版技能表标记的 `bIsNotEndAction` 在每个回合共用一次机会，结算成功才记为已使用。组合指令在移动前读取这项次数。双方在打开原版技能菜单前应用同一个 `SetUsedNotEndAction` 标记。
 
 ### 单位数值回报
 

@@ -1416,13 +1416,34 @@ if setup and setup.steam and TSModTitlePvPActive then
 
   local function chooseFacing(state, name, deadline)
     local started = os.clock()
+    local function isActiveActor()
+      local active = sys_info[SysInfo.BATTLE_ACTIVE_UNIT]
+      if active == name then return true end
+      log("Steam PvP facing cancelled rev=" .. tostring(state.revision)
+        .. " expected=" .. name .. " active=" .. tostring(active))
+      return false
+    end
+    if not isActiveActor() then return end
     SetBattleCursorMoveLock(true)
     OnActionEndRemainingMoveAction()
     ClearCellInfo()
     _retry(SYS_WaitRefreshDangerArea)
     local dangerRefresh = os.clock()
+    if not isActiveActor() then return end
     resumeSelectionCamera()
     AttachBattleCursorToActiveUnit()
+    local location = GetActorMapGridLocation(name)
+    local facingCell = coordinate(location)
+    if facingCell and cellKey() ~= facingCell then
+      SetBattleCursorMoveLock(false)
+      MoveBattleCursor(location.X, location.Y)
+      SetBattleCursorMoveLock(true)
+      WaitFrame(1)
+    end
+    if not facingCell or cellKey() ~= facingCell or not isActiveActor() then
+      log("Steam PvP facing cancelled: cursor is not on " .. name .. " cell=" .. tostring(facingCell))
+      return
+    end
     sys_info[SysInfo.MESSAGE_COMMAND] = ""
     if ChangeBattleUnitRotateMode() ~= true then return directionName(name) end
     SetBattleCursorMoveLock(false)
@@ -1431,9 +1452,14 @@ if setup and setup.steam and TSModTitlePvPActive then
     SetCommonButtonGuideId("COMMON_BTNGUIDE_BATTLE_DIRECTION")
     OnStartControlBattleCursor()
     openBattleMenus()
-    log(string.format("Steam PvP facing ready rev=%s danger_ms=%.0f setup_ms=%.0f",
-      tostring(state.revision), (dangerRefresh - started) * 1000, (os.clock() - started) * 1000))
+    log(string.format("Steam PvP facing ready rev=%s actor=%s cell=%s danger_ms=%.0f setup_ms=%.0f",
+      tostring(state.revision), name, facingCell, (dangerRefresh - started) * 1000, (os.clock() - started) * 1000))
     local event = awaitInput(state, deadline)
+    if not isActiveActor() then
+      SetBattleCursorMoveLock(true)
+      SetBattleCursorVisibility(false)
+      return
+    end
     if event == "UNIT_WORK_END" then
       SetSelectedDirection(name)
       SetBattleCursorMoveLock(true)
@@ -1714,7 +1740,11 @@ if setup and setup.steam and TSModTitlePvPActive then
       if unit.hp > 0 then
         local name = steamActors[key].name
         local hp, tp = nativeStats(name)
-        if hp ~= unit.hp or tp ~= unit.tp or coordinate(GetActorMapGridLocation(name)) ~= unit.cell then
+        local actual = coordinate(GetActorMapGridLocation(name))
+        if hp ~= unit.hp or tp ~= unit.tp or actual ~= unit.cell then
+          log("Steam PvP host move baseline mismatch actor=" .. key .. " rev=" .. state.revision
+            .. " cell=" .. tostring(actual) .. "/" .. unit.cell .. " hp=" .. tostring(hp) .. "/" .. unit.hp
+            .. " tp=" .. tostring(tp) .. "/" .. unit.tp)
           return send(state, "native_reject")
         end
         before[key] = {hp = hp, tp = tp}
@@ -2808,6 +2838,14 @@ if setup and setup.steam and TSModTitlePvPActive then
     elseif continues and not delayed then
       cancelSelection()
       ClearActiveUnitMoveableInfo()
+      if support.continues and sys_info[SysInfo.BATTLE_ACTIVE_UNIT] == name then
+        sys_info[SysInfo.MOVE_COMMAND_USED] = state.moved and 1 or 0
+        sys_info[SysInfo.ATTACK_COMMAND_USED] = 0
+        SetNoActionFlag(state.moved == true)
+        SetUsedNotEndAction(name, true)
+        ResetCurrentAttackCommand(name)
+        AttachBattleCursorToActiveUnit()
+      end
     end
   end
 
@@ -2872,6 +2910,7 @@ if setup and setup.steam and TSModTitlePvPActive then
     end
     SetActionInputMode(INPUT_MODE_ON_STAGE)
     SetBattleCursorMoveLock(false)
+    SetUsedNotEndAction(name, state.freeActionUsed == true)
     OnStartUnitAction()
     AttachBattleCursorToActiveUnit()
     SetCurrentAttackCommand(name, "UNIT_ATTACK", category, commandId, "")
@@ -2978,6 +3017,7 @@ if setup and setup.steam and TSModTitlePvPActive then
   end
 
   local function selectNativeCommand(state, name, fundsScope)
+    SetUsedNotEndAction(name, state.freeActionUsed == true)
     BattleActionPanelReset(name)
     if state.inventory then
       local _, tp = nativeStats(name)

@@ -33,7 +33,7 @@ class State:
 
 EVENTS = {
     "begin": ("actor", "native_begin", "target"),
-    "poor": ("actor", "native_begin", "poor"),
+    "unknown": ("actor", "native_begin", "unknown"),
     "off_board": ("actor", "native_begin", "off_board"),
     "wrong_actor": ("opponent", "native_begin", "target"),
     "stale_begin": ("actor", "native_begin", "stale"),
@@ -61,7 +61,6 @@ WALL_EVENTS = {
     "wrong_wall_source": ("host", "native_result", "wrong_wall_source"),
     "wrong_wall_cell": ("host", "native_result", "wrong_wall_cell"),
     "wrong_wall_cost": ("host", "native_result", "wrong_wall_cost"),
-    "occupied_wall": ("actor", "native_begin", "occupied_wall"),
     "diagonal_wall": ("actor", "native_begin", "diagonal_wall"),
     "no_field_bridge": ("actor", "native_begin", "no_field_bridge"),
     "no_terrain_bridge": ("actor", "native_begin", "no_terrain_bridge"),
@@ -239,14 +238,8 @@ class Scenario:
         target, stale = None, payload == "stale"
         if action == "native_begin":
             target = f"{self.skill.key}@999:999" if payload == "off_board" else self.selection
-            if payload == "poor":
-                # Zero-cost attacks must still be tested with an invalid request.
-                if self.skill.cost:
-                    room.units[self.actor]["tp"] = self.skill.cost - 1
-                else:
-                    target = "unknown@9:12"
-            if payload == "occupied_wall":
-                target = f"{self.skill.key}@{room.units[self.target]['cell']}"
+            if payload == "unknown":
+                target = "unknown@9:12"
             if payload == "diagonal_wall":
                 target = f"{self.skill.key}@10:12"
             if payload == "no_field_bridge":

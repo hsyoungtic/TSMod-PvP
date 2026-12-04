@@ -40,8 +40,12 @@ def verify_room(folder):
     now[0] += 10
     primary = "11:7"
     destination = "10:7"
-    for invalid in ("", "@99:99", "@9:7", "@10:7@10:6"):
+    for invalid in ("", "@999:999", "@10:7@10:6"):
         reject(2, "native_begin", f"{SKILL}@{primary}{invalid}")
+    for native_destination in ("99:99", "9:7"):
+        order(2, "native_begin", f"{SKILL}@{primary}@{native_destination}")
+        assert room.remote_order["destination"] == native_destination
+        order(1, "native_reject")
     reject(1, "native_begin", f"{SKILL}@{primary}@{destination}")
     order(2, "native_begin", f"{SKILL}@{primary}@{destination}")
     assert room.view(1)["remote_order"] == dict(skill=SKILL, cell=primary, destination=destination)
@@ -70,7 +74,7 @@ def verify_room(folder):
     assert room.units["2-2"]["cell"] == destination
     assert (room.units["2-1"]["tp"], room.actions_left) == (1, 0)
     assert room.remote_order is None
-    print("Room carries both selections, rejects illegal/occupied destinations, and verifies host settlement.")
+    print("Room forwards both selections, lets the host reject destinations, and verifies settlement.")
 
     setup["teams"][1][0]["unit"] = "p021"
     room = Match(rules, setup, 60, original=True, native=True, host_actions=True, optional_targets=True)
@@ -81,7 +85,8 @@ def verify_room(folder):
     room.optional_targets = False
     reject(2, "native_begin", f"{jump}@10:7")
     room.optional_targets = True
-    reject(2, "native_begin", f"{jump}@11:7")
+    order(2, "native_begin", f"{jump}@11:7")
+    order(1, "native_reject")
     reject(2, "native_begin", f"{jump}@10:7@10:8")
     order(2, "native_begin", f"{jump}@10:7")
     assert room.remote_order == {"skill": jump, "cell": "10:7"}
@@ -112,7 +117,8 @@ def verify_room(folder):
     order(2, "ready")
     order(1, "engine_next", "2-1")
     hook = "BATTLE_ABILITY_HOOK_MOVE"
-    reject(2, "native_begin", f"{hook}@11:7")
+    order(2, "native_begin", f"{hook}@11:7")
+    order(1, "native_reject")
     order(2, "native_begin", f"{hook}@10:7")
     assert f"|{hook}@10:7|" in state_line("abcdefabcdef", room.view(1), 0, 0)
     before_tp = room.units["2-1"]["tp"]
@@ -132,7 +138,8 @@ def verify_room(folder):
     room.units["1-2"]["cell"] = "11:8"
     room.units["2-1"]["tp"] = 5
     victims = ("1-1", "1-2")
-    reject(2, "native_begin", f"{high_jump}@9:8")
+    order(2, "native_begin", f"{high_jump}@9:8")
+    order(1, "native_reject")
     order(2, "native_begin", f"{high_jump}@10:8")
     assert room.remote_order == {"skill": high_jump, "cell": "10:8"}
     reject(1, "native_result", jump_report("9:7", cost=5, damaged=victims))
@@ -203,7 +210,8 @@ def verify_room(folder):
                 room.units["1-2"]["cell"] = "9:9"
             room.units["2-1"]["tp"] = 2
             command = f"BATTLE_ABILITY_{skill}"
-            reject(2, "native_begin", f"{command}@10:7")
+            order(2, "native_begin", f"{command}@10:7")
+            order(1, "native_reject")
             order(2, "native_begin", f"{command}@9:8")
             assert room.remote_order == {"skill": command, "cell": "9:8"}
             actor_cell, target_cell = ("9:7", "9:8") if blocked else ("9:8", "9:9")
@@ -255,6 +263,7 @@ local inputMode
 function SetActionInputMode(value) inputMode = value end
 function OnStartUnitAction() assert(inputMode == INPUT_MODE_ON_STAGE) end
 function SetBattleCursorMoveLock(value) assert(value == false) end
+function SetUsedNotEndAction(_, used) assert(not used) end
 function AttachBattleCursorToActiveUnit() end
 function SetCurrentAttackCommand(_, _, category, info)
   assert(category == 1 and info == key)
