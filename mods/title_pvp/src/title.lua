@@ -41,7 +41,10 @@ local function chooseMatch()
   if steam then return steam end
   if options then return waitForSteamMatch(options) end
   if localSetup then return localSetup end
-  DoMessageDialogChoice("Start the Steam room or export a match from the deployment planner.", "Return", "Return")
+  if DoMessageDialogChoice("Start the Steam room or export a match from the deployment planner.", "重新检查", "返回") ~= 0 then
+    return nil
+  end
+  return chooseMatch()
 end
 
 function OnOpenTitleStaffRoll()

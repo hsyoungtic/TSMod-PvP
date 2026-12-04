@@ -304,25 +304,58 @@ function quickDeploy() {
   if (first < 0 || last < 0) { say("规则里找不到瑟雷诺亚或艾拉德尔。"); return; }
   if (last < first) [first, last] = [last, first];
   const preset = entries.slice(first, last + 1).filter(([, unit]) => unit.kind === "hero").map(([key]) => key);
-  const summary = [];
-  for (let s = 0; s < 2; s++) {
-    const cells = [...zone(s)].sort((a, b) => {
-      const [ax, ay] = a.split(":").map(Number), [bx, by] = b.split(":").map(Number);
-      return ay - by || ax - bx;
-    });
-    const face = s === 0 ? "east" : "west";
-    const max = Math.min(rules.max_units, zone(s).length);
-    teams[s] = [];
-    let index = 0;
-    for (const key of preset) {
-      if (index >= cells.length || teams[s].length >= max) break;
-      if (spent(s) + rules.units[key].price > rules.budget) break;
-      teams[s].push({unit: key, cell: cells[index++], facing: face});
-    }
-    summary.push(`${SIDE_NAMES[s]} ${teams[s].length} 个`);
+
+  const boundsOf = cells => {
+    const coords = cells.map(cell => cell.split(":").map(Number));
+    const xs = coords.map(([x]) => x), ys = coords.map(([, y]) => y);
+    return {minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys)};
+  };
+  const box0 = boundsOf(zone(0)), box1 = boundsOf(zone(1));
+  const mirrorX = Math.max(box1.minX - box0.maxX, box0.minX - box1.maxX) >=
+                  Math.max(box1.minY - box0.maxY, box0.minY - box1.maxY);
+  const axis = mirrorX
+    ? (box0.maxX < box1.minX ? box0.maxX + box1.minX : box1.maxX + box0.minX) / 2
+    : (box0.maxY < box1.minY ? box0.maxY + box1.minY : box1.maxY + box0.minY) / 2;
+  const mirrorCell = cell => {
+    const [x, y] = cell.split(":").map(Number);
+    return mirrorX ? [2 * axis - x, y] : [x, 2 * axis - y];
+  };
+  const opposite = {north: "south", south: "north", east: "west", west: "east"};
+  const face0 = mirrorX
+    ? (box1.minX > box0.maxX ? "east" : "west")
+    : (box1.minY > box0.maxY ? "south" : "north");
+  const faces = [face0, opposite[face0]];
+
+  const cells0 = [...zone(0)].sort((a, b) => {
+    const [ax, ay] = a.split(":").map(Number), [bx, by] = b.split(":").map(Number);
+    return ay - by || ax - bx;
+  });
+  const free = new Set(zone(1));
+  const limit0 = Math.min(rules.max_units, cells0.length, free.size, preset.length);
+  teams[0] = [];
+  for (const key of preset) {
+    if (teams[0].length >= limit0) break;
+    if (spent(0) + rules.units[key].price > rules.budget) break;
+    teams[0].push({unit: key, cell: cells0[teams[0].length], facing: faces[0]});
   }
+
+  const limit1 = Math.min(rules.max_units, free.size);
+  teams[1] = [];
+  for (const slot of teams[0]) {
+    if (teams[1].length >= limit1 || !free.size) break;
+    const [tx, ty] = mirrorCell(slot.cell);
+    let best = null, bestScore = Infinity;
+    for (const cell of free) {
+      const [x, y] = cell.split(":").map(Number);
+      const score = (x - tx) ** 2 + (y - ty) ** 2;
+      if (score < bestScore) { best = cell; bestScore = score; }
+    }
+    free.delete(best);
+    teams[1].push({unit: slot.unit, cell: best, facing: faces[1]});
+  }
+
   move = null;
-  say(`快速布阵：${summary.join("，")}。`, true);
+  say(`快速布阵：${SIDE_NAMES[0]} ${teams[0].length} 个，${SIDE_NAMES[1]} ${teams[1].length} 个（镜像对称）。`, true);
   render();
 }
 

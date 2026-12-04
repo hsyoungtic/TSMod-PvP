@@ -50,16 +50,6 @@ local function parseRequest(text)
   if not map or not maps[map] then return nil end
   local first, second = parseTeam(left), parseTeam(right)
   if not first or not second then return nil end
-  -- Native party units use their master ID as the battle actor name.
-  local heroes = {}
-  for _, roster in ipairs({first, second}) do
-    for _, fighter in ipairs(roster) do
-      if fighter.weaponSkill then
-        if heroes[fighter.master] then return nil end
-        heroes[fighter.master] = true
-      end
-    end
-  end
   local positions = maps[map].positions
   local occupied = {}
   if leftCells then

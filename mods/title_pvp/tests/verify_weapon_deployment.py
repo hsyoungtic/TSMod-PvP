@@ -71,9 +71,19 @@ assert(table.concat(movement, ",") == "clear,refresh:1,move,clear,refresh:2,move
 print("Offline movement refreshes the active unit before entering native movement selection.")
 """
 
+DUPLICATE = """
+ClassBattle:SpawnUnit_Implementation()
+assert(spawned.PVP1_A and spawned.PVP2_A and not spawned.Cordelia)
+assert(special.PVP1_A == "OVER_HEAL" and special.PVP2_A == "OVER_HEAL")
+assert(upgrades.PVP1_A == "HP_UP" and upgrades.PVP2_A == "HP_UP")
+print("A shared hero spawns once per side under its own map-unit name.")
+"""
+
 
 if __name__ == "__main__":
     script = (MOD / "src/arena.lua").read_text(encoding="utf-8")
-    for case in (SETUP + script + CHECK, SETUP + "\noffline = true\n" + script + MOVE):
+    shared = SETUP.replace("teams={{hero},{soldier}}", "teams={{hero},{hero}}")
+    for case in (SETUP + script + CHECK, SETUP + "\noffline = true\n" + script + MOVE,
+                 shared + script + DUPLICATE):
         subprocess.run([ROOT / "tools/lua51/lua51.exe", "-"],
                        input=case.encode("utf-8"), check=True)

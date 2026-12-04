@@ -21,6 +21,14 @@ if setup and setup.map.level == GetLevelName() then
   end
 
   local function spawn()
+    local masterCounts = {}
+    for _, roster in ipairs(setup.teams) do
+      for _, fighter in ipairs(roster) do
+        if fighter.weaponSkill then
+          masterCounts[fighter.master] = (masterCounts[fighter.master] or 0) + 1
+        end
+      end
+    end
     for side, roster in ipairs(setup.teams) do
       for _, fighter in ipairs(roster) do
         if fighter.weaponSkill then
@@ -44,10 +52,19 @@ if setup and setup.map.level == GetLevelName() then
         local direction = setup.facing[side] and setup.facing[side][slot] or setup.map.directions[side]
         local facing = _G["CHAR_DIR_" .. direction]
         if fighter.weaponSkill then
-          name = fighter.master
-          SpawnUnitByMasterUnit(name, pos[1], pos[2], facing, 0, 0)
-          AddWeaponSpecialAbility(name, fighter.weaponSkill)
-          AddWeaponAbility(name, fighter.weaponAbilities)
+          if masterCounts[fighter.master] > 1 then
+            -- 双方使用同一英雄时按独立单位名生成，避免 master 名撞车。
+            SpawnUnit(name, fighter.master, fighter.param, pos[1], pos[2], facing, 0, 0)
+            LevelUpToTargetLevel(name, fighter.level)
+            LevelUpWeaponOnMapUnit(name, fighter.weaponRank)
+            AddWeaponSpecialAbility(name, fighter.weaponSkill)
+            AddWeaponAbility(name, fighter.weaponAbilities)
+          else
+            name = fighter.master
+            SpawnUnitByMasterUnit(name, pos[1], pos[2], facing, 0, 0)
+            AddWeaponSpecialAbility(name, fighter.weaponSkill)
+            AddWeaponAbility(name, fighter.weaponAbilities)
+          end
         else
           SpawnUnit(name, fighter.master, fighter.param, pos[1], pos[2], facing, 0, 0)
           LevelUpToTargetLevel(name, fighter.level)
