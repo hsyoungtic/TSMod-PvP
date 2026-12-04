@@ -17,7 +17,7 @@ def load(umap):
     return load_bytes(open(umap, 'rb').read(), open(umap[:-5] + '.uexp', 'rb').read())
 
 
-def load_bytes(ua, ue):
+def load_bytes(ua, ue, *, strict=False):
     """{(x, y): (EMapAttribute name, height)} from a _WB sublevel's .umap and .uexp bytes."""
     names, imps, exps, th = D.read_exports(ua)
     def cname(i): return imps[-i - 1][3] if i < 0 else exps[i - 1]['name'] if i > 0 else 'None'
@@ -27,12 +27,16 @@ def load_bytes(ua, ue):
         p = D.Parser(names, ue); p.r.p = e['off'] - th
         try:
             pr = {k: v['v'] for k, v in p.props().items()}
-        except Exception:                      # a block whose extra properties dtparse can't read: skip it
+        except Exception as exc:
+            if strict:
+                raise ValueError(f"Cannot read WhiteBox block {e['name']}") from exc
             bad = cells.setdefault('_unreadable', [])
             bad.append(e['name'])
             continue
         x, y = pr.get('MapPosX', 0), pr.get('MapPosY', 0)
         attr = str(pr.get('MapAttribute', 'EMapAttribute::NONE')).split('::')[-1]
+        if strict and (x, y) in cells:
+            raise ValueError(f"Duplicate WhiteBox coordinate {(x, y)} at {e['name']}")
         cells[(x, y)] = (attr, pr.get('Height', 0))
     return cells
 

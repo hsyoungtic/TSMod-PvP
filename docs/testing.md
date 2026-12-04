@@ -15,6 +15,8 @@ py -B -X utf8 mods/title_pvp/tests/verify_skill_contract.py $build
 
 每次使用新的输出目录。构建先验证两份 `GOP_Text_Common`，再核对 PAK 路径和 SHA-256，成功后清理 `stage`。手动检查暂存时用 `--keep-stage` 构建，再运行 `py tools/verify_stage.py $build`。`--effects-probe` 用于离线诊断。
 
+同步地图来自战斗关卡引用的原版 WhiteBox。构建遇到网格引用不符、格子无法解析、坐标重复或桥接范围外的坐标时会报错。主机权威房间与 Lua 使用全格表，布阵和旧模拟各自沿用现有地形筛选。运行 `py mods/title_pvp/tests/verify_map_export.py $build` 可对照原版逐格核对房间导出的高度与 Lua 的取样坐标，并验证盐湖此前遗漏格的回报可以读入。
+
 ## Steam 跨机全技能
 
 构建目录内的 `SteamHost.cmd`、`SteamGuest.cmd` 和 `SteamLobby.cmd` 可以双击启动。最后一个会询问房间号。把构建目录放在 TSMod 安装目录内，脚本会使用同目录的 PAK，并自动查找 PowerShell 7。

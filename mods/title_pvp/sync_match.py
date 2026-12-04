@@ -61,7 +61,10 @@ class Match:
         validate_match(rules, setup)
         self.clock, self.seconds = clock, seconds
         self.handoff_seconds, self.native_seconds = handoff_seconds, native_seconds
-        self.board = rules["battlefield"][setup["map"]]
+        map_key = setup["map"]
+        boards = rules["battlefield"]
+        self.simulation_board = rules.get("legacy_battlefield", boards)[map_key]
+        self.board = boards[map_key] if host_actions else self.simulation_board
         self.title = rules["arenas"][setup["map"]]["name"]
         if native and not original:
             raise ValueError("Native attack testing requires a game match")
@@ -416,8 +419,9 @@ class Match:
     def reachable(self):
         if "I" in self.statuses.get(self.active, {}):
             return set()
+        board = self.simulation_board
         origin = self.units[self.active]["cell"]
-        if origin not in self.board:
+        if origin not in board:
             return set()
         active_seat = self.units[self.active]["seat"]
         occupied = {unit["cell"]: unit["seat"] for unit in self.units.values() if unit["hp"] > 0}
@@ -434,12 +438,12 @@ class Match:
         jump_down = max(0, (stats["jump_down"] if stats else 2) + buff_delta(durations, JUMP_BUFFS))
         if stats and (passive := stats.get("nearby_enemy_move")):
             x, y = self.xy(origin)
-            height = self.board[origin]
+            height = board[origin]
             for cell, seat in occupied.items():
                 enemy_x, enemy_y = self.xy(cell)
-                if (seat != active_seat and cell in self.board
+                if (seat != active_seat and cell in board
                         and abs(enemy_x - x) + abs(enemy_y - y) <= passive["range"]
-                        and -passive["drop"] <= self.board[cell] - height <= passive["rise"]):
+                        and -passive["drop"] <= board[cell] - height <= passive["rise"]):
                     budget += passive["bonus"]
                     break
         queue = deque([(origin, 0)])
@@ -456,11 +460,11 @@ class Match:
                 total = distance + cost
                 if total > budget or total >= visited.get(neighbor, budget + 1):
                     continue
-                if neighbor not in self.board or neighbor in blocked:
+                if neighbor not in board or neighbor in blocked:
                     continue
                 if neighbor in occupied and (not self.original or occupied[neighbor] != active_seat):
                     continue
-                difference = self.board[neighbor] - self.board[cell]
+                difference = board[neighbor] - board[cell]
                 if cost == 1 and (difference > jump_up or -difference > jump_down):
                     continue
                 visited[neighbor] = total

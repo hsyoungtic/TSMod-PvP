@@ -67,6 +67,47 @@ def weapon_upgrades(weapons, trees, initial):
     return nodes, special
 
 
+def prepare_maps(pak, rules):
+    rules["maps"] = {}
+    rules["battlefield"] = {}
+    rules["legacy_battlefield"] = {}
+    for name, arena in rules["arenas"].items():
+        level = arena["level"]
+        chapter = level.split("_battle_", 1)[0]
+        level_path = f"TRIANGLE_STRATEGY/Content/Newera/Map/Story/{chapter}/{level}.umap"
+        names, _ = dtparse.read_summary(pak.read(level_path))
+        stock_grids = {path for name_ref in names if name_ref.startswith("/Game/Newera/Map/")
+                       if (path := name_ref.partition(".")[0]).endswith("_WB")}
+        stock_grids.discard("/Game/Newera/Map/Common/X/X_StandBy_WB")
+        asset = f"/Game/Newera/Map/Common/{arena['asset']}"
+        if stock_grids != {asset}:
+            raise ValueError(f"{name}: expected the battle to reference {asset}, found {sorted(stock_grids)}")
+        prefix = "TRIANGLE_STRATEGY/Content" + asset.removeprefix("/Game")
+        try:
+            cells = wbmap.load_bytes(pak.read(prefix + ".umap"), pak.read(prefix + ".uexp"), strict=True)
+        except ValueError as exc:
+            raise ValueError(f"{name}: {exc}") from exc
+        if not cells or any(not (0 <= x <= 255 and 0 <= y <= 255) for x, y in cells):
+            raise ValueError(f"{name}: empty WhiteBox grid or coordinates outside the terrain bridge range")
+        rules["battlefield"][name] = {f"{x}:{y}": height for (x, y), (_, height) in cells.items()}
+        deployable = {f"{x}:{y}": height for (x, y), (terrain, height) in cells.items()
+                      if terrain in arena["terrain"]}
+        rules["legacy_battlefield"][name] = deployable
+        zones = []
+        for bounds, starts in zip(arena["zones"], arena["positions"], strict=True):
+            x0, y0, x1, y1 = bounds
+            valid = [f"{x}:{y}" for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)
+                     if f"{x}:{y}" in deployable]
+            if not starts or len(set(map(tuple, starts))) != len(starts):
+                raise ValueError(f"Invalid number of starting cells for {name}")
+            if not all(f"{x}:{y}" in valid for x, y in starts):
+                raise ValueError(f"Invalid default deployment for {name}")
+            zones.append(valid)
+        if set(zones[0]) & set(zones[1]):
+            raise ValueError(f"Overlapping deployment zones for {name}")
+        rules["maps"][name] = zones
+
+
 def prepare_rules(rules):
     pak = tspak.Pak(build_mod.GAME_PAK)
     try:
@@ -102,29 +143,7 @@ def prepare_rules(rules):
             cue = visual_cue(row["EffectID"]["v"], row["SEID"]["v"])
             if cue:
                 status_visuals[key.removeprefix("BATTLE_STATUSEFFECT_")] = cue
-        rules["maps"] = {}
-        rules["battlefield"] = {}
-        for name, arena in rules["arenas"].items():
-            prefix = f"TRIANGLE_STRATEGY/Content/Newera/Map/Common/{arena['asset']}"
-            cells = wbmap.load_bytes(pak.read(prefix + ".umap"), pak.read(prefix + ".uexp"))
-            rules["battlefield"][name] = {
-                f"{cell[0]}:{cell[1]}": value[1]
-                for cell, value in cells.items()
-                if isinstance(cell, tuple) and value[0] in arena["terrain"]
-            }
-            zones = []
-            for bounds, starts in zip(arena["zones"], arena["positions"], strict=True):
-                x0, y0, x1, y1 = bounds
-                valid = [f"{x}:{y}" for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)
-                         if cells.get((x, y), (None,))[0] in arena["terrain"]]
-                if not starts or len(set(map(tuple, starts))) != len(starts):
-                    raise ValueError(f"Invalid number of starting cells for {name}")
-                if not all(f"{x}:{y}" in valid for x, y in starts):
-                    raise ValueError(f"Invalid default deployment for {name}")
-                zones.append(valid)
-            if set(zones[0]) & set(zones[1]):
-                raise ValueError(f"Overlapping deployment zones for {name}")
-            rules["maps"][name] = zones
+        prepare_maps(pak, rules)
     finally:
         pak.f.close()
     return status_visuals

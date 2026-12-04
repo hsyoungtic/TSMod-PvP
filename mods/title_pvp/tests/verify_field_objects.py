@@ -118,7 +118,7 @@ def verify_extended_objects(folder):
     room.active = "1-1"
     origin = room.units[room.active]["cell"]
     occupied = {unit["cell"] for unit in room.units.values()}
-    cells = [cell for cell in room.board if cell not in occupied][:3]
+    cells = [cell for cell in room.simulation_board if cell not in occupied][:3]
     landing, turret, decoy = cells
     report = (f"D1:decoy:UNIT_MASTER_CH_P100:1-1:{decoy}:0:309:0;"
               f"L1:ladder:BATTLE_LADDER:1-1:{origin}:0:0:0:{landing};"
@@ -127,7 +127,7 @@ def verify_extended_objects(folder):
     assert encode_objects(room.field_objects) == report
     assert room.blocking_field_cells() == {turret, decoy}
     room.stats[room.active]["move"] = 2
-    room.board = {origin: 0, landing: 100, turret: 0, decoy: 0}
+    room.simulation_board = {origin: 0, landing: 100, turret: 0, decoy: 0}
     assert room.reachable() == {landing}
     room.stats[room.active]["move"] = 1
     assert not room.reachable()
