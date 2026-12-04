@@ -673,6 +673,23 @@ if setup and setup.steam and TSModTitlePvPActive then
           local tryHit = false
           local parameter, attackOrigin, affected = targets:match("^([%w_]+)/(%d+:%d+)!(.+)$")
           targets = affected or targets
+          if skill == animationNameProbe and source == "-" and setup.seat == 2 and not state.remote
+              and state.active == caster and type(SetCharacterAbilityName) == "function"
+              and type(OpenMenu) == "function" then
+            local name = liveActor(state, caster, attackOrigin)
+            if name then
+              local abilityCategory, abilityNameMenu = 1, 17
+              local wrote, result = pcall(SetCharacterAbilityName, "", abilityCategory, skill, 0, "", true)
+              local opened, returned = false, nil
+              if wrote and result ~= false then opened, returned = pcall(OpenMenu, abilityNameMenu, name, 1.0) end
+              local read, isOpen = false, nil
+              if opened and type(IsOpen) == "function" then read, isOpen = pcall(IsOpen, abilityNameMenu) end
+              log("Animation research guest phase=ability_name_returned committed_rev=" .. mark
+                .. " skill=" .. skill .. " set_ok=" .. tostring(wrote) .. " set_returned=" .. tostring(result)
+                .. " open_ok=" .. tostring(opened) .. " open_returned=" .. tostring(returned)
+                .. " read_ok=" .. tostring(read) .. " is_open=" .. tostring(isOpen))
+            end
+          end
           local nativeClip = parameter and nativeAttackClips and nativeAttackClips[parameter]
           if nativeClip and setup.seat == 2 and source == "-"
               and not (animationAttackProbe and animationAttackProbe.skill)
@@ -717,6 +734,17 @@ if setup and setup.steam and TSModTitlePvPActive then
               local key, position, impact, rows = target:match("^([12]%-[1-9]):(%d+:%d+):([01]):([A-Za-z%-]+)$")
               local name = key and liveActor(current, key, position)
               if name then
+                if animationEffectProbe and animationEffectProbe.effect
+                    and source == "-" and parameter == animationEffectProbe.parameter
+                    and setup.seat == 2 and not current.remote and impact == "1" and position == cell
+                    and type(SpawnEffect) == "function" then
+                  local effect = animationEffectProbe.effect
+                  local ok, returned = pcall(SpawnEffect, name, effect, ACTOR_POSITION_FOOT, 0, 0, 0, 1)
+                  log("Animation research guest phase=sequence_effect_returned committed_rev=" .. mark
+                    .. " sequence=" .. animationEffectProbe.sequence .. " effect=" .. effect
+                    .. " target=" .. key .. " cell=" .. position .. " ok=" .. tostring(ok)
+                    .. " returned=" .. tostring(returned))
+                end
                 local old = tryHit and prior.units[key]
                 if impact == "1" and key ~= caster and old and old.cell == position and current.units[key].hp < old.hp
                     and type(SetActorAnimationEx) == "function" and type(AnimationType) == "table"

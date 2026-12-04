@@ -34,6 +34,32 @@ pwsh -File .\start_pvp.ps1 -Pak build/title_pvp_animation_attack/TitlePvP_P.pak 
 
 静态结论对应原版 Win64 EXE SHA-256 `20c99fb9fa78d9160f1b26bdb4fa5c66c8ec05bfc44387089247b03d23a1d889`。当前证据为原版资源解析、构建检查和 Lua 桩。完整动作链与新接口的安全性以双端实机结果为准。
 
+## 技能名、明暗和主粒子
+
+`--animation-research` 额外导出原版 MovieScene 的浮点、字符串和字节属性轨。`property_tracks` 保存实际绑定路径、分段关键帧和已序列化的离散默认值。时标来自各自序列。浮点结果只保存关键帧值，原版切线、缓动和子序列跳转仍需单独处理。
+
+| 阶段 | 原版证据 |
+| --- | --- |
+| 技能名 | `LS_SubE_Staging_Start` 在 tick 0 触发 `EventOpenUIAbilityName`。该事件体依赖原版活动攻击上下文。Lua `SetCharacterAbilityName("", 1, skillGopId, 0, "", true)` 从技能表写本地化名称，随后 `OpenMenu(17, actorName, duration)` 进入原版事件使用的同一 UI helper。探针使用一秒作为测试时长。 |
+| 全屏明暗 | 共用 `Staging_Start` 和 `Staging_End` 分别将 `PostProcessVolume.Settings.WeightedBlendables.Array[6].Weight` 的关键帧写为 0 和 1，并调用 `InterpSkyLight.BeginInterp` 和 `EndInterp`。同一段还有单位可见性事件。客机接口需要独立控制后处理和天空光，并验证提前交接、取消或断开时恢复。 |
+| 火魔法粒子 | 原版序列 29 的 `effectNameStr` 在 tick 52 800 为 `Magic_Fire001`，同帧触发 `EventEffect`，原版 `targetType=1` 表示 `DEFENDER`。`EffectAssetTable` 指向 `P_EFF_Fire_Magic000`。原版局部闪光另走点光源的 `Intensity` 与 `AttenuationRadius`。 |
+
+原版 EXE 的 `EventOpenUIAbilityName` 实现为 RVA `FAE680`。它与 Lua `OpenMenu` 共用 UI helper `10D0C40`。天空光实现为 RVA `FA8560` 和 `FAA920`，分别接收当前场景中的 `AInterpSkyLight` 对象，负责渐变的开始和结束。Lua 的 `EnablePostProcess` 和 `DisablePostProcess` 控制整个后处理体积，适用范围更广。
+
+火魔法以 24 000 tick/s 运行。主轨约 0.52 秒切换施术动作，2.20 秒触发主粒子，2.47 秒进入命中子序列。命中子序列的 `EventApplyDamage` 约在主轨 2.72 秒触发。客机探针只调用现有 `SpawnEffect`，在房间已经确认的命中格仍有存活目标时从脚位播放原版资源。该探针用于验证资源可单独播放，原版间隔、偏移和局部闪光仍待接入。
+
+```powershell
+py -X utf8 mods/title_pvp/build.py build/title_pvp_staging_probe --skill-probe `
+  --animation-name-probe BATTLE_ABILITY_FIRE_MAGIC `
+  --animation-effect-probe BATTLE_ATTACKPARAM_ABILITY_FIRE_MAGIC 29
+```
+
+`--animation-effect-probe` 核对攻击参数的主序列、同帧粒子和防守者属性，以及 `EffectAssetTable` 的对应行。`--animation-name-probe` 核对原版技能名和攻击参数，仅在客机仍跟随施术者的回合、演员位置对齐时尝试打开横幅。
+
+粒子探针 `title_pvp_staging_effect_probe/run-20261204-055641-{host,guest}.log` 中，主机回报火魔法序列 29。客机在 rev 11 对 9:11 的防守者调用 `SpawnEffect`，日志为 `ok=true returned=nil`。防守者 HP 从 480 降至 279，客机在 rev 17 对齐下一行动者及行动条。日志证实独立调用和后续交接，画面可见性仍待观察。
+
+组合探针 `title_pvp_staging_probe/run-20261204-055944-{host,guest}.log` 在 rev 11 读取 `IsOpen(17)` 为真，并再次记录火魔法粒子的独立调用。主机结果仍为防守者 HP 480 → 279，施术者 TP 2 → 0，客机在 rev 17 对齐 CT 和队列。技能名横幅与粒子的实际画面仍待观察。构建检查覆盖 396 个主序列、404 个序列资产和 3 198 条浮点、字符串及字节属性轨。
+
 ## 大厅首轮观察
 
 `title_pvp_animation_attack_ar_b1` 中，回旋斩结算为 rev 10。客机在 rev 11 读回罗兰 HP 473 → 343，播放命中特效与音效，随后在 rev 12 与主机对齐行动条并发动普攻回击。首版探针只接收同一修订，因而跳过了角色动作。修版覆盖结算与相邻交接快照合并到达的情况，继续以实际播放为验收条件。

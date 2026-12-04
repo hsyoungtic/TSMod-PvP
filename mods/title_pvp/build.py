@@ -15,7 +15,7 @@ import build_mod
 import dtparse
 import tspak
 import wbmap
-from animation_research import export_attack_catalog, projectile_catalog
+from animation_research import export_attack_catalog, projectile_catalog, single_defender_effect
 from buff_schema import BUFF_IDS
 from match_rules import MAX_TEAM_UNITS, validate_match
 from original_combat import combat_catalog
@@ -193,6 +193,10 @@ def main():
                         help="also test one surviving target's damage pose after confirmed HP loss")
     parser.add_argument("--animation-hit-delay-ms", type=int, default=0,
                         help="isolated delay from attack clip start to the damage pose")
+    parser.add_argument("--animation-effect-probe", nargs=2, metavar=("ATTACK_PARAM", "SEQUENCE_INDEX"),
+                        help="try a single stock sequence particle at a confirmed defender's cell")
+    parser.add_argument("--animation-name-probe", metavar="SKILL",
+                        help="try the native guest name banner for one stock ability")
     parser.add_argument("--animation-projectile-probe", action="store_true",
                         help="include independent guest projectile playback in the research build")
     parser.add_argument("--animation-projectile-control", action="store_true",
@@ -226,14 +230,35 @@ def main():
             "zones": [[11, 12, 14, 13], [4, 4, 8, 6]],
         }
     status_visuals = prepare_rules(rules)
-    animation_research = options.animation_research or options.animation_attack_probe is not None or (
-        options.animation_projectile_probe)
+    animation_research = any((options.animation_research, options.animation_attack_probe,
+                              options.animation_effect_probe, options.animation_name_probe,
+                              options.animation_projectile_probe))
     animation_attack_probe = {}
+    animation_effect_probe = {}
     pak = tspak.Pak(build_mod.GAME_PAK)
     try:
         attacks, sequences, tracks = export_attack_catalog(out if animation_research else None,
                                                             data_table(pak, "GOP_Battle_AttackParam"),
                                                             data_table(pak, "AnimationAssetTable"), rules, pak)
+        if options.animation_name_probe:
+            row = data_table(pak, "GOP_Battle_Ability").get(options.animation_name_probe)
+            if not row or row["AttackParam"]["v"] not in attacks or row["AbilityName"]["v"] in ("None", ""):
+                parser.error("--animation-name-probe needs a stock ability with an attack and name")
+        if options.animation_effect_probe:
+            parameter, index_raw = options.animation_effect_probe
+            if (parameter not in attacks or len(index_raw) > 4 or not index_raw.isdecimal()
+                    or not 0 <= int(index_raw) < len(sequences)):
+                parser.error("--animation-effect-probe needs a stock attack parameter and sequence index")
+            index = int(index_raw)
+            sequence_name = sequences[index].rsplit("/", 1)[-1]
+            stock_sequence = attacks[parameter]["eBattleSequence"].rsplit("::", 1)[-1]
+            if sequence_name.replace("_", "").casefold() != stock_sequence.replace("_", "").casefold():
+                parser.error("stock sequence does not match the attack parameter")
+            effect = single_defender_effect(tracks[sequences[index]])
+            if (not effect or not re.fullmatch(r"[A-Za-z0-9_]+", effect)
+                    or effect not in data_table(pak, "EffectAssetTable")):
+                parser.error("sequence lacks an unambiguous single defender particle")
+            animation_effect_probe = {"parameter": parameter, "effect": effect, "sequence": index}
     finally:
         pak.f.close()
     projectile_assets, projectile_variants = projectile_catalog(attacks, sequences, tracks)
@@ -337,6 +362,8 @@ def main():
             code += "\n" + (MOD / "src/field_move_replay.lua").read_text(encoding="utf-8")
             code += f"\nlocal animationResearch = {str(animation_research).lower()}\n"
             code += f"local animationAttackProbe = {lua(animation_attack_probe)}\n"
+            code += f"local animationEffectProbe = {lua(animation_effect_probe)}\n"
+            code += f"local animationNameProbe = {lua(options.animation_name_probe or '')}\n"
             code += f"local nativeAttackClips = {lua(attack_clips)}\n"
             code += f"local projectileAssets = {lua(projectile_assets)}\n"
             code += f"local projectileVariants = {lua(projectile_variants)}\n"
